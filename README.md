@@ -827,6 +827,7 @@ Compare several users' scores for the same anime or manga in one table: one row 
 - **Watch / read dates chip** — the sorter's watch dates chip (read dates for manga) with the same **One person** / **Everyone** mode, checked over the users whose cells pass their status chip.
 - **AniList chips** — genre, tag, format, etc. over the union of the lists (media-level only; user-level chips are hidden because they'd be ambiguous with several users).
 - **Show all rows** — keep failing rows, faded. The count (`Showing N of M`), footer stats and stat column still use only passing rows and cells.
+- **Exclude unrated** — Min Lists only counts users who rated the show (e.g. a Planning entry with no score doesn't count); with Min Lists blank, every user must have rated it.
 - **Cells** — raw score (sorter score colours), a status letter when unrated, ♥ for that user's favourite, hover = list status. Footer rows show each user's raw **Mean** and **Standard Deviation** over their passing rated cells.
 - **Sorting** — click Title, the stat or a user to sort (new column starts descending, Title ascending; click again to flip). Blanks always sort last; ties fall back to title.
 
@@ -843,7 +844,7 @@ Right-click the stat header (or its ▾) to pick one of six stats. Each has a to
 | **Global Difference** | mean of (raw score − AniList mean score), e.g. +5 |
 | **Global Deviation** | root mean square of (raw score − AniList mean score) |
 
-- **Global stats** — same formulas as the Stats summary, using raw scores; blank when AniList has no score.
+- **Global stats** — same formulas as the Stats summary, using raw scores; blank when AniList has no score. They add a sortable **AniList** mean-score column before the users, and user cells show score − AniList mean (e.g. `+10`) and sort by that difference. Shows without an AniList score or a user rating sort last.
 
 - **z-score** — `z = (score − μᵤ) / σᵤ`, where `μᵤ` / `σᵤ` are the user's mean and population SD over **every rated entry on their whole list**, not just the filtered rows. The baseline is a property of the person's scoring habits, so filters don't change what "high for them" means. Unrated cells and users with zero spread have no z.
 - **Why Disagreement is normalized** — raw SD mixes "they disagree" with "one of them scores everything 20 points lower". Taking the SD of z-scores factors each person's habits out: values are "how far above my own average, in my own standard deviations". A rough guide (unscaled): 0–0.3 means they feel about the same, ~0.5 a noticeable split, and 1+ a strong split. Raw SD is still offered as **Standard Deviation**.

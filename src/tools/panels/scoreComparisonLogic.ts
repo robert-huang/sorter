@@ -42,14 +42,21 @@ export function isNormalizedStat(option: ComparisonStatOption): boolean {
   return option === 'normalizedMean' || option === 'normalizedStddev';
 }
 
+/** Global stats add an AniList column and show user cells as differences from it. */
+export function isGlobalStat(option: ComparisonStatOption): boolean {
+  return option === 'globalDifference' || option === 'globalDeviation';
+}
+
 export function baseStat(option: ComparisonStatOption): ComparisonStat {
   if (option === 'normalizedMean') return 'mean';
   if (option === 'normalizedStddev') return 'stddev';
   return option;
 }
 export type ComparisonSortDirection = 'asc' | 'desc';
-/** `title`, `stat`, or `user:<lowercased username>`. */
+/** `title`, `stat`, `anilist` (global stats only), or `user:<lowercased username>`. */
 export type ComparisonSortColumn = string;
+
+export const ANILIST_SORT_COLUMN: ComparisonSortColumn = 'anilist';
 
 export type ComparisonEntry = {
   status: AnilistMediaListStatus;
@@ -83,6 +90,8 @@ export type ComparisonFilters = {
   listDate?: MultiUserListDateFilter;
   /** Null = no minimum. */
   minLists: number | null;
+  /** Min Lists only counts lists where the user rated the show. */
+  excludeUnrated?: boolean;
 };
 
 export type ComparisonCell = {
@@ -214,12 +223,17 @@ export function passingCellCount(cells: readonly ComparisonCell[]): number {
   return cells.filter(isPassingCell).length;
 }
 
-/** Empty `minLists` means the media must be on every user's list. */
+/**
+ * Empty `minLists` means the media must be on every user's list (or, with
+ * `excludeUnrated`, rated by every user).
+ */
 export function rowPassesMinLists(
   cells: readonly ComparisonCell[],
   minLists: number | null,
+  excludeUnrated = false,
 ): boolean {
-  const count = passingCellCount(cells);
+  const counted = cells.filter(isPassingCell);
+  const count = excludeUnrated ? counted.filter((cell) => cell.entry.score > 0).length : counted.length;
   return count > 0 && count >= Math.min(minLists ?? cells.length, cells.length);
 }
 
@@ -248,7 +262,7 @@ export function buildComparisonRows(
     if (cells.every((cell) => cell.entry === null)) continue;
     const passes =
       mediaAllowed &&
-      rowPassesMinLists(cells, filters.minLists) &&
+      rowPassesMinLists(cells, filters.minLists, filters.excludeUnrated) &&
       rowPassesScoreRange(cells, filters.score) &&
       rowPassesListDate(cells, filters.listDate ?? DEFAULT_MULTI_USER_LIST_DATE_FILTER);
     rows.push({ media, cells, passes });
@@ -286,6 +300,18 @@ export function cellValue(
   const z = zScore(cell.entry.score, stats);
   if (z === null || normalization.kind === 'z') return z;
   return normalization.mean + z * normalization.stdDev;
+}
+
+/** The show's AniList mean score; null when missing or 0 (matches the Stats summary). */
+export function rowAnilistScore(row: ComparisonRow): number | null {
+  const score = row.media.anilistScore;
+  return score == null || score <= 0 ? null : score;
+}
+
+/** Raw score − AniList mean score; null when either is missing. */
+export function cellGlobalDifference(cell: ComparisonCell, anilistScore: number | null): number | null {
+  const score = cellValue(cell, null, RAW_NORMALIZATION);
+  return score === null || anilistScore === null ? null : score - anilistScore;
 }
 
 function passingValues(
@@ -330,8 +356,8 @@ function rowGlobalStat(
   row: ComparisonRow,
   stat: 'globalDifference' | 'globalDeviation',
 ): number | null {
-  const anilistScore = row.media.anilistScore;
-  if (anilistScore == null || anilistScore <= 0) return null;
+  const anilistScore = rowAnilistScore(row);
+  if (anilistScore === null) return null;
   const differences = passingValues(row, [], RAW_NORMALIZATION).map((score) => score - anilistScore);
   if (differences.length === 0) return null;
   if (stat === 'globalDifference') {
@@ -400,9 +426,12 @@ function sortValue(
 ): number | string | null {
   if (column === 'title') return row.media.title;
   if (column === 'stat') return rowStat(row, ctx.stat, ctx.userStats, ctx.normalization);
+  const global = isGlobalStat(ctx.stat);
+  if (column === ANILIST_SORT_COLUMN) return global ? rowAnilistScore(row) : null;
   const index = ctx.usernames.findIndex((name) => userSortColumn(name) === column);
   const cell = index >= 0 ? row.cells[index] : undefined;
   if (!cell || cell.excluded) return null;
+  if (global) return cellGlobalDifference(cell, rowAnilistScore(row));
   return cellValue(cell, ctx.userStats[index] ?? null, ctx.normalization);
 }
 
@@ -486,6 +515,7 @@ function normalizeFilters(value: unknown): ComparisonFilters {
     score: normalizeScoreFilter(value.score),
     listDate: normalizeMultiUserListDateFilter(listDate.state, listDate.mode),
     minLists,
+    excludeUnrated: value.excludeUnrated === true,
   };
 }
 

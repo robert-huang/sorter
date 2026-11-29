@@ -230,10 +230,13 @@ describe('ScoreComparisonPanel', () => {
     // Alpha: AniList 70, Alice 80 (+10), Bob 70 (0).
     const head = await pickStat('Global Difference');
     expect(head.textContent).toContain('Global Difference');
-    expect(bodyRows()).toEqual([['Alpha', '+5', '80', '70']]);
+    // An AniList column appears and user cells show their difference from it.
+    expect(bodyRows()).toEqual([['Alpha', '+5', '70', '+10', '0']]);
     // √((10² + 0²) / 2) ≈ 7.07.
     await pickStat('Global Deviation');
-    expect(bodyRows()).toEqual([['Alpha', '7.1', '80', '70']]);
+    expect(bodyRows()).toEqual([['Alpha', '7.1', '70', '+10', '0']]);
+    await pickStat('Mean');
+    expect(bodyRows()).toEqual([['Alpha', '75', '80', '70']]);
     // The footer keeps only the per-user mean and standard deviation.
     expect(footerRows().map((row) => row[0])).toEqual(['Mean', 'Standard Deviation']);
   });

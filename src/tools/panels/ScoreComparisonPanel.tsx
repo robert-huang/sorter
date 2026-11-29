@@ -29,13 +29,17 @@ import { useToolsDisplayLabelRevision } from '../useToolsDisplayLabelRevision';
 import { publishScoreComparisonFit } from '../scoreComparisonFitStore';
 import { loadComparisonList, type LoadedComparisonList } from './scoreComparisonApi';
 import {
+  ANILIST_SORT_COLUMN,
   COMPARISON_STAT_OPTIONS,
   DEFAULT_COMPARISON_SORT,
   RAW_NORMALIZATION,
   baseStat,
   buildComparisonRows,
+  cellGlobalDifference,
   cellValue,
+  isGlobalStat,
   isNormalizedStat,
+  rowAnilistScore,
   formatComparisonValue,
   formatSignedComparisonValue,
   loadScoreComparisonSettings,
@@ -320,21 +324,30 @@ function ScoreCell({
   normalization,
   showAllRows,
   mediaType,
+  globalAnilistScore,
 }: {
   cell: ComparisonCell;
   stats: UserListStats | null;
   normalization: ComparisonNormalization;
   showAllRows: boolean;
   mediaType: ComparisonMediaType;
+  /** Set for global stats: the cell shows its difference from this score instead. */
+  globalAnilistScore?: number | null;
 }) {
   if (!cell.entry || (cell.excluded && !showAllRows)) {
     return <td className="tool-score-compare-cell" />;
   }
   const value = cellValue(cell, stats, normalization);
-  const text =
-    value === null
-      ? (listStatusScoreLabel(cell.entry.status, cell.entry.score, mediaType) ?? '–')
-      : formatComparisonValue(value, normalization);
+  const difference =
+    globalAnilistScore === undefined ? null : cellGlobalDifference(cell, globalAnilistScore);
+  let text: string;
+  if (value === null) {
+    text = listStatusScoreLabel(cell.entry.status, cell.entry.score, mediaType) ?? '–';
+  } else if (globalAnilistScore !== undefined) {
+    text = difference === null ? '–' : formatSignedComparisonValue(difference);
+  } else {
+    text = formatComparisonValue(value, normalization);
+  }
   const className = [
     'tool-score-compare-cell',
     normalization.kind === 'raw' ? scoreDisplayToneClass(cell.entry.score || null) : '',
@@ -385,6 +398,7 @@ function ComparisonTable({
 }) {
   const { sort, showAllRows } = settings;
   const { normalization, stat } = ctx;
+  const global = isGlobalStat(stat);
   return (
     <div className="tool-results tool-score-compare-outer">
     <DragScroll className="tool-score-compare-scroll">
@@ -403,6 +417,19 @@ function ComparisonTable({
               onSort={() => onSort('stat')}
               onStatChange={onStatChange}
             />
+            {global && (
+              <th className="tool-score-compare-user-th">
+                <button
+                  type="button"
+                  className="tool-chart-sort-th tool-score-compare-sort-btn"
+                  title="AniList mean score. User columns show each score minus this."
+                  onClick={() => onSort(ANILIST_SORT_COLUMN)}
+                >
+                  AniList
+                  {sortIndicator(sort, ANILIST_SORT_COLUMN)}
+                </button>
+              </th>
+            )}
             {usernames.map((name, index) => (
               <UserColumnHeader
                 key={userKey(name)}
@@ -432,6 +459,11 @@ function ComparisonTable({
               <td className="tool-score-compare-cell tool-score-compare-stat">
                 {formatStatValue(rowStat(row, stat, ctx.userStats, normalization), stat, normalization)}
               </td>
+              {global && (
+                <td className={`tool-score-compare-cell ${scoreDisplayToneClass(rowAnilistScore(row))}`}>
+                  {formatComparisonValue(rowAnilistScore(row), RAW_NORMALIZATION)}
+                </td>
+              )}
               {row.cells.map((cell, index) => (
                 <ScoreCell
                   key={usernames[index]}
@@ -440,6 +472,7 @@ function ComparisonTable({
                   normalization={normalization}
                   showAllRows={showAllRows}
                   mediaType={mediaType}
+                  globalAnilistScore={global ? rowAnilistScore(row) : undefined}
                 />
               ))}
             </tr>
@@ -450,6 +483,7 @@ function ComparisonTable({
             <tr key={summaryStat}>
               <th scope="row" className="tool-score-compare-title">{STAT_LABELS[summaryStat]}</th>
               <td className="tool-score-compare-cell tool-score-compare-stat" />
+              {global && <td className="tool-score-compare-cell" />}
               {summaries.map((summary, index) => (
                 <td key={usernames[index]} className="tool-score-compare-cell">
                   {summary
@@ -655,6 +689,17 @@ export function ScoreComparisonPanel({ onOpenMedia }: ToolPanelProps) {
             />
             Show all rows
           </label>
+          <label
+            className="tool-checkbox"
+            title={'Only count a list toward Min Lists when that user has rated the show. Shows they have on their list without a score (e.g. Planning) don\'t count.\n\nWith Min Lists blank, every user must have rated it.'}
+          >
+            <input
+              type="checkbox"
+              checked={filters.excludeUnrated === true}
+              onChange={(e) => patchFilters({ excludeUnrated: e.target.checked })}
+            />
+            Exclude unrated
+          </label>
         </div>
         <div className="filter-bar tool-score-compare-filters">
           <ScoreRangeChip
@@ -719,7 +764,12 @@ export function ScoreComparisonPanel({ onOpenMedia }: ToolPanelProps) {
           onStatusesChange={(name, statuses) =>
             patchFilters({ userStatuses: { ...filters.userStatuses, [userKey(name)]: statuses } })
           }
-          onStatChange={(next) => patch({ stat: next })}
+          onStatChange={(next) =>
+            patch({
+              stat: next,
+              sort: !isGlobalStat(next) && sort.column === ANILIST_SORT_COLUMN ? DEFAULT_COMPARISON_SORT : sort,
+            })
+          }
           onOpenMedia={onOpenMedia}
         />
       )}

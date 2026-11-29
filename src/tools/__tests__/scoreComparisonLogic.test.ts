@@ -265,6 +265,23 @@ describe('buildComparisonRows', () => {
     expect(rows.filter((r) => r.passes).map((r) => r.media.id)).toEqual([1]);
   });
 
+  it('only counts rated lists toward min lists when exclude unrated is on', () => {
+    const withUnrated = [
+      user('Alice', { 1: entry(80), 2: entry(0, 'PLANNING') }),
+      user('Bob', { 1: entry(0, 'PLANNING'), 2: entry(70) }),
+      user('Cara', { 1: entry(90), 2: entry(60) }),
+    ];
+    const passing = (minLists: number | null, excludeUnrated: boolean) =>
+      buildComparisonRows(withUnrated, media, filters({ minLists, excludeUnrated }), null)
+        .filter((r) => r.passes)
+        .map((r) => r.media.id);
+    expect(passing(3, false)).toEqual([1, 2]);
+    expect(passing(3, true)).toEqual([]);
+    expect(passing(2, true)).toEqual([1, 2]);
+    expect(passing(null, true)).toEqual([]);
+    expect(normalizeScoreComparisonSettings({ filters: { excludeUnrated: true } }).filters.excludeUnrated).toBe(true);
+  });
+
   it('fails rows outside the media-level allowed set but keeps them for show all rows', () => {
     const rows = buildComparisonRows(users, media, filters(), new Set([3]));
     expect(visibleComparisonRows(rows, false).map((r) => r.media.id)).toEqual([3]);
@@ -323,6 +340,21 @@ describe('AniList comparisons', () => {
       { usernames: ['a'], userStats: [null], normalization: RAW_NORMALIZATION, stat: 'globalDeviation' },
     );
     expect(sorted.map((r) => r.media.id)).toEqual([3, 1, 2]);
+  });
+
+  it('sorts by the AniList column or by user differences, nulls last', () => {
+    const rows = [row(1, 60, [80]), row(2, null, [95]), row(3, 90, [85]), row(4, 75, [null])];
+    const order = (column: string, direction: 'asc' | 'desc') =>
+      sortComparisonRows(
+        rows,
+        { column, direction },
+        { usernames: ['a'], userStats: [null], normalization: RAW_NORMALIZATION, stat: 'globalDifference' },
+      ).map((r) => r.media.id);
+    expect(order('anilist', 'desc')).toEqual([3, 4, 1, 2]);
+    expect(order('anilist', 'asc')).toEqual([1, 4, 3, 2]);
+    // Differences: 1 → +20, 3 → −5; 2 (no AniList) and 4 (unrated) are null.
+    expect(order('user:a', 'desc')).toEqual([1, 3, 2, 4]);
+    expect(order('user:a', 'asc')).toEqual([3, 1, 2, 4]);
   });
 
   it('persists the global stat options', () => {
