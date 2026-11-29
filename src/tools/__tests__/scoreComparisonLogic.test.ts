@@ -3,6 +3,7 @@ import {
   buildComparisonRows,
   DEFAULT_SCORE_FILTER,
   fitRescaleTarget,
+  formatSignedComparisonValue,
   RAW_NORMALIZATION,
   nextComparisonSort,
   normalizeScoreComparisonSettings,
@@ -275,6 +276,64 @@ describe('buildComparisonRows', () => {
     const [alice, bob] = userColumnSummaries(rows, 2);
     expect(alice).toEqual({ mean: 80, stdDev: 0, ratedCount: 1 });
     expect(bob).toEqual({ mean: 75, stdDev: 15, ratedCount: 2 });
+  });
+});
+
+describe('AniList comparisons', () => {
+  const row = (
+    id: number,
+    anilistScore: number | null,
+    scores: (number | null)[],
+    patch: { excludedIndex?: number } = {},
+  ) => ({
+    media: { id, title: `Show ${id}`, coverImage: null, anilistScore },
+    cells: scores.map((score, index) => cell(score, index === patch.excludedIndex)),
+    passes: true,
+  });
+
+  const stat = (r: ReturnType<typeof row>, which: 'globalDifference' | 'globalDeviation') =>
+    rowStat(r, which, [null, null, null], RAW_NORMALIZATION);
+
+  it('averages signed differences and takes their root mean square for the deviation', () => {
+    // +10 and −10: they cancel in the difference but not in the deviation.
+    expect(stat(row(1, 70, [80, 60]), 'globalDifference')).toBe(0);
+    expect(stat(row(1, 70, [80, 60]), 'globalDeviation')).toBe(10);
+    // +10, +20, −6 → difference +8, deviation √((100 + 400 + 36) / 3) ≈ 13.37.
+    expect(stat(row(2, 70, [80, 90, 64]), 'globalDifference')).toBe(8);
+    expect(stat(row(2, 70, [80, 90, 64]), 'globalDeviation')).toBeCloseTo(Math.sqrt(536 / 3));
+  });
+
+  it('skips excluded or unrated cells and is null with no AniList score or raters', () => {
+    expect(stat(row(1, 70, [80, 10, 0], { excludedIndex: 1 }), 'globalDifference')).toBe(10);
+    expect(stat(row(2, null, [80]), 'globalDifference')).toBeNull();
+    expect(stat(row(3, 0, [80]), 'globalDifference')).toBeNull();
+    expect(stat(row(4, 70, [null, 0]), 'globalDeviation')).toBeNull();
+  });
+
+  it('ignores normalization so the comparison stays on AniList’s scale', () => {
+    const userStats = [{ mean: 50, stdDev: 10, ratedCount: 2 }];
+    expect(rowStat(row(1, 70, [80]), 'globalDifference', userStats, { kind: 'z' })).toBe(10);
+  });
+
+  it('sorts by a global stat with shows missing an AniList score last', () => {
+    const rows = [row(1, 70, [75]), row(2, null, [90]), row(3, 70, [90])];
+    const sorted = sortComparisonRows(
+      rows,
+      { column: 'stat', direction: 'desc' },
+      { usernames: ['a'], userStats: [null], normalization: RAW_NORMALIZATION, stat: 'globalDeviation' },
+    );
+    expect(sorted.map((r) => r.media.id)).toEqual([3, 1, 2]);
+  });
+
+  it('persists the global stat options', () => {
+    expect(normalizeScoreComparisonSettings({ stat: 'globalDeviation' }).stat).toBe('globalDeviation');
+    expect(normalizeScoreComparisonSettings({ stat: 'globalDifference' }).stat).toBe('globalDifference');
+  });
+
+  it('formats offsets with an explicit sign', () => {
+    expect(formatSignedComparisonValue(4.24)).toBe('+4.2');
+    expect(formatSignedComparisonValue(-3.06)).toBe('-3.1');
+    expect(formatSignedComparisonValue(-0.01)).toBe('0');
   });
 });
 

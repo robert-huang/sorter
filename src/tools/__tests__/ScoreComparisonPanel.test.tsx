@@ -18,16 +18,27 @@ vi.mock('../../lib/importers/anilist/filters', async (importOriginal) => {
 
 const { ScoreComparisonPanel } = await import('../panels/ScoreComparisonPanel');
 
-function media(id: number, title: string): MediaRow {
-  return { id, type: 'ANIME', title_english: title, title_romaji: title, title_native: null, cover_image: null } as MediaRow;
+function media(id: number, title: string, meanScore: number | null): MediaRow {
+  return {
+    id,
+    type: 'ANIME',
+    title_english: title,
+    title_romaji: title,
+    title_native: null,
+    cover_image: null,
+    mean_score: meanScore,
+  } as MediaRow;
 }
 
 function list(name: string, scores: Record<number, number>): LoadedComparisonList {
   const titles: Record<number, string> = { 1: 'Alpha', 2: 'Beta', 3: 'Gamma' };
+  const anilistScores: Record<number, number | null> = { 1: 70, 2: 65, 3: null };
   return {
     name,
     entries: new Map(Object.entries(scores).map(([id, score]) => [Number(id), { status: 'COMPLETED', score }])),
-    media: Object.keys(scores).map((id) => media(Number(id), titles[Number(id)]!)),
+    media: Object.keys(scores).map((id) =>
+      media(Number(id), titles[Number(id)]!, anilistScores[Number(id)] ?? null),
+    ),
     favouriteMediaIds: new Set<number>(),
   };
 }
@@ -100,6 +111,12 @@ function bodyRows(): string[][] {
     [...tr.querySelectorAll('td')].map(
       (td) => (td.querySelector('.tool-entity-label') ?? td).textContent ?? '',
     ),
+  );
+}
+
+function footerRows(): string[][] {
+  return [...container.querySelectorAll('tfoot tr')].map((tr) =>
+    [...tr.children].map((cellElement) => cellElement.textContent ?? ''),
   );
 }
 
@@ -201,8 +218,24 @@ describe('ScoreComparisonPanel', () => {
       ['Alpha', '85', '85'],
       ['Beta', '55', '55'],
     ]);
-    const footer = [...container.querySelectorAll('tfoot tr')].map((tr) => tr.lastElementChild?.textContent);
-    expect(footer).toEqual(['70', '10']);
+    expect(footerRows()).toEqual([
+      ['Mean', '', '70'],
+      ['Standard Deviation', '', '10'],
+    ]);
+  });
+
+  it('compares raw scores with the AniList mean score from the stat menu', async () => {
+    await renderPanel();
+    await compareUsers('Alice', 'Bob');
+    // Alpha: AniList 70, Alice 80 (+10), Bob 70 (0).
+    const head = await pickStat('Global Difference');
+    expect(head.textContent).toContain('Global Difference');
+    expect(bodyRows()).toEqual([['Alpha', '+5', '80', '70']]);
+    // √((10² + 0²) / 2) ≈ 7.07.
+    await pickStat('Global Deviation');
+    expect(bodyRows()).toEqual([['Alpha', '7.1', '80', '70']]);
+    // The footer keeps only the per-user mean and standard deviation.
+    expect(footerRows().map((row) => row[0])).toEqual(['Mean', 'Standard Deviation']);
   });
 
   it('shows raw z-scores by default', async () => {

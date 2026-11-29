@@ -37,6 +37,7 @@ import {
   cellValue,
   isNormalizedStat,
   formatComparisonValue,
+  formatSignedComparisonValue,
   loadScoreComparisonSettings,
   nextComparisonSort,
   rowStat,
@@ -71,7 +72,7 @@ type ListLoadState =
   | { kind: 'missing' }
   | { kind: 'error'; message: string };
 
-const STAT_LABELS: Record<ComparisonStat, string> = {
+const STAT_LABELS: Record<'mean' | 'stddev', string> = {
   mean: 'Mean',
   stddev: 'Standard Deviation',
 };
@@ -81,6 +82,8 @@ const STAT_OPTION_LABELS: Record<ComparisonStatOption, string> = {
   stddev: 'Standard Deviation',
   normalizedMean: 'Normalized Mean',
   normalizedStddev: 'Disagreement',
+  globalDifference: 'Global Difference',
+  globalDeviation: 'Global Deviation',
 };
 
 const STAT_OPTION_TOOLTIPS: Record<ComparisonStatOption, string> = {
@@ -91,7 +94,21 @@ const STAT_OPTION_TOOLTIPS: Record<ComparisonStatOption, string> = {
     'How far apart the raters\' scores are (standard deviation of the scores, in score points). Blank with fewer than 2 raters.',
   normalizedStddev:
     'How far apart the raters are once each person\'s scoring habits are factored out: each score becomes "how far above or below my own average, in my own standard deviations", then this is the spread of those values. Blank with fewer than 2 raters.\n\nRough guide (unscaled):\n0–0.3: they feel about the same\n~0.5: a noticeable split\n1+: a strong split, one loved it and another didn\'t',
+  globalDifference:
+    'How much higher (+) or lower (−) the raters scored it than AniList (average of score − AniList mean score, in score points). Blank when AniList has no score.',
+  globalDeviation:
+    'How far the raters\' scores are from AniList\'s, above or below (root mean square of score − AniList mean score, in score points). Blank when AniList has no score.',
 };
+
+/** Stat column text; Global Difference gets an explicit sign. */
+function formatStatValue(
+  value: number | null,
+  stat: ComparisonStat,
+  normalization: ComparisonNormalization,
+): string {
+  if (value !== null && stat === 'globalDifference') return formatSignedComparisonValue(value);
+  return formatComparisonValue(value, normalization);
+}
 
 function statOptionTooltip(option: ComparisonStatOption, suffix?: string): string {
   const tooltip = STAT_OPTION_TOOLTIPS[option];
@@ -413,7 +430,7 @@ function ComparisonTable({
                 />
               </td>
               <td className="tool-score-compare-cell tool-score-compare-stat">
-                {formatComparisonValue(rowStat(row, stat, ctx.userStats, normalization), normalization)}
+                {formatStatValue(rowStat(row, stat, ctx.userStats, normalization), stat, normalization)}
               </td>
               {row.cells.map((cell, index) => (
                 <ScoreCell
@@ -532,6 +549,7 @@ export function ScoreComparisonPanel({ onOpenMedia }: ToolPanelProps) {
             id: media.id,
             title: pickMediaTitle(media),
             coverImage: media.cover_image,
+            anilistScore: media.mean_score,
           });
         }
       }

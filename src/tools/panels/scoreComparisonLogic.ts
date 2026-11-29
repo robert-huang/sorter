@@ -24,7 +24,8 @@ export {
 } from './scoreFilterLogic';
 
 export type ComparisonMediaType = 'ANIME' | 'MANGA';
-export type ComparisonStat = 'mean' | 'stddev';
+/** `globalDifference` / `globalDeviation` compare raw scores with the show's AniList mean score. */
+export type ComparisonStat = 'mean' | 'stddev' | 'globalDifference' | 'globalDeviation';
 /** Stat menu choice; the normalized ones also switch every score to normalized values. */
 export type ComparisonStatOption = ComparisonStat | 'normalizedMean' | 'normalizedStddev';
 
@@ -33,6 +34,8 @@ export const COMPARISON_STAT_OPTIONS: readonly ComparisonStatOption[] = [
   'stddev',
   'normalizedMean',
   'normalizedStddev',
+  'globalDifference',
+  'globalDeviation',
 ];
 
 export function isNormalizedStat(option: ComparisonStatOption): boolean {
@@ -40,7 +43,9 @@ export function isNormalizedStat(option: ComparisonStatOption): boolean {
 }
 
 export function baseStat(option: ComparisonStatOption): ComparisonStat {
-  return option === 'stddev' || option === 'normalizedStddev' ? 'stddev' : 'mean';
+  if (option === 'normalizedMean') return 'mean';
+  if (option === 'normalizedStddev') return 'stddev';
+  return option;
 }
 export type ComparisonSortDirection = 'asc' | 'desc';
 /** `title`, `stat`, or `user:<lowercased username>`. */
@@ -57,6 +62,8 @@ export type ComparisonMedia = {
   id: number;
   title: string;
   coverImage: string | null;
+  /** AniList's mean score (0–100); null when AniList has none. */
+  anilistScore?: number | null;
 };
 
 export type ComparisonUserList = {
@@ -298,6 +305,11 @@ function passingValues(
 /**
  * Divides by the rated (passing) count; null when nobody rated it. Std dev also needs
  * two raters: one rating would read as a misleading 0 (null sorts last either way).
+ *
+ * Global stats match the Stats summary, using raw scores against the show's AniList mean
+ * score (null when it has none): `globalDifference` is the mean of score − AniList
+ * (+5 = 5 points above AniList) and `globalDeviation` is its root mean square, so raters
+ * at +10 and −10 give a difference of 0 but a deviation of 10.
  */
 export function rowStat(
   row: ComparisonRow,
@@ -305,10 +317,29 @@ export function rowStat(
   userStats: readonly (UserListStats | null)[],
   normalization: ComparisonNormalization,
 ): number | null {
+  if (stat === 'globalDifference' || stat === 'globalDeviation') {
+    return rowGlobalStat(row, stat);
+  }
   const summary = meanAndStdDev(passingValues(row, userStats, normalization));
   if (!summary) return null;
   if (stat === 'mean') return summary.mean;
   return summary.ratedCount < 2 ? null : summary.stdDev;
+}
+
+function rowGlobalStat(
+  row: ComparisonRow,
+  stat: 'globalDifference' | 'globalDeviation',
+): number | null {
+  const anilistScore = row.media.anilistScore;
+  if (anilistScore == null || anilistScore <= 0) return null;
+  const differences = passingValues(row, [], RAW_NORMALIZATION).map((score) => score - anilistScore);
+  if (differences.length === 0) return null;
+  if (stat === 'globalDifference') {
+    return differences.reduce((sum, difference) => sum + difference, 0) / differences.length;
+  }
+  return Math.sqrt(
+    differences.reduce((sum, difference) => sum + difference ** 2, 0) / differences.length,
+  );
 }
 
 /** Per-user mean / std dev of raw scores over passing rated cells in passing rows. */
@@ -329,6 +360,12 @@ export function userColumnSummaries(
     out.push(meanAndStdDev(values));
   }
   return out;
+}
+
+/** `+4.2` / `-3.1` / `0`. */
+export function formatSignedComparisonValue(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return rounded > 0 ? `+${rounded}` : String(rounded === 0 ? 0 : rounded);
 }
 
 export type ComparisonSort = {
