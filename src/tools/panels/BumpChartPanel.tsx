@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -32,9 +33,12 @@ import type { Item } from '../../lib/types';
 import type { OrderedSlotImport } from '../../components/SortResultsImportMode';
 import type { ToolPanelProps } from '../toolTypes';
 import { useToolsPreferences } from '../../hooks/useToolsPreferences';
+import type { BumpChartStyle } from '../toolsPreferences';
 import { useToolsDisplayLabelRevision } from '../useToolsDisplayLabelRevision';
 import {
   BUMP_CHART_COLORS,
+  isFlatRunInterior,
+  mergeFlatTimelineSegments,
   buildBumpTimeline,
   bumpConnectionMovement,
   bumpRowCenterOffsets,
@@ -47,6 +51,7 @@ import {
   inheritBumpTimelineCustomImages,
   type BumpChartItem,
   type BumpConnection,
+  type BumpTimeline,
   type BumpTimelineSegment,
 } from './bumpChartLogic';
 import {
@@ -91,6 +96,25 @@ import {
 type ChartSide = 'left' | 'right';
 
 const BUMP_CHART_HOVER_DELAY_MS = 200;
+
+/**
+ * Focus styling for one lineage as a stylesheet, so hovering re-renders nothing in the
+ * grid. Mirrors the `.is-dimmed` / `.is-active` rules the HTML export toggles.
+ */
+export function bumpFocusCss(lineageKey: string): string {
+  const key = `"${lineageKey.replace(/["\\]/gu, '\\$&').replace(/\n/gu, '\\a ')}"`;
+  const grid = '.bump-chart-grid.has-focus';
+  const otherCell = `${grid} .bump-chart-timeline-cell:not([data-bump-hover-lineage=${key}])`;
+  const ownConnection = `${grid} .bump-chart-connection[data-bump-lineage=${key}]`;
+  return [
+    `${grid} .bump-chart-label-cell:not([data-bump-hover-lineage=${key}]),`,
+    `${grid} .bump-chart-connection:not([data-bump-lineage=${key}]) { opacity: 0.24; }`,
+    `${otherCell} .bump-chart-compact-node { color: color-mix(in srgb, var(--bump-lineage-color) 24%, var(--surface)); }`,
+    `${otherCell} .bump-chart-event-node { opacity: 0.24; }`,
+    `${ownConnection} .bump-chart-path { stroke-width: 5; }`,
+    `${ownConnection} .bump-chart-node { r: 8px; stroke-width: 4; }`,
+  ].join('\n');
+}
 
 type BumpStageGroup = {
   id: string;
@@ -759,8 +783,9 @@ function timelineMovementPath(
   connection: BumpTimelineSegment,
   layout: ChartLayout,
 ): string {
+  const rightColumn = (connection.endPairIndex ?? connection.pairIndex) + 1;
   const leftX = layout.columnXs[connection.pairIndex] ?? 0;
-  const rightX = layout.columnXs[connection.pairIndex + 1] ?? 0;
+  const rightX = layout.columnXs[rightColumn] ?? 0;
   const leftY =
     connection.leftIndex == null
       ? null
@@ -770,9 +795,7 @@ function timelineMovementPath(
   const rightY =
     connection.rightIndex == null
       ? null
-      : layout.centersByColumn[connection.pairIndex + 1]?.[
-          connection.rightIndex
-        ] ?? 0;
+      : layout.centersByColumn[rightColumn]?.[connection.rightIndex] ?? 0;
   if (connection.kind === 'removed') {
     const bounds = eventBounds(
       layout,
@@ -803,8 +826,9 @@ function timelineMovementPath(
     leftX,
     rightX,
     eventBounds(layout, connection.pairIndex, connection.leftIndex!),
-    eventBounds(layout, connection.pairIndex + 1, connection.rightIndex!),
+    eventBounds(layout, rightColumn, connection.rightIndex!),
   );
+  if (leftY === rightY) return `M ${startX} ${leftY} H ${endX}`;
   const control = (endX - startX) * 0.42;
   return `M ${startX} ${leftY} C ${startX + control} ${leftY}, ${
     endX - control
@@ -865,13 +889,16 @@ function MovementBadge({
   x,
   y,
   lineageKey,
+  exportXs = [x],
 }: {
   movement: number;
   x: number;
   y: number;
   lineageKey: string;
+  /** Where PNG exports paint the badge: every corridor of a Simplified run. */
+  exportXs?: readonly number[];
 }) {
-  const label = movement > 0 ? `+${movement}` : `${movement}`;
+  const label = movementBadgeLabel(movement);
   let tone: 'positive' | 'negative' | 'neutral' = 'neutral';
   let scoreToneClass = '';
   if (movement > 0) {
@@ -881,7 +908,7 @@ function MovementBadge({
     tone = 'negative';
     scoreToneClass = 'tool-score-tone--low';
   }
-  const width = Math.max(28, label.length * 7 + 12);
+  const width = movementBadgeWidth(label);
   return (
     <g
       className={[
@@ -894,7 +921,7 @@ function MovementBadge({
       transform={`translate(${x} ${y})`}
       data-badge-label={label}
       data-badge-width={width}
-      data-badge-x={x}
+      data-badge-x={exportXs.join(' ')}
       data-badge-y={y}
       data-bump-lineage={lineageKey}
       data-png-exclude="true"
@@ -906,6 +933,181 @@ function MovementBadge({
       </text>
     </g>
   );
+}
+
+
+function movementBadgeLabel(movement: number): string {
+  return movement > 0 ? `+${movement}` : `${movement}`;
+}
+
+function movementBadgeWidth(label: string): number {
+  return Math.max(28, label.length * 7 + 12);
+}
+
+type FocusedMovementBadge = {
+  key: string;
+  lineageKey: string;
+  movement: number;
+  x: number;
+  y: number;
+  /** Set for a Simplified run badge: the span it may slide along to stay in view. */
+  /** Set for a Simplified run badge: its first corridor midpoint, the leftmost it may float to. */
+  runStartX?: number;
+  /** Every corridor midpoint of the run, for PNG exports. */
+  exportXs?: readonly number[];
+};
+
+/**
+ * Places a run badge at `home` (the run's last corridor midpoint, where the line
+ * moves on). While home is past the right edge, the badge waits `gap` inside that
+ * edge, but not left of the run's first corridor; past the left edge it scrolls off.
+ * e.g. home 5000, view 0–1260, gap 252 → 994: `----[0]--|`.
+ */
+export function floatingRunBadgeX(
+  home: number,
+  runStartX: number,
+  visible: { left: number; right: number },
+  halfWidth: number,
+  gap: number,
+): number {
+  const waitX = visible.right - gap - halfWidth;
+  return home <= waitX ? home : Math.max(waitX, runStartX);
+}
+
+/**
+ * Badges of the focused lineage. Owns the scroll listener so floating run badges
+ * re-render alone while the chart scrolls.
+ */
+function FocusedMovementBadges({
+  badges,
+  scrollElement,
+  scale,
+  edgeGap,
+}: {
+  badges: readonly FocusedMovementBadge[];
+  scrollElement: HTMLElement | null;
+  scale: number;
+  /** Chart-unit gap a waiting run badge keeps from the right edge. */
+  edgeGap: number;
+}) {
+  const groupRef = useRef<SVGGElement>(null);
+  const [visible, setVisible] = useState<{ left: number; right: number } | null>(null);
+  const floats = badges.some(({ runStartX }) => runStartX != null);
+  useLayoutEffect(() => {
+    const svg = groupRef.current?.ownerSVGElement;
+    if (!floats || !svg || !scrollElement) {
+      setVisible(null);
+      return;
+    }
+    // The SVG's offset inside the scroll content is fixed, so scroll events only need scrollLeft.
+    const svgLeft =
+      svg.getBoundingClientRect().left -
+      scrollElement.getBoundingClientRect().left +
+      scrollElement.scrollLeft;
+    let frame = 0;
+    const update = (): void => {
+      frame = 0;
+      const left = (scrollElement.scrollLeft - svgLeft) / scale;
+      setVisible({ left, right: left + scrollElement.clientWidth / scale });
+    };
+    const schedule = (): void => {
+      if (frame === 0) frame = requestAnimationFrame(update);
+    };
+    update();
+    scrollElement.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      scrollElement.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [floats, scrollElement, scale, badges]);
+  return (
+    <g ref={groupRef}>
+      {badges.map((badge) => {
+        const x =
+          badge.runStartX != null && visible
+            ? floatingRunBadgeX(
+                badge.x,
+                badge.runStartX,
+                visible,
+                movementBadgeWidth(movementBadgeLabel(badge.movement)) / 2,
+                edgeGap,
+              )
+            : badge.x;
+        return (
+          <MovementBadge
+            // Chrome left a moved badge unpainted in the very wide SVG; a fresh element repaints.
+            key={badge.runStartX != null ? `${badge.key}:${Math.round(x)}` : badge.key}
+            movement={badge.movement}
+            x={x}
+            y={badge.y}
+            exportXs={badge.exportXs}
+            lineageKey={badge.lineageKey}
+          />
+        );
+      })}
+    </g>
+  );
+}
+
+/** Half the average distance between version columns, e.g. columns 600 apart → 300. */
+function halfColumnPitch(layout: ChartLayout): number {
+  const { columnXs } = layout;
+  if (columnXs.length < 2) return 0;
+  return (columnXs[columnXs.length - 1]! - columnXs[0]!) / (columnXs.length - 1) / 2;
+}
+
+function pairBadgeMidpoint(
+  layout: ChartLayout,
+  segment: BumpTimelineSegment,
+  pair: number,
+  leftY: number,
+  rightY: number,
+): { x: number; y: number } {
+  return bumpTimelinePathMidpoint(
+    layout.columnXs[pair] ?? 0,
+    layout.columnXs[pair + 1] ?? 0,
+    eventBounds(layout, pair, segment.leftIndex!),
+    eventBounds(layout, pair + 1, segment.rightIndex!),
+    leftY,
+    rightY,
+  );
+}
+
+/** One badge per segment; a merged run's badge sits at its last corridor and may float along it. */
+function focusedMovementBadges(
+  segments: readonly BumpTimelineSegment[],
+  layout: ChartLayout,
+): FocusedMovementBadge[] {
+  return segments.flatMap((segment) => {
+    const lastPair = segment.endPairIndex ?? segment.pairIndex;
+    const leftY =
+      segment.leftIndex == null
+        ? null
+        : layout.centersByColumn[segment.pairIndex]?.[segment.leftIndex];
+    const rightY =
+      segment.rightIndex == null
+        ? null
+        : layout.centersByColumn[lastPair + 1]?.[segment.rightIndex];
+    if (leftY == null || rightY == null) return [];
+    const midpoints = Array.from({ length: lastPair - segment.pairIndex + 1 }, (_, offset) =>
+      pairBadgeMidpoint(layout, segment, segment.pairIndex + offset, leftY, rightY),
+    );
+    const first = midpoints[0]!;
+    const last = midpoints[midpoints.length - 1]!;
+    return [
+      {
+        key: `movement:${segment.key}`,
+        lineageKey: segment.lineageKey,
+        movement: bumpConnectionMovement(segment) ?? 0,
+        x: last.x,
+        y: first.y,
+        runStartX: midpoints.length > 1 ? first.x : undefined,
+        exportXs: midpoints.length > 1 ? midpoints.map(({ x }) => x) : undefined,
+      },
+    ];
+  });
 }
 
 function cubicCoordinate(
@@ -1034,7 +1236,6 @@ function BumpChartLabel({
   item,
   rank,
   lineageKey,
-  focusedKey,
   panelProps,
   onFocus,
   onEdit,
@@ -1043,12 +1244,10 @@ function BumpChartLabel({
   item: Item;
   rank: number;
   lineageKey: string | undefined;
-  focusedKey: string | null;
   panelProps: ToolPanelProps;
   onFocus: (key: string | null) => void;
   onEdit: () => void;
 }) {
-  const dimmed = focusedKey != null && lineageKey !== focusedKey;
   const rankButton = (
     <button
       type="button"
@@ -1065,10 +1264,7 @@ function BumpChartLabel({
       className={[
         'bump-chart-label-cell',
         `bump-chart-label-cell--${side}`,
-        dimmed ? 'is-dimmed' : '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      ].join(' ')}
       data-bump-hover-lineage={lineageKey}
       onMouseEnter={() => onFocus(lineageKey ?? null)}
       onMouseLeave={() => onFocus(null)}
@@ -1091,7 +1287,6 @@ function TimelineOccurrenceCell({
   itemIndex,
   lineageKey,
   color,
-  focusedKey,
   isEntry,
   isDeparture,
   panelProps,
@@ -1104,14 +1299,12 @@ function TimelineOccurrenceCell({
   itemIndex: number;
   lineageKey: string;
   color: string;
-  focusedKey: string | null;
   isEntry: boolean;
   isDeparture: boolean;
   panelProps: ToolPanelProps;
   onFocus: (key: string | null) => void;
   onEdit: () => void;
 }) {
-  const dimmed = focusedKey != null && focusedKey !== lineageKey;
   const event = isEntry || isDeparture;
   const style = {
     color,
@@ -1120,7 +1313,7 @@ function TimelineOccurrenceCell({
   if (!event) {
     return (
       <div
-        className={`bump-chart-timeline-cell${dimmed ? ' is-dimmed' : ''}`}
+        className="bump-chart-timeline-cell"
         data-bump-hover-lineage={lineageKey}
         style={style}
         onClick={(event) => event.stopPropagation()}
@@ -1153,10 +1346,7 @@ function TimelineOccurrenceCell({
       className={[
         'bump-chart-timeline-cell',
         'bump-chart-event-label',
-        dimmed ? 'is-dimmed' : '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      ].join(' ')}
       data-bump-event="true"
       data-column-index={columnIndex}
       data-item-index={itemIndex}
@@ -1586,12 +1776,15 @@ async function renderChartPng(
     )) {
       const groupStyle = getComputedStyle(group);
       const groupOpacity = Number(groupStyle.opacity);
-      const active = group.classList.contains('is-active');
       const color = groupStyle.color;
       context.save();
       context.globalAlpha = Number.isFinite(groupOpacity) ? groupOpacity : 1;
       const path = group.querySelector<SVGPathElement>('.bump-chart-path');
       const pathData = path?.getAttribute('d');
+      // Focus is styled by a stylesheet keyed on this attribute, not by classes.
+      const active =
+        node.dataset.bumpFocusedLineage != null &&
+        group.dataset.bumpLineage === node.dataset.bumpFocusedLineage;
       if (pathData) {
         context.strokeStyle = color;
         context.lineWidth = active ? 5 : 3;
@@ -1677,7 +1870,7 @@ async function renderChartPng(
         movementBadge.querySelector<SVGRectElement>('rect');
       const badgeText =
         movementBadge.querySelector<SVGTextElement>('text');
-      const badgeX = Number(movementBadge.dataset.badgeX);
+      const badgeXs = (movementBadge.dataset.badgeX ?? '').split(' ').map(Number);
       const badgeY = Number(movementBadge.dataset.badgeY);
       const badgeWidth = Number(movementBadge.dataset.badgeWidth);
       const badgeLabel = movementBadge.dataset.badgeLabel;
@@ -1685,7 +1878,7 @@ async function renderChartPng(
         !badgeRect ||
         !badgeText ||
         !badgeLabel ||
-        !Number.isFinite(badgeX) ||
+        !badgeXs.every(Number.isFinite) ||
         !Number.isFinite(badgeY) ||
         !Number.isFinite(badgeWidth)
       ) {
@@ -1694,20 +1887,22 @@ async function renderChartPng(
       const badgeStyle = getComputedStyle(movementBadge);
       const rectStyle = getComputedStyle(badgeRect);
       const textStyle = getComputedStyle(badgeText);
-      context.save();
-      context.fillStyle = rectStyle.fill || backgroundColor;
-      context.strokeStyle = rectStyle.stroke || badgeStyle.color;
-      context.lineWidth = 1;
-      context.beginPath();
-      context.roundRect(badgeX - badgeWidth / 2, badgeY - 10, badgeWidth, 20, 10);
-      context.fill();
-      context.stroke();
-      context.fillStyle = textStyle.fill || badgeStyle.color;
-      context.font = `${textStyle.fontWeight} ${textStyle.fontSize} ${textStyle.fontFamily}`;
-      context.textAlign = 'center';
-      context.textBaseline = 'middle';
-      context.fillText(badgeLabel, badgeX, badgeY);
-      context.restore();
+      for (const badgeX of badgeXs) {
+        context.save();
+        context.fillStyle = rectStyle.fill || backgroundColor;
+        context.strokeStyle = rectStyle.stroke || badgeStyle.color;
+        context.lineWidth = 1;
+        context.beginPath();
+        context.roundRect(badgeX - badgeWidth / 2, badgeY - 10, badgeWidth, 20, 10);
+        context.fill();
+        context.stroke();
+        context.fillStyle = textStyle.fill || badgeStyle.color;
+        context.font = `${textStyle.fontWeight} ${textStyle.fontSize} ${textStyle.fontFamily}`;
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText(badgeLabel, badgeX, badgeY);
+        context.restore();
+      }
     }
     context.restore();
   }
@@ -1907,15 +2102,290 @@ type RenderedTimelineColumn = {
   matchingItems: readonly BumpChartItem[];
 };
 
+/** One chart row. Memoized so hover focus changes skip the whole grid. */
+const TimelineRow = memo(function TimelineRow({
+  rowIndex,
+  columns,
+  displayItemsByColumn,
+  timeline,
+  gridTemplateColumns,
+  panelProps,
+  rowRefs,
+  onHoverFocus,
+  onEdit,
+  simplified,
+}: {
+  rowIndex: number;
+  columns: readonly RenderedTimelineColumn[];
+  displayItemsByColumn: ReturnType<typeof inheritBumpTimelineCustomImages>;
+  timeline: BumpTimeline;
+  gridTemplateColumns: string;
+  panelProps: ToolPanelProps;
+  rowRefs: React.MutableRefObject<Array<HTMLDivElement | null>>;
+  onHoverFocus: (key: string | null) => void;
+  onEdit: (columnId: string, index: number, item: Item) => void;
+  simplified: boolean;
+}) {
+  const lineageAt = (columnIndex: number, itemIndex: number) =>
+    timeline.lineageByOccurrence.get(`${columnIndex}:${itemIndex}`);
+  return (
+    <div
+      key={`row:${rowIndex}`}
+      ref={(element) => {
+        rowRefs.current[rowIndex] = element;
+      }}
+      className="bump-chart-row"
+      style={{ gridTemplateColumns }}
+    >
+      {columns.flatMap((column, columnIndex) => {
+        const sourceEntry = column.items[rowIndex];
+        const entry = displayItemsByColumn[columnIndex]?.[rowIndex];
+        const lineage = lineageAt(columnIndex, rowIndex);
+        const columnCell = (
+          <div
+            key={`column:${column.id}`}
+            className={[
+              columnIndex === 0 || columnIndex === columns.length - 1
+                ? 'bump-chart-endpoint-cell'
+                : 'bump-chart-intermediate-cell',
+              !entry ? 'bump-chart-label-cell--empty' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            data-bump-column-cell={columnIndex}
+          >
+            {entry &&
+              (columnIndex === 0 ||
+              columnIndex === columns.length - 1 ? (
+                <BumpChartLabel
+                  side={columnIndex === 0 ? 'left' : 'right'}
+                  item={entry.item}
+                  rank={rowIndex + 1}
+                  lineageKey={lineage?.key}
+                  panelProps={panelProps}
+                  onFocus={onHoverFocus}
+                  onEdit={() =>
+                    onEdit(
+                      column.id,
+                      rowIndex,
+                      sourceEntry?.item ?? entry.item,
+                    )
+                  }
+                />
+              ) : lineage &&
+                !(simplified && isFlatRunInterior(timeline, columnIndex, rowIndex)) ? (
+                <TimelineOccurrenceCell
+                  item={entry.item}
+                  rank={rowIndex + 1}
+                  columnIndex={columnIndex}
+                  itemIndex={rowIndex}
+                  lineageKey={lineage.key}
+                  color={BUMP_CHART_COLORS[lineage.colorIndex]!}
+                  isEntry={
+                    lineage.itemIndexes[columnIndex - 1] == null
+                  }
+                  isDeparture={
+                    lineage.itemIndexes[columnIndex + 1] == null
+                  }
+                  panelProps={panelProps}
+                  onFocus={onHoverFocus}
+                  onEdit={() =>
+                    onEdit(
+                      column.id,
+                      rowIndex,
+                      sourceEntry?.item ?? entry.item,
+                    )
+                  }
+                />
+              ) : null)}
+          </div>
+        );
+        return columnIndex === 0
+          ? [columnCell]
+          : [
+              <div
+                key={`corridor:${columnIndex}`}
+                className="bump-chart-center-cell"
+                aria-hidden="true"
+              />,
+              columnCell,
+            ];
+      })}
+    </div>
+  );
+});
+
+/** Every movement segment. Memoized so hover focus changes skip re-rendering them. */
+const TimelineSegments = memo(function TimelineSegments({
+  segments,
+  layout,
+  columnCount,
+  latestLabelByLineage,
+  onHoverFocus,
+  oneBadgePerRun,
+}: {
+  segments: readonly BumpTimelineSegment[];
+  layout: ChartLayout;
+  columnCount: number;
+  latestLabelByLineage: ReadonlyMap<string, string>;
+  onHoverFocus: (key: string | null) => void;
+  oneBadgePerRun: boolean;
+}) {
+  return (
+    <>
+      {segments.map((connection) => {
+          const path = timelineMovementPath(connection, layout);
+          const color = BUMP_CHART_COLORS[connection.colorIndex]!;
+          const lastPairIndex = connection.endPairIndex ?? connection.pairIndex;
+          const leftX = layout.columnXs[connection.pairIndex] ?? 0;
+          const rightX = layout.columnXs[lastPairIndex + 1] ?? 0;
+          const leftY =
+            connection.leftIndex == null
+              ? null
+              : layout.centersByColumn[connection.pairIndex]?.[
+                  connection.leftIndex
+                ];
+          const rightY =
+            connection.rightIndex == null
+              ? null
+              : layout.centersByColumn[lastPairIndex + 1]?.[
+                  connection.rightIndex
+                ];
+          const movement =
+            leftY != null && rightY != null
+              ? bumpConnectionMovement(connection)
+              : null;
+          // One badge per pair, so a merged run still gets a badge in every corridor;
+          // Simplified keeps only the last, where the line moves on, and the run start
+          // so the HTML export can float it like the live chart.
+          const badgeXs: number[] = [];
+          if (movement != null && leftY != null && rightY != null) {
+            for (let pair = connection.pairIndex; pair <= lastPairIndex; pair += 1) {
+              badgeXs.push(
+                bumpTimelinePathMidpoint(
+                  layout.columnXs[pair] ?? 0,
+                  layout.columnXs[pair + 1] ?? 0,
+                  eventBounds(layout, pair, connection.leftIndex!),
+                  eventBounds(layout, pair + 1, connection.rightIndex!),
+                  leftY,
+                  rightY,
+                ).x,
+              );
+            }
+          }
+          const runStartX =
+            oneBadgePerRun && badgeXs.length > 1 ? badgeXs[0] : undefined;
+          if (runStartX != null) {
+            badgeXs.splice(0, badgeXs.length - 1);
+          }
+          const movementBadge =
+            movement == null || leftY == null || rightY == null
+              ? null
+              : { movement, xs: badgeXs.join(' '), y: (leftY + rightY) / 2 };
+          return (
+            <g
+              key={connection.key}
+              className="bump-chart-connection"
+              data-bump-lineage={connection.lineageKey}
+              data-bump-movement={movementBadge?.movement}
+              data-bump-badge-x={movementBadge?.xs}
+              data-bump-badge-run-start={runStartX}
+              data-bump-badge-y={movementBadge?.y}
+              style={{ color }}
+              onMouseEnter={() => onHoverFocus(connection.lineageKey)}
+              onMouseLeave={() => onHoverFocus(null)}
+            >
+              {latestLabelByLineage.has(connection.lineageKey) && (
+                <title>
+                  {latestLabelByLineage.get(connection.lineageKey)}
+                </title>
+              )}
+              <path
+                className="bump-chart-path-hit"
+                d={path}
+                data-bump-lineage={connection.lineageKey}
+              />
+              <path
+                className="bump-chart-path"
+                d={path}
+                data-bump-lineage={connection.lineageKey}
+              />
+              {leftY != null && connection.pairIndex === 0 && (
+                <circle
+                  className="bump-chart-node"
+                  cx={leftX}
+                  cy={leftY}
+                  r="6"
+                  data-bump-lineage={connection.lineageKey}
+                />
+              )}
+              {rightY != null &&
+                lastPairIndex + 1 === columnCount - 1 && (
+                <circle
+                  className="bump-chart-node"
+                  cx={rightX}
+                  cy={rightY}
+                  r="6"
+                  data-bump-lineage={connection.lineageKey}
+                />
+              )}
+              {connection.kind === 'removed' && leftY != null && (
+                <ChangeMarker
+                  kind="removed"
+                  x={changeMarkerX(connection, layout)}
+                  y={leftY}
+                />
+              )}
+              {connection.kind === 'added' && rightY != null && (
+                <ChangeMarker
+                  kind="added"
+                  x={changeMarkerX(connection, layout)}
+                  y={rightY}
+                />
+              )}
+              {connection.matchBasis !== 'logical-id' &&
+                connection.matchBasis !== 'source-id' &&
+                connection.matchBasis != null &&
+                leftY != null &&
+                rightY != null && (
+                  <InferredMatchMarker
+                    connection={connection}
+                    startX={
+                      eventBounds(
+                        layout,
+                        connection.pairIndex,
+                        connection.leftIndex!,
+                      )?.right ?? leftX
+                    }
+                    endX={
+                      eventBounds(
+                        layout,
+                        connection.pairIndex + 1,
+                        connection.rightIndex!,
+                      )?.left ?? rightX
+                    }
+                    leftY={leftY}
+                    rightY={rightY}
+                  />
+                )}
+            </g>
+          );
+      })}
+    </>
+  );
+});
+
 function BumpChart({
   columns,
   bestMatchByTitle,
+  chartStyle,
   panelProps,
   onEdit,
   chartRef,
 }: {
   columns: readonly RenderedTimelineColumn[];
   bestMatchByTitle: boolean;
+  chartStyle: BumpChartStyle;
   panelProps: ToolPanelProps;
   onEdit: (columnId: string, index: number, item: Item) => void;
   chartRef: React.RefObject<HTMLDivElement>;
@@ -1939,6 +2409,10 @@ function BumpChart({
       ),
     [columns, timeline],
   );
+  const renderedSegments = useMemo(
+    () => mergeFlatTimelineSegments(timeline.segments),
+    [timeline],
+  );
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
   const [layout, setLayout] = useState<ChartLayout | null>(null);
@@ -1955,13 +2429,20 @@ function BumpChart({
   const lineagesWithGaps = timeline.lineages.filter(
     ({ gaps }) => gaps.length > 0,
   );
-  const focusedSegments =
-    focusedKey == null
-      ? []
-      : timeline.segments.filter(
-          ({ kind, lineageKey }) =>
-            kind === 'matched' && lineageKey === focusedKey,
-        );
+  const simplified = chartStyle === 'simplified';
+  const focusedBadges = useMemo(
+    () =>
+      focusedKey == null || layout == null
+        ? []
+        : focusedMovementBadges(
+            (simplified ? renderedSegments : timeline.segments).filter(
+              ({ kind, lineageKey }) =>
+                kind === 'matched' && lineageKey === focusedKey,
+            ),
+            layout,
+          ),
+    [focusedKey, layout, renderedSegments, simplified, timeline],
+  );
   const gridTemplateColumns = columns
     .flatMap((_, columnIndex) => [
       ...(columnIndex > 0 ? ['minmax(280px, 1fr)'] : []),
@@ -2010,10 +2491,13 @@ function BumpChart({
     return labels;
   }, [displayItemsByColumn, timeline]);
 
-  const lineageAt = useCallback(
-    (columnIndex: number, itemIndex: number) =>
-      timeline.lineageByOccurrence.get(`${columnIndex}:${itemIndex}`),
-    [timeline],
+  // The parent passes a new closure every render; memoized rows need a stable one.
+  const onEditRef = useRef(onEdit);
+  onEditRef.current = onEdit;
+  const stableOnEdit = useCallback(
+    (columnId: string, index: number, item: Item) =>
+      onEditRef.current(columnId, index, item),
+    [],
   );
 
   const clearPendingHover = useCallback((): void => {
@@ -2110,19 +2594,21 @@ function BumpChart({
       const centersByColumn = columns.map(({ items }) =>
         items.map((_, itemIndex) => centers[itemIndex] ?? 0),
       );
-      const eventBoundsByColumn = columns.map(({ items }, columnIndex) =>
-        items.map((_, itemIndex) => {
-          const event = root.querySelector<HTMLElement>(
-            `[data-bump-event][data-column-index="${columnIndex}"][data-item-index="${itemIndex}"]`,
-          );
-          if (!event) return null;
-          const rect = event.getBoundingClientRect();
-          return {
-            left: offsetX(rect.left),
-            right: offsetX(rect.right),
-          };
-        }),
+      const eventBoundsByColumn: ChartLayout['eventBoundsByColumn'] = columns.map(
+        ({ items }) => items.map(() => null),
       );
+      // One pass over the event cells; a querySelector per item was quadratic on large charts.
+      root.querySelectorAll<HTMLElement>('[data-bump-event]').forEach((event) => {
+        const columnIndex = Number(event.dataset.columnIndex);
+        const itemIndex = Number(event.dataset.itemIndex);
+        const column = eventBoundsByColumn[columnIndex];
+        if (!column || !(itemIndex in column)) return;
+        const rect = event.getBoundingClientRect();
+        column[itemIndex] = {
+          left: offsetX(rect.left),
+          right: offsetX(rect.right),
+        };
+      });
       const next: ChartLayout = {
         width: rootRect.width / scale,
         // Avoid an earlier absolute SVG height keeping scrollHeight enlarged.
@@ -2173,11 +2659,14 @@ function BumpChart({
             className="bump-chart-zoom-scaler"
             style={zoomed ? { width: viewportWidth / scale, zoom: scale } : undefined}
           >
+            {/* Outside the grid so HTML exports, which clone the grid, don't copy it. */}
+            {focusedKey != null && <style>{bumpFocusCss(focusedKey)}</style>}
             <div
-              className="bump-chart-grid bump-chart-grid--timeline"
+              className={`bump-chart-grid bump-chart-grid--timeline${focusedKey == null ? '' : ' has-focus'}`}
               ref={chartRef}
               style={{ minWidth: minimumWidth }}
               data-bump-pinned-lineage={pinnedKey ?? undefined}
+              data-bump-focused-lineage={focusedKey ?? undefined}
             >
               <div
                 className="bump-chart-order-name-row"
@@ -2208,90 +2697,19 @@ function BumpChart({
                 })}
               </div>
               {Array.from({ length: rowCount }, (_, rowIndex) => (
-                <div
+                <TimelineRow
                   key={`row:${rowIndex}`}
-                  ref={(element) => {
-                    rowRefs.current[rowIndex] = element;
-                  }}
-                  className="bump-chart-row"
-                  style={{ gridTemplateColumns }}
-                >
-                  {columns.flatMap((column, columnIndex) => {
-                    const sourceEntry = column.items[rowIndex];
-                    const entry = displayItemsByColumn[columnIndex]?.[rowIndex];
-                    const lineage = lineageAt(columnIndex, rowIndex);
-                    const columnCell = (
-                      <div
-                        key={`column:${column.id}`}
-                        className={[
-                          columnIndex === 0 || columnIndex === columns.length - 1
-                            ? 'bump-chart-endpoint-cell'
-                            : 'bump-chart-intermediate-cell',
-                          !entry ? 'bump-chart-label-cell--empty' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                        data-bump-column-cell={columnIndex}
-                      >
-                        {entry &&
-                          (columnIndex === 0 ||
-                          columnIndex === columns.length - 1 ? (
-                            <BumpChartLabel
-                              side={columnIndex === 0 ? 'left' : 'right'}
-                              item={entry.item}
-                              rank={rowIndex + 1}
-                              lineageKey={lineage?.key}
-                              focusedKey={focusedKey}
-                              panelProps={panelProps}
-                              onFocus={onHoverFocus}
-                              onEdit={() =>
-                                onEdit(
-                                  column.id,
-                                  rowIndex,
-                                  sourceEntry?.item ?? entry.item,
-                                )
-                              }
-                            />
-                          ) : lineage ? (
-                            <TimelineOccurrenceCell
-                              item={entry.item}
-                              rank={rowIndex + 1}
-                              columnIndex={columnIndex}
-                              itemIndex={rowIndex}
-                              lineageKey={lineage.key}
-                              color={BUMP_CHART_COLORS[lineage.colorIndex]!}
-                              focusedKey={focusedKey}
-                              isEntry={
-                                lineage.itemIndexes[columnIndex - 1] == null
-                              }
-                              isDeparture={
-                                lineage.itemIndexes[columnIndex + 1] == null
-                              }
-                              panelProps={panelProps}
-                              onFocus={onHoverFocus}
-                              onEdit={() =>
-                                onEdit(
-                                  column.id,
-                                  rowIndex,
-                                  sourceEntry?.item ?? entry.item,
-                                )
-                              }
-                            />
-                          ) : null)}
-                      </div>
-                    );
-                    return columnIndex === 0
-                      ? [columnCell]
-                      : [
-                          <div
-                            key={`corridor:${columnIndex}`}
-                            className="bump-chart-center-cell"
-                            aria-hidden="true"
-                          />,
-                          columnCell,
-                        ];
-                  })}
-                </div>
+                  rowIndex={rowIndex}
+                  columns={columns}
+                  displayItemsByColumn={displayItemsByColumn}
+                  timeline={timeline}
+                  gridTemplateColumns={gridTemplateColumns}
+                  panelProps={panelProps}
+                  rowRefs={rowRefs}
+                  onHoverFocus={onHoverFocus}
+                  onEdit={stableOnEdit}
+                  simplified={simplified}
+                />
               ))}
               {layout && (
                 <svg
@@ -2299,6 +2717,7 @@ function BumpChart({
                   viewBox={`0 0 ${layout.width} ${layout.height}`}
                   preserveAspectRatio="none"
                   aria-label="Rank movement timeline"
+                  data-bump-badge-gap={halfColumnPitch(layout)}
                   style={{ width: layout.width, height: layout.height }}
                 >
                   {Array.from({ length: rowCount }, (_, index) => (
@@ -2319,187 +2738,20 @@ function BumpChart({
                       }
                     />
                   ))}
-                  {timeline.segments.map((connection) => {
-                    const path = timelineMovementPath(connection, layout);
-                    const color = BUMP_CHART_COLORS[connection.colorIndex]!;
-                    const dimmed =
-                      focusedKey != null && focusedKey !== connection.lineageKey;
-                    const active = focusedKey === connection.lineageKey;
-                    const leftX = layout.columnXs[connection.pairIndex] ?? 0;
-                    const rightX =
-                      layout.columnXs[connection.pairIndex + 1] ?? 0;
-                    const leftY =
-                      connection.leftIndex == null
-                        ? null
-                        : layout.centersByColumn[connection.pairIndex]?.[
-                            connection.leftIndex
-                          ];
-                    const rightY =
-                      connection.rightIndex == null
-                        ? null
-                        : layout.centersByColumn[connection.pairIndex + 1]?.[
-                            connection.rightIndex
-                          ];
-                    const movement =
-                      leftY != null && rightY != null
-                        ? bumpConnectionMovement(connection)
-                        : null;
-                    const movementBadge =
-                      movement == null || leftY == null || rightY == null
-                        ? null
-                        : {
-                            movement,
-                            ...bumpTimelinePathMidpoint(
-                              leftX,
-                              rightX,
-                              eventBounds(
-                                layout,
-                                connection.pairIndex,
-                                connection.leftIndex!,
-                              ),
-                              eventBounds(
-                                layout,
-                                connection.pairIndex + 1,
-                                connection.rightIndex!,
-                              ),
-                              leftY,
-                              rightY,
-                            ),
-                          };
-                    return (
-                      <g
-                        key={connection.key}
-                        className={[
-                          'bump-chart-connection',
-                          dimmed ? 'is-dimmed' : '',
-                          active ? 'is-active' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                        data-bump-lineage={connection.lineageKey}
-                        data-bump-movement={movementBadge?.movement}
-                        data-bump-badge-x={movementBadge?.x}
-                        data-bump-badge-y={movementBadge?.y}
-                        style={{ color }}
-                        onMouseEnter={() => onHoverFocus(connection.lineageKey)}
-                        onMouseLeave={() => onHoverFocus(null)}
-                      >
-                        {latestLabelByLineage.has(connection.lineageKey) && (
-                          <title>
-                            {latestLabelByLineage.get(connection.lineageKey)}
-                          </title>
-                        )}
-                        <path
-                          className="bump-chart-path-hit"
-                          d={path}
-                          data-bump-lineage={connection.lineageKey}
-                        />
-                        <path
-                          className="bump-chart-path"
-                          d={path}
-                          data-bump-lineage={connection.lineageKey}
-                        />
-                        {leftY != null && connection.pairIndex === 0 && (
-                          <circle
-                            className="bump-chart-node"
-                            cx={leftX}
-                            cy={leftY}
-                            r="6"
-                            data-bump-lineage={connection.lineageKey}
-                          />
-                        )}
-                        {rightY != null &&
-                          connection.pairIndex + 1 === columns.length - 1 && (
-                          <circle
-                            className="bump-chart-node"
-                            cx={rightX}
-                            cy={rightY}
-                            r="6"
-                            data-bump-lineage={connection.lineageKey}
-                          />
-                        )}
-                        {connection.kind === 'removed' && leftY != null && (
-                          <ChangeMarker
-                            kind="removed"
-                            x={changeMarkerX(connection, layout)}
-                            y={leftY}
-                          />
-                        )}
-                        {connection.kind === 'added' && rightY != null && (
-                          <ChangeMarker
-                            kind="added"
-                            x={changeMarkerX(connection, layout)}
-                            y={rightY}
-                          />
-                        )}
-                        {connection.matchBasis !== 'logical-id' &&
-                          connection.matchBasis !== 'source-id' &&
-                          connection.matchBasis != null &&
-                          leftY != null &&
-                          rightY != null && (
-                            <InferredMatchMarker
-                              connection={connection}
-                              startX={
-                                eventBounds(
-                                  layout,
-                                  connection.pairIndex,
-                                  connection.leftIndex!,
-                                )?.right ?? leftX
-                              }
-                              endX={
-                                eventBounds(
-                                  layout,
-                                  connection.pairIndex + 1,
-                                  connection.rightIndex!,
-                                )?.left ?? rightX
-                              }
-                              leftY={leftY}
-                              rightY={rightY}
-                            />
-                          )}
-                      </g>
-                    );
-                  })}
-                  {focusedSegments.map((connection) => {
-                    const leftY =
-                      connection.leftIndex == null
-                        ? null
-                        : layout.centersByColumn[connection.pairIndex]?.[
-                            connection.leftIndex
-                          ];
-                    const rightY =
-                      connection.rightIndex == null
-                        ? null
-                        : layout.centersByColumn[connection.pairIndex + 1]?.[
-                            connection.rightIndex
-                          ];
-                    if (leftY == null || rightY == null) return null;
-                    const midpoint = bumpTimelinePathMidpoint(
-                      layout.columnXs[connection.pairIndex] ?? 0,
-                      layout.columnXs[connection.pairIndex + 1] ?? 0,
-                      eventBounds(
-                        layout,
-                        connection.pairIndex,
-                        connection.leftIndex!,
-                      ),
-                      eventBounds(
-                        layout,
-                        connection.pairIndex + 1,
-                        connection.rightIndex!,
-                      ),
-                      leftY,
-                      rightY,
-                    );
-                    return (
-                      <MovementBadge
-                        key={`movement:${connection.key}`}
-                        movement={bumpConnectionMovement(connection) ?? 0}
-                        x={midpoint.x}
-                        y={midpoint.y}
-                        lineageKey={connection.lineageKey}
-                      />
-                    );
-                  })}
+                  <TimelineSegments
+                    segments={renderedSegments}
+                    layout={layout}
+                    columnCount={columns.length}
+                    latestLabelByLineage={latestLabelByLineage}
+                    onHoverFocus={onHoverFocus}
+                    oneBadgePerRun={simplified}
+                  />
+                  <FocusedMovementBadges
+                    badges={focusedBadges}
+                    scrollElement={scrollElement}
+                    scale={zoom / 100}
+                    edgeGap={halfColumnPitch(layout)}
+                  />
                 </svg>
               )}
               {layout && lineagesWithGaps.length > 0 && (
@@ -4066,6 +4318,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
           <BumpChart
             columns={renderedChartColumns}
             bestMatchByTitle={toolsPreferences.bumpChartBestMatchByTitle}
+            chartStyle={toolsPreferences.bumpChartStyle}
             panelProps={panelProps}
             chartRef={chartRef}
             onEdit={(columnId, index, item) => {

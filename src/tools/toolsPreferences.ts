@@ -15,6 +15,13 @@ import {
   isWeeklyCalendarWeekStartDay,
 } from './weeklyCalendarSettings';
 
+export type BumpChartStyle = 'full' | 'simplified';
+
+export const BUMP_CHART_STYLE_OPTIONS: readonly { value: BumpChartStyle; label: string }[] = [
+  { value: 'full', label: 'Full' },
+  { value: 'simplified', label: 'Simplified' },
+];
+
 export type ToolsPreferences = {
   /**
    * When true, the Shared Staff compare chart lists every production credit
@@ -29,6 +36,8 @@ export type ToolsPreferences = {
   bumpChartIncludeExportImages: boolean;
   /** Try verified MyAnimeList images when exporting Bump Chart PNGs. */
   bumpChartMalExportImages: boolean;
+  /** Simplified hides rank pills in the middle of unchanged runs. */
+  bumpChartStyle: BumpChartStyle;
   /** Show rewatch counts and weight Seasonal Scores averages by total watches. */
   seasonalScoresShowRepeats: boolean;
   /** Place shows in every Seasonal Scores column their airing dates overlap. */
@@ -69,6 +78,7 @@ const DEFAULT_PREFS: ToolsPreferences = {
   bumpChartBestMatchByTitle: true,
   bumpChartIncludeExportImages: false,
   bumpChartMalExportImages: false,
+  bumpChartStyle: 'full',
   seasonalScoresShowRepeats: false,
   seasonalScoresSpanAiringSeasons: false,
   seasonalScoresIncludeMalScores: false,
@@ -219,6 +229,8 @@ export function loadToolsPreferences(): ToolsPreferences {
       bumpChartIncludeExportImages:
         parsed.bumpChartIncludeExportImages === true,
       bumpChartMalExportImages: parsed.bumpChartMalExportImages === true,
+      bumpChartStyle:
+        parsed.bumpChartStyle === 'simplified' ? 'simplified' : 'full',
       seasonalScoresShowRepeats:
         parsed.seasonalScoresShowRepeats === true,
       seasonalScoresIncludeMalScores: parsed.seasonalScoresIncludeMalScores === true,

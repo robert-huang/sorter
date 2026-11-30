@@ -211,6 +211,24 @@ describe('ToolsSettingsMenu', () => {
     expect(malCheckbox?.checked).toBe(true);
     expect(loadToolsPreferences().bumpChartMalExportImages).toBe(true);
 
+    const styleGroup = container.querySelector('[aria-label="Bump chart style"]');
+    expect(styleGroup?.closest('.filter-chip-range-row')?.textContent).toContain(
+      'Chart style',
+    );
+    const styleButtons = Array.from(
+      styleGroup?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+    );
+    expect(styleButtons.map((option) => option.textContent)).toEqual([
+      'Full',
+      'Simplified',
+    ]);
+    expect(styleButtons[0]?.getAttribute('aria-pressed')).toBe('true');
+    await act(async () => {
+      styleButtons[1]?.click();
+    });
+    expect(loadToolsPreferences().bumpChartStyle).toBe('simplified');
+    expect(styleButtons[1]?.getAttribute('aria-pressed')).toBe('true');
+
     const databaseTab = Array.from(container.querySelectorAll('button')).find(
       (candidate) => candidate.textContent?.trim() === 'Database',
     );

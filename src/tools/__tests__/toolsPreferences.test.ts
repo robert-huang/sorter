@@ -49,6 +49,19 @@ describe('tools preferences', () => {
     });
   });
 
+  it('defaults Bump Chart style to Full and ignores unknown values', () => {
+    expect(loadToolsPreferences().bumpChartStyle).toBe('full');
+
+    saveToolsPreferences({ bumpChartStyle: 'simplified' });
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')).toMatchObject({
+      bumpChartStyle: 'simplified',
+    });
+
+    _clearToolsPreferencesForTesting();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ bumpChartStyle: 'compact' }));
+    expect(loadToolsPreferences().bumpChartStyle).toBe('full');
+  });
+
   it('persists Seasonal Scores and Weekly Calendar settings', () => {
     saveToolsPreferences({
       seasonalScoresShowRepeats: true,

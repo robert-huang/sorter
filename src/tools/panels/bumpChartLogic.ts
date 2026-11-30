@@ -40,6 +40,8 @@ export type BumpTimelineColumn = {
 export type BumpTimelineSegment = BumpConnection & {
   pairIndex: number;
   lineageKey: string;
+  /** Set by {@link mergeFlatTimelineSegments}: last pair of a run of unchanged ranks. */
+  endPairIndex?: number;
 };
 
 export type BumpTimelineGap = {
@@ -960,6 +962,67 @@ export function buildBumpTimeline(
   );
 
   return { lineages, segments, lineageByOccurrence };
+}
+
+/** Same rank on both sides, matched by id (inferred matches keep their own marker). */
+export function isFlatTimelineSegment(segment: BumpTimelineSegment): boolean {
+  return (
+    segment.kind === 'matched' &&
+    segment.leftIndex != null &&
+    segment.leftIndex === segment.rightIndex &&
+    (segment.matchBasis == null ||
+      segment.matchBasis === 'logical-id' ||
+      segment.matchBasis === 'source-id')
+  );
+}
+
+/**
+ * Joins consecutive unchanged segments of one lineage into a single segment
+ * spanning `pairIndex..endPairIndex`, so a long flat run renders as one line.
+ * e.g. rank 4 in versions 1–9 → one segment instead of eight.
+ */
+export function mergeFlatTimelineSegments(
+  segments: readonly BumpTimelineSegment[],
+): BumpTimelineSegment[] {
+  const merged: BumpTimelineSegment[] = [];
+  const openRunByLineage = new Map<string, BumpTimelineSegment>();
+  for (const segment of segments) {
+    if (!isFlatTimelineSegment(segment)) {
+      merged.push(segment);
+      continue;
+    }
+    const run = openRunByLineage.get(segment.lineageKey);
+    if (
+      run &&
+      run.leftIndex === segment.leftIndex &&
+      (run.endPairIndex ?? run.pairIndex) + 1 === segment.pairIndex
+    ) {
+      run.endPairIndex = segment.pairIndex;
+      continue;
+    }
+    const start = { ...segment, endPairIndex: segment.pairIndex };
+    merged.push(start);
+    openRunByLineage.set(segment.lineageKey, start);
+  }
+  return merged;
+}
+
+/**
+ * Whether the occurrence sits strictly inside a run of unchanged ranks, i.e. the
+ * same lineage holds this rank in the previous and next column too.
+ * e.g. ranks [4, 4, 4] → only the middle occurrence is interior.
+ */
+export function isFlatRunInterior(
+  timeline: BumpTimeline,
+  columnIndex: number,
+  itemIndex: number,
+): boolean {
+  const lineage = timeline.lineageByOccurrence.get(`${columnIndex}:${itemIndex}`);
+  if (!lineage) return false;
+  return (
+    lineage.itemIndexes[columnIndex - 1] === itemIndex &&
+    lineage.itemIndexes[columnIndex + 1] === itemIndex
+  );
 }
 
 export function bumpRowCenterOffsets(

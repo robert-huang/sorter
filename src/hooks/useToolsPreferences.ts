@@ -3,6 +3,7 @@ import {
   loadToolsPreferences,
   saveToolsPreferences,
   subscribeToolsPreferences,
+  type BumpChartStyle,
   type ToolsPreferences,
 } from '../tools/toolsPreferences';
 
@@ -12,6 +13,7 @@ export function useToolsPreferences(): {
   setBumpChartBestMatchByTitle: (enabled: boolean) => void;
   setBumpChartIncludeExportImages: (enabled: boolean) => void;
   setBumpChartMalExportImages: (enabled: boolean) => void;
+  setBumpChartStyle: (style: BumpChartStyle) => void;
   setSeasonalScoresShowRepeats: (enabled: boolean) => void;
   setSeasonalScoresIncludeMalScores: (enabled: boolean) => void;
   setSeasonalScoresSpanAiringSeasons: (enabled: boolean) => void;
@@ -47,6 +49,10 @@ export function useToolsPreferences(): {
 
   const setBumpChartMalExportImages = (enabled: boolean): void => {
     saveToolsPreferences({ bumpChartMalExportImages: enabled });
+  };
+
+  const setBumpChartStyle = (style: BumpChartStyle): void => {
+    saveToolsPreferences({ bumpChartStyle: style });
   };
 
   const setSeasonalScoresShowRepeats = (enabled: boolean): void => {
@@ -111,6 +117,7 @@ export function useToolsPreferences(): {
     setBumpChartBestMatchByTitle,
     setBumpChartIncludeExportImages,
     setBumpChartMalExportImages,
+    setBumpChartStyle,
     setSeasonalScoresShowRepeats,
     setSeasonalScoresIncludeMalScores,
     setSeasonalScoresSpanAiringSeasons,

@@ -45,6 +45,18 @@ const STANDALONE_CHART_SCRIPT = String.raw`
     );
   };
 
+  // Mirrors floatingRunBadgeX in the app: a Simplified run's badge sits at its last
+  // corridor, waits half a column inside the right edge while that is off-screen,
+  // and scrolls off to the left with the chart.
+  const floatingRunBadgeX = (svg, home, runStart, halfWidth) => {
+    const scale = Number(root.style.zoom) || 1;
+    const gap = Number(svg.getAttribute('data-bump-badge-gap')) || 0;
+    const right =
+      (document.documentElement.clientWidth - svg.getBoundingClientRect().left) / scale;
+    const waitX = right - gap - halfWidth;
+    return home <= waitX ? home : Math.max(waitX, runStart);
+  };
+
   const renderMovementBadges = (focusedKey) => {
     root
       .querySelectorAll('.bump-chart-movement-badge')
@@ -60,49 +72,50 @@ const STANDALONE_CHART_SCRIPT = String.raw`
       const yValue = connection.getAttribute('data-bump-badge-y');
       if (movementValue == null || xValue == null || yValue == null) return;
       const movement = Number(movementValue);
-      const x = Number(xValue);
       const y = Number(yValue);
-      if (
-        !Number.isFinite(movement) ||
-        !Number.isFinite(x) ||
-        !Number.isFinite(y)
-      ) {
-        return;
-      }
+      if (!Number.isFinite(movement) || !Number.isFinite(y)) return;
       const label = movement > 0 ? '+' + movement : String(movement);
       const width = Math.max(28, label.length * 7 + 12);
-      const tone =
-        movement > 0 ? 'positive' : movement < 0 ? 'negative' : 'neutral';
-      const badge = document.createElementNS(namespace, 'g');
-      badge.setAttribute(
-        'class',
-        [
-          'bump-chart-movement-badge',
-          'bump-chart-movement-badge--' + tone,
-          movement > 0
-            ? 'tool-score-tone--high'
-            : movement < 0
-              ? 'tool-score-tone--low'
-              : '',
-        ]
-          .filter(Boolean)
-          .join(' '),
-      );
-      badge.setAttribute('transform', 'translate(' + x + ' ' + y + ')');
-      badge.setAttribute('data-bump-lineage', focusedKey);
-      badge.setAttribute('aria-hidden', 'true');
-      const rect = document.createElementNS(namespace, 'rect');
-      rect.setAttribute('x', String(-width / 2));
-      rect.setAttribute('y', '-10');
-      rect.setAttribute('width', String(width));
-      rect.setAttribute('height', '20');
-      rect.setAttribute('rx', '10');
-      const text = document.createElementNS(namespace, 'text');
-      text.setAttribute('text-anchor', 'middle');
-      text.setAttribute('dominant-baseline', 'central');
-      text.textContent = label;
-      badge.append(rect, text);
-      svg.append(badge);
+      // A merged run of unchanged ranks lists one badge x per corridor.
+      let xs = xValue.split(' ').map(Number).filter(Number.isFinite);
+      const runStart = Number(connection.getAttribute('data-bump-badge-run-start'));
+      if (connection.hasAttribute('data-bump-badge-run-start') && xs.length === 1) {
+        xs = [floatingRunBadgeX(svg, xs[0], runStart, width / 2)];
+      }
+      xs.forEach((x) => {
+        const tone =
+          movement > 0 ? 'positive' : movement < 0 ? 'negative' : 'neutral';
+        const badge = document.createElementNS(namespace, 'g');
+        badge.setAttribute(
+          'class',
+          [
+            'bump-chart-movement-badge',
+            'bump-chart-movement-badge--' + tone,
+            movement > 0
+              ? 'tool-score-tone--high'
+              : movement < 0
+                ? 'tool-score-tone--low'
+                : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+        );
+        badge.setAttribute('transform', 'translate(' + x + ' ' + y + ')');
+        badge.setAttribute('data-bump-lineage', focusedKey);
+        badge.setAttribute('aria-hidden', 'true');
+        const rect = document.createElementNS(namespace, 'rect');
+        rect.setAttribute('x', String(-width / 2));
+        rect.setAttribute('y', '-10');
+        rect.setAttribute('width', String(width));
+        rect.setAttribute('height', '20');
+        rect.setAttribute('rx', '10');
+        const text = document.createElementNS(namespace, 'text');
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('dominant-baseline', 'central');
+        text.textContent = label;
+        badge.append(rect, text);
+        svg.append(badge);
+      });
     });
   };
 
@@ -134,6 +147,22 @@ const STANDALONE_CHART_SCRIPT = String.raw`
     });
     renderMovementBadges(focusedKey);
   };
+
+  let floatFrame = 0;
+  const refloatBadges = () => {
+    if (floatFrame) return;
+    floatFrame = window.requestAnimationFrame(() => {
+      floatFrame = 0;
+      const focusedKey = hoveredKey || pinnedKey;
+      if (!focusedKey) return;
+      const floats = [...root.querySelectorAll('[data-bump-badge-run-start]')].some(
+        (connection) => connection.getAttribute('data-bump-lineage') === focusedKey,
+      );
+      if (floats) renderMovementBadges(focusedKey);
+    });
+  };
+  window.addEventListener('scroll', refloatBadges, { passive: true });
+  window.addEventListener('resize', refloatBadges);
 
   root.addEventListener('mouseover', (event) => {
     const key = lineageKey(event.target);
@@ -275,6 +304,7 @@ const STANDALONE_CHART_SCRIPT = String.raw`
     zoom = next;
     root.style.zoom = String(zoom / 100);
     percent.textContent = zoom + '%';
+    refloatBadges();
     scroller.scrollLeft = centerX * (zoom / 100) - window.innerWidth / 2;
     scroller.scrollTop = centerY * (zoom / 100) - window.innerHeight / 2;
   };

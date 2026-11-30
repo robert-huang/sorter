@@ -25,6 +25,7 @@ import {
 } from './weeklyCalendarSettings';
 import { useScoreComparisonFit, type ScoreComparisonFit } from './scoreComparisonFitStore';
 import {
+  BUMP_CHART_STYLE_OPTIONS,
   DEFAULT_SCORE_COMPARISON_TARGET_MEAN,
   DEFAULT_SCORE_COMPARISON_TARGET_STD_DEV,
 } from './toolsPreferences';
@@ -126,6 +127,7 @@ export function ToolsSettingsMenu({
     setBumpChartBestMatchByTitle,
     setBumpChartIncludeExportImages,
     setBumpChartMalExportImages,
+    setBumpChartStyle,
     setSeasonalScoresShowRepeats,
     setSeasonalScoresIncludeMalScores,
     setSeasonalScoresSpanAiringSeasons,
@@ -425,6 +427,29 @@ export function ToolsSettingsMenu({
                     />
                     Use MyAnimeList images in PNG exports
                   </label>
+                  <div
+                    className="filter-chip-range-row"
+                    title="Full shows every rank pill.&#10;&#10;Simplified hides the pills in the middle of an item's unchanged runs, keeping the first and last, so large charts render faster. Exports follow the live chart."
+                  >
+                    <span>Chart style</span>
+                    <div
+                      className="filter-chip-segmented"
+                      role="group"
+                      aria-label="Bump chart style"
+                    >
+                      {BUMP_CHART_STYLE_OPTIONS.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          className={toolsPrefs.bumpChartStyle === option.value ? 'active' : ''}
+                          aria-pressed={toolsPrefs.bumpChartStyle === option.value}
+                          onClick={() => setBumpChartStyle(option.value)}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
                 <div
                   className={`tools-settings-section${activeTool === 'score-comparison' ? ' active' : ''}`}

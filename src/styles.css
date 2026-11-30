@@ -10477,7 +10477,6 @@ a:where(.anime-to-anime-anilist-link):visited {
 
 .bump-chart-zoom-sizer.is-zoomed {
   flex: none;
-  overflow: hidden;
 }
 
 /* Zero-height sticky dock: the control sits just under the chart, and floats at the

@@ -14,6 +14,8 @@ import {
   applyBumpChartItemEdit,
   bumpChangePathEndpoints,
   bumpChartExportCanvasLayout,
+  bumpFocusCss,
+  floatingRunBadgeX,
   bumpTimelineColumnAnchorX,
   bumpTimelinePathEndpoints,
   bumpTimelinePathMidpoint,
@@ -155,6 +157,59 @@ function dispatchPointer(
     pointerId: { value: pointerId },
   });
   target.dispatchEvent(event);
+}
+
+/** Lineage focused by hover or pin; the chart styles it with a stylesheet keyed on this attribute. */
+function focusedLineage(): string | undefined {
+  return document.querySelector<HTMLElement>('.bump-chart-grid--timeline')?.dataset
+    .bumpFocusedLineage;
+}
+
+function lineageOf(element: Element | null | undefined): string | null {
+  return (
+    element?.getAttribute('data-bump-lineage') ??
+    element?.getAttribute('data-bump-hover-lineage') ??
+    null
+  );
+}
+
+function isFocusActive(element: Element | null | undefined): boolean {
+  const key = lineageOf(element);
+  return key != null && key === focusedLineage();
+}
+
+function isFocusDimmed(element: Element | null | undefined): boolean {
+  const focused = focusedLineage();
+  return focused != null && lineageOf(element) !== focused;
+}
+
+async function renderSeededChart(columnIds: readonly string[][]): Promise<void> {
+  await saveActiveBumpChartWorkspace({
+    version: 2,
+    view: 'chart',
+    columns: columnIds.map((ids, index) => ({
+      id: index === columnIds.length - 1 ? 'current' : `previous-${index + 1}`,
+      kind: index === columnIds.length - 1 ? 'current' : 'previous',
+      items: ids.map((id) => ({ item: { id, label: `Item ${id[0]}` }, logicalId: id })),
+      hiddenItemIds: [],
+      preserveCustomLabels: false,
+    })),
+    bestMatchByTitle: true,
+    lastImportTab: 'single',
+  });
+  await act(async () => {
+    root.render(
+      <BumpChartPanel
+        dbSyncRevision={0}
+        onOpenMedia={vi.fn()}
+        onOpenStaff={vi.fn()}
+      />,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  await act(async () => {
+    button('Generate chart').click();
+  });
 }
 
 function emptyWorkspaceColumn(
@@ -1143,7 +1198,7 @@ describe('BumpChartPanel staging flow', () => {
     ).toBe(true);
     expect(bridgeSvg?.querySelector('.bump-chart-connection')).toBeNull();
     expect(
-      event?.classList.contains('is-dimmed'),
+      isFocusDimmed(event),
     ).toBe(true);
     expect(event?.querySelector('.bump-chart-event-node')).not.toBeNull();
 
@@ -1151,7 +1206,7 @@ describe('BumpChartPanel staging flow', () => {
       event?.querySelector<HTMLButtonElement>('.bump-chart-rank')?.click();
     });
     expect(document.querySelector('.modal-backdrop')).not.toBeNull();
-    expect(event?.classList.contains('is-dimmed')).toBe(true);
+    expect(isFocusDimmed(event)).toBe(true);
   });
 
   it('renders one separated inferred marker for every inferred lineage segment', async () => {
@@ -1395,9 +1450,7 @@ describe('BumpChartPanel staging flow', () => {
         ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(
-      removedMarker
-        ?.closest('.bump-chart-connection')
-        ?.classList.contains('is-active'),
+      isFocusActive(removedMarker?.closest('.bump-chart-connection')),
     ).toBe(true);
 
     await act(async () => {
@@ -1406,9 +1459,7 @@ describe('BumpChartPanel staging flow', () => {
         ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(
-      addedMarker
-        ?.closest('.bump-chart-connection')
-        ?.classList.contains('is-active'),
+      isFocusActive(addedMarker?.closest('.bump-chart-connection')),
     ).toBe(true);
   });
 
@@ -1441,6 +1492,78 @@ describe('BumpChartPanel staging flow', () => {
     });
     expect(document.querySelector('.modal-backdrop')).not.toBeNull();
     expect(container.querySelector('.bump-chart-connection.is-active')).toBeNull();
+  });
+
+  it('draws an unchanged run as one straight line and hides its middle pills when Simplified', async () => {
+    await renderSeededChart([
+      ['AAAAAAAAAAAAAA', 'QQQQQQQQQQQQQQ'],
+      ['AAAAAAAAAAAAAA', 'QQQQQQQQQQQQQQ'],
+      ['AAAAAAAAAAAAAA', 'QQQQQQQQQQQQQQ'],
+    ]);
+
+    const connections = container.querySelectorAll<SVGGElement>(
+      '.bump-chart-connection',
+    );
+    expect(connections).toHaveLength(2);
+    const path = connections[0]?.querySelector('.bump-chart-path');
+    expect(path?.getAttribute('d')).toMatch(/^M \S+ \S+ H \S+$/u);
+    expect(
+      connections[0]?.dataset.bumpBadgeX?.split(' '),
+    ).toHaveLength(2);
+    expect(container.querySelectorAll('.bump-chart-compact-node')).toHaveLength(2);
+
+    await act(async () => {
+      saveToolsPreferences({ bumpChartStyle: 'simplified' });
+    });
+    expect(container.querySelectorAll('.bump-chart-compact-node')).toHaveLength(0);
+    expect(container.querySelectorAll('.bump-chart-connection')).toHaveLength(2);
+    expect(
+      container.querySelector<SVGGElement>('.bump-chart-connection')?.dataset.bumpBadgeX
+        ?.split(' '),
+    ).toHaveLength(1);
+
+    await act(async () => {
+      container
+        .querySelector('.bump-chart-connection')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(container.querySelectorAll('.bump-chart-movement-badge')).toHaveLength(1);
+  });
+
+  it('keeps Simplified pills where a lineage moves', async () => {
+    saveToolsPreferences({ bumpChartStyle: 'simplified' });
+    await renderSeededChart([
+      ['AAAAAAAAAAAAAA', 'QQQQQQQQQQQQQQ'],
+      ['QQQQQQQQQQQQQQ', 'AAAAAAAAAAAAAA'],
+      ['QQQQQQQQQQQQQQ', 'AAAAAAAAAAAAAA'],
+    ]);
+
+    expect(container.querySelectorAll('.bump-chart-compact-node')).toHaveLength(2);
+  });
+
+  it('focuses a lineage through one stylesheet without replacing chart cells', async () => {
+    await renderSeededChart([
+      ['AAAAAAAAAAAAAA', 'QQQQQQQQQQQQQQ'],
+      ['AAAAAAAAAAAAAA', 'QQQQQQQQQQQQQQ'],
+      ['AAAAAAAAAAAAAA', 'QQQQQQQQQQQQQQ'],
+    ]);
+    const grid = container.querySelector<HTMLElement>('.bump-chart-grid');
+    const pill = container.querySelector('.bump-chart-compact-node');
+    const connection = container.querySelector<SVGGElement>('.bump-chart-connection');
+    expect(grid?.classList.contains('has-focus')).toBe(false);
+    expect(container.querySelector('style')).toBeNull();
+
+    await act(async () => {
+      connection?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    expect(grid?.classList.contains('has-focus')).toBe(true);
+    expect(grid?.dataset.bumpFocusedLineage).toBe(connection?.dataset.bumpLineage);
+    expect(container.querySelector('style')?.textContent).toBe(
+      bumpFocusCss(connection!.dataset.bumpLineage!),
+    );
+    expect(container.querySelector('.bump-chart-compact-node')).toBe(pill);
+    expect(grid?.querySelector('style')).toBeNull();
   });
 
   it('zooms the chart from the floating control and resets on click', async () => {
@@ -1913,7 +2036,7 @@ describe('BumpChartPanel staging flow', () => {
     const connectionGroups = container.querySelectorAll(
       '.bump-chart-connection',
     );
-    expect(neutralBadge?.previousElementSibling).toBe(
+    expect(neutralBadge?.parentElement?.previousElementSibling).toBe(
       connectionGroups[connectionGroups.length - 1],
     );
     const dimmedConnections = Array.from(
@@ -2007,15 +2130,15 @@ describe('BumpChartPanel staging flow', () => {
       hitPaths[0]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       hitPaths[0]?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
     });
-    expect(connections[0]?.classList.contains('is-active')).toBe(true);
-    expect(connections[1]?.classList.contains('is-dimmed')).toBe(true);
+    expect(isFocusActive(connections[0])).toBe(true);
+    expect(isFocusDimmed(connections[1])).toBe(true);
     expect(container.querySelector('.bump-chart-movement-badge')).not.toBeNull();
 
     await act(async () => {
       hitPaths[1]?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     });
-    expect(connections[0]?.classList.contains('is-active')).toBe(true);
-    expect(connections[1]?.classList.contains('is-active')).toBe(false);
+    expect(isFocusActive(connections[0])).toBe(true);
+    expect(isFocusActive(connections[1])).toBe(false);
 
     const secondLineageLabel =
       container.querySelectorAll<HTMLElement>('.bump-chart-item-link')[1];
@@ -2028,8 +2151,8 @@ describe('BumpChartPanel staging flow', () => {
         new MouseEvent('mouseout', { bubbles: true }),
       );
     });
-    expect(connections[0]?.classList.contains('is-active')).toBe(false);
-    expect(connections[1]?.classList.contains('is-active')).toBe(false);
+    expect(isFocusActive(connections[0])).toBe(false);
+    expect(isFocusActive(connections[1])).toBe(false);
 
     const nodes = container.querySelectorAll<SVGCircleElement>(
       '.bump-chart-node',
@@ -2037,12 +2160,12 @@ describe('BumpChartPanel staging flow', () => {
     await act(async () => {
       nodes[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    expect(connections[1]?.classList.contains('is-active')).toBe(true);
+    expect(isFocusActive(connections[1])).toBe(true);
 
     await act(async () => {
       document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    expect(connections[1]?.classList.contains('is-active')).toBe(true);
+    expect(isFocusActive(connections[1])).toBe(true);
 
     await act(async () => {
       container
@@ -2580,6 +2703,7 @@ describe('BumpChartPanel staging flow', () => {
       'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/test.jpg';
     const chart = document.createElement('div');
     chart.style.backgroundColor = 'rgb(255, 255, 255)';
+    chart.dataset.bumpFocusedLineage = 'focused';
     chart.innerHTML =
       '<div class="bump-chart-order-name-row" ' +
       'style="background-color: rgb(224, 224, 224); border-bottom: 3px solid gray">' +
@@ -2594,7 +2718,7 @@ describe('BumpChartPanel staging flow', () => {
       '<div class="bump-chart-label-cell" style="opacity: 0.24">' +
       '<span class="bump-chart-label">A<span>B</span></span></div>' +
       '<svg class="bump-chart-svg">' +
-      '<g class="bump-chart-connection is-active" style="color: red; opacity: 1">' +
+      '<g class="bump-chart-connection" data-bump-lineage="focused" style="color: red; opacity: 1">' +
       '<path class="bump-chart-path" d="M 0 0 L 10 10"></path></g>' +
       '<g class="bump-chart-connection is-dimmed" style="color: blue; opacity: 0.24">' +
       '<path class="bump-chart-path" d="M 0 10 L 10 0"></path>' +
@@ -3036,6 +3160,34 @@ describe('BumpChartPanel staging flow', () => {
     expect(row.style.minHeight).toBe('');
     expect(row.style.maxHeight).toBe('');
     expect(image.style.display).toBe('');
+  });
+});
+
+describe('floatingRunBadgeX', () => {
+  it('sits at its last corridor when that is in view', () => {
+    expect(floatingRunBadgeX(900, 100, { left: 0, right: 1260 }, 14, 252)).toBe(900);
+  });
+
+  it('waits a gap inside the right edge while its corridor is off-screen', () => {
+    expect(floatingRunBadgeX(5000, 100, { left: 0, right: 1260 }, 14, 252)).toBe(994);
+    expect(floatingRunBadgeX(5000, 100, { left: 2000, right: 3260 }, 14, 252)).toBe(2994);
+  });
+
+  it('does not wait left of the run start', () => {
+    expect(floatingRunBadgeX(5000, 1100, { left: 0, right: 1260 }, 14, 252)).toBe(1100);
+  });
+
+  it('scrolls off to the left with the chart', () => {
+    expect(floatingRunBadgeX(900, 100, { left: 2000, right: 3260 }, 14, 252)).toBe(900);
+  });
+});
+
+describe('bumpFocusCss', () => {
+  it('escapes the lineage key inside attribute selectors', () => {
+    const css = bumpFocusCss('logical:a"b\\c');
+
+    expect(css).toContain('[data-bump-lineage="logical:a\\"b\\\\c"]');
+    expect(css.split('\n').every((line) => line.startsWith('.bump-chart-grid.has-focus'))).toBe(true);
   });
 });
 

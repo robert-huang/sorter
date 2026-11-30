@@ -17,6 +17,8 @@ import {
   hasCustomAnilistLabels,
   hydrateBumpChartItems,
   inheritBumpTimelineCustomImages,
+  isFlatRunInterior,
+  mergeFlatTimelineSegments,
   type BumpChartItem,
 } from '../panels/bumpChartLogic';
 import { productionReads } from '../../lib/importers/anilist/readQueries';
@@ -918,5 +920,70 @@ describe('bump chart row geometry', () => {
         { top: 268, height: 64 },
       ]),
     ).toEqual([32, 116, 200]);
+  });
+});
+
+describe('flat timeline runs', () => {
+  // A holds #1 for three columns then drops; B rises; C holds #3 throughout.
+  const timeline = buildBumpTimeline([
+    { id: 'one', items: [entry('A', 'id:A'), entry('B', 'id:B'), entry('C', 'id:C')] },
+    { id: 'two', items: [entry('A', 'id:A'), entry('B', 'id:B'), entry('C', 'id:C')] },
+    { id: 'three', items: [entry('A', 'id:A'), entry('B', 'id:B'), entry('C', 'id:C')] },
+    { id: 'four', items: [entry('B', 'id:B'), entry('A', 'id:A'), entry('C', 'id:C')] },
+    { id: 'five', items: [entry('B', 'id:B'), entry('A', 'id:A'), entry('C', 'id:C')] },
+  ]);
+  const lineageKey = (label: string) =>
+    timeline.lineageByOccurrence.get(
+      `0:${['A', 'B', 'C'].indexOf(label)}`,
+    )!.key;
+
+  it('merges consecutive unchanged segments of a lineage into one span', () => {
+    const merged = mergeFlatTimelineSegments(timeline.segments);
+    const spans = (label: string) =>
+      merged
+        .filter((segment) => segment.lineageKey === lineageKey(label))
+        .map(({ pairIndex, endPairIndex }) => [pairIndex, endPairIndex]);
+
+    expect(spans('A')).toEqual([
+      [0, 1],
+      [2, undefined],
+      [3, 3],
+    ]);
+    expect(spans('C')).toEqual([[0, 3]]);
+    expect(merged).toHaveLength(timeline.segments.length - 5);
+  });
+
+  it('does not mutate the input segments', () => {
+    mergeFlatTimelineSegments(timeline.segments);
+
+    expect(
+      timeline.segments.every(({ endPairIndex }) => endPairIndex == null),
+    ).toBe(true);
+  });
+
+  it('keeps title-inferred matches as separate segments', () => {
+    const inferred = timeline.segments.map((segment) => ({
+      ...segment,
+      matchBasis: 'label' as const,
+    }));
+
+    expect(mergeFlatTimelineSegments(inferred)).toHaveLength(inferred.length);
+  });
+
+  it('marks only occurrences with the same rank on both sides as run interiors', () => {
+    expect([0, 1, 2, 3, 4].map((column) => isFlatRunInterior(timeline, column, 0))).toEqual([
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect([0, 1, 2, 3, 4].map((column) => isFlatRunInterior(timeline, column, 2))).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+    ]);
   });
 });
