@@ -14,17 +14,17 @@ describe('stepBumpChartZoom', () => {
 });
 
 describe('unscaleBumpChartForExport', () => {
-  it('removes the zoom transform until restored', () => {
+  it('removes the zoom until restored', () => {
     const scaler = document.createElement('div');
     scaler.className = 'bump-chart-zoom-scaler';
-    scaler.style.transform = 'scale(0.5)';
+    scaler.style.zoom = '0.5';
     const chart = document.createElement('div');
     scaler.append(chart);
 
     const restore = unscaleBumpChartForExport(chart);
-    expect(scaler.style.transform).toBe('');
+    expect(scaler.style.zoom || '').toBe('');
     restore();
-    expect(scaler.style.transform).toBe('scale(0.5)');
+    expect(scaler.style.zoom || '').toBe('0.5');
   });
 
   it('is a no-op at 100%', () => {
@@ -34,6 +34,6 @@ describe('unscaleBumpChartForExport', () => {
     scaler.append(chart);
 
     unscaleBumpChartForExport(chart)();
-    expect(scaler.style.transform).toBe('');
+    expect(scaler.style.zoom || '').toBe('');
   });
 });

@@ -21,17 +21,17 @@ export function stepBumpChartZoom(zoom: number, direction: 1 | -1): number {
 }
 
 /**
- * The in-app chart scales a wrapper with a CSS transform; exports measure the
+ * The in-app chart scales a wrapper with CSS zoom; exports measure the
  * DOM with getBoundingClientRect, so they must run against the unscaled chart.
  */
 export function unscaleBumpChartForExport(node: HTMLElement): () => void {
   const scaler = node.closest<HTMLElement>('.bump-chart-zoom-scaler');
-  if (!scaler || !scaler.style.transform) {
+  if (!scaler || !scaler.style.zoom) {
     return () => {};
   }
-  const transform = scaler.style.transform;
-  scaler.style.transform = '';
+  const zoom = scaler.style.zoom;
+  scaler.style.zoom = '';
   return () => {
-    scaler.style.transform = transform;
+    scaler.style.zoom = zoom;
   };
 }

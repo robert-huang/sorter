@@ -1495,7 +1495,7 @@ describe('BumpChartPanel staging flow', () => {
     );
     const value = container.querySelector('.bump-chart-zoom-value');
     expect(value?.textContent).toBe('100%');
-    expect(scaler?.style.transform).toBe('');
+    expect(scaler?.style.zoom || '').toBe('');
 
     // Rapid steps update the label at once and apply to the chart once clicking pauses.
     vi.useFakeTimers();
@@ -1504,7 +1504,7 @@ describe('BumpChartPanel staging flow', () => {
       await act(async () => zoomOut.click());
       await act(async () => zoomOut.click());
       expect(value?.textContent).toBe('80%');
-      expect(scaler?.style.transform).toBe('');
+      expect(scaler?.style.zoom || '').toBe('');
       await act(async () => {
         vi.advanceTimersByTime(BUMP_CHART_ZOOM_DEBOUNCE_MS);
       });
@@ -1512,7 +1512,7 @@ describe('BumpChartPanel staging flow', () => {
       vi.useRealTimers();
     }
     expect(value?.textContent).toBe('80%');
-    expect(scaler?.style.transform).toBe('scale(0.8)');
+    expect(scaler?.style.zoom || '').toBe('0.8');
 
     await act(async () => {
       container
@@ -1520,7 +1520,7 @@ describe('BumpChartPanel staging flow', () => {
         ?.click();
     });
     expect(value?.textContent).toBe('100%');
-    expect(scaler?.style.transform).toBe('');
+    expect(scaler?.style.zoom || '').toBe('');
   });
 
   it('live-updates timeline matching after editing a logical id', async () => {

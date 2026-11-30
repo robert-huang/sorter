@@ -2080,7 +2080,7 @@ function BumpChart({
     const root = chartRef.current;
     if (!root || rowCount === 0) return;
     const measure = (): void => {
-      // Client rects include the zoom transform; the SVG lives inside it, so divide it back out.
+      // Client rects include the CSS zoom; the SVG lives inside it, so divide it back out.
       const scale = zoom / 100;
       const rootRect = root.getBoundingClientRect();
       const offsetX = (x: number): number => (x - rootRect.left) / scale;
@@ -2167,22 +2167,11 @@ function BumpChart({
         onDragChange={onDragChange}
         scrollRef={setScrollElement}
       >
-        {/* Transforms don't affect layout, so the sizer reserves the scaled footprint for scrolling. */}
-        <div
-          className={`bump-chart-zoom-sizer${zoomed ? ' is-zoomed' : ''}`}
-          style={
-            zoomed && layout
-              ? { width: layout.width * scale, height: layout.height * scale }
-              : undefined
-          }
-        >
+        {/* CSS zoom like the HTML export: a scale() transform made faded lines render too bright in Windows Chrome. */}
+        <div className={`bump-chart-zoom-sizer${zoomed ? ' is-zoomed' : ''}`}>
           <div
             className="bump-chart-zoom-scaler"
-            style={
-              zoomed
-                ? { width: viewportWidth / scale, transform: `scale(${scale})` }
-                : undefined
-            }
+            style={zoomed ? { width: viewportWidth / scale, zoom: scale } : undefined}
           >
             <div
               className="bump-chart-grid bump-chart-grid--timeline"
