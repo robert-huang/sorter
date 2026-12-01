@@ -177,6 +177,9 @@ import {
 import { shouldBulkPushCloudSlot } from './lib/cloudSync';
 import { GoogleDriveProvider } from './lib/cloud/googleDrive';
 import { InFlightTracker } from './lib/inFlightTracker';
+import { queueBumpChartHandoff } from './lib/bumpChartHandoff';
+import { TOOLS_HREF } from './lib/appRoutes';
+import { saveActiveTool } from './tools/toolTypes';
 import {
   MEMORY_MODE_PUSH_BLOCKED,
   NO_REMOTE,
@@ -646,6 +649,15 @@ export function App() {
     commitLiveVersion();
     setHistoryImportOpen(true);
   }, [commitLiveVersion]);
+  const openVersionsInBumpChart = useCallback(() => {
+    const slotId = loadedSlotId;
+    if (!slotId) return;
+    commitLiveVersion();
+    flushAutosave();
+    queueBumpChartHandoff(slotId);
+    saveActiveTool('bump-chart');
+    window.location.assign(TOOLS_HREF);
+  }, [commitLiveVersion, loadedSlotId]);
   // The history page belongs to one finished sort; switching slots or reopening the sort closes it.
   useEffect(() => {
     setHistoryImportOpen(false);
@@ -3266,6 +3278,9 @@ export function App() {
             onRename={renameVersion}
             movementMode={versionMovementMode}
             onClose={() => setHistoryImportOpen(false)}
+            onOpenInBumpChart={
+              autosaveOn && effectiveLoadedSlotId ? openVersionsInBumpChart : undefined
+            }
           />
         ) : (
           body

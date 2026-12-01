@@ -45,6 +45,8 @@ interface Props {
   /** How the change counts and rankings count moves. */
   movementMode?: SortVersionMovementMode;
   onClose: () => void;
+  /** Load the saved versions into the Bump Chart tool and open it. */
+  onOpenInBumpChart?: () => void;
 }
 
 /** One staged source; `date` is a `datetime-local` value and becomes the version's `createdAt`. */
@@ -291,6 +293,7 @@ export function SortHistoryPage({
   onRename,
   movementMode = DEFAULT_SORT_VERSION_MOVEMENT_MODE,
   onClose,
+  onOpenInBumpChart,
 }: Props) {
   const [staged, setStaged] = useState<StagedSource[]>([]);
   const [dateEdits, setDateEdits] = useState<Readonly<Record<string, string>>>(
@@ -688,6 +691,20 @@ export function SortHistoryPage({
         )}
 
         <div className="sort-history-footer">
+          {onOpenInBumpChart && (
+            <button
+              className="btn"
+              disabled={dirty || pending !== null || versions.length === 0}
+              title={
+                dirty || pending
+                  ? "Save or discard your changes first"
+                  : "Load every version into the Bump Chart tool"
+              }
+              onClick={onOpenInBumpChart}
+            >
+              Open in Bump Chart
+            </button>
+          )}
           <p className="sort-history-import-preview" aria-live="polite">
             {pending ? previewText(pending) : savedMessage}
           </p>

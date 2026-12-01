@@ -434,4 +434,31 @@ describe('SortHistoryPage', () => {
     const applied = onApply.mock.calls[0]![0] as SortVersion[];
     expect(applied.map((v) => v.rankedIds)).toEqual([[A.id, B.id, C.id]]);
   });
+
+  it('opens the bump chart only while there are no unsaved changes', async () => {
+    const existing: SortVersion = {
+      id: 'current',
+      createdAt: '2099-01-01T00:00:00.000Z',
+      rankedIds: [A.id, B.id],
+      items: { [A.id]: { label: 'Alpha' }, [B.id]: { label: 'Beta' } },
+    };
+    const onOpenInBumpChart = vi.fn();
+    act(() => {
+      root.render(
+        <SortHistoryPage
+          versions={[existing]}
+          onApply={vi.fn()}
+          onRename={vi.fn()}
+          onClose={vi.fn()}
+          onOpenInBumpChart={onOpenInBumpChart}
+        />,
+      );
+    });
+
+    await act(async () => button('Open in Bump Chart').click());
+    expect(onOpenInBumpChart).toHaveBeenCalledTimes(1);
+
+    await upload([saveFile([B, A], 'january.json', Date.parse('2026-01-05T12:00:00'))]);
+    expect(button('Open in Bump Chart').disabled).toBe(true);
+  });
 });

@@ -85,6 +85,10 @@ import {
 } from './bumpChartMalExportImages';
 import { exportStandaloneBumpChartHtml } from './bumpChartHtmlExport';
 import {
+  slotVersionImports,
+  takeBumpChartHandoff,
+} from '../../lib/bumpChartHandoff';
+import {
   BUMP_CHART_DEFAULT_ZOOM,
   BUMP_CHART_ZOOM_DEBOUNCE_MS,
   BUMP_CHART_ZOOM_IN_PATH,
@@ -2893,6 +2897,42 @@ function BumpChartZoomControl({
   );
 }
 
+function VersionHandoffModal({
+  versionCount,
+  slotName,
+  onReplace,
+  onAppend,
+  onCancel,
+}: {
+  versionCount: number;
+  slotName: string;
+  onReplace: () => void;
+  onAppend: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Modal label="Import version history" onClose={onCancel}>
+      <h3>The bump chart already has orders</h3>
+      <p style={{ color: 'var(--text-muted)' }}>
+        Importing {versionCount} version{versionCount === 1 ? '' : 's'} of
+        &ldquo;{slotName}&rdquo;. Replace clears the current columns. Add after
+        keeps them and adds each version as a new column at the end.
+      </p>
+      <div className="modal-actions">
+        <button className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+        <button className="btn" onClick={onAppend}>
+          Add after
+        </button>
+        <button className="btn danger" onClick={onReplace}>
+          Replace
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 function SaveBumpChartModal({
   onCancel,
   onSave,
@@ -3408,7 +3448,11 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
   );
 
   const insertImportsAsColumns = useCallback(
-    async (targetColumnId: string, imports: OrderedSlotImport[]): Promise<void> => {
+    async (
+      targetColumnId: string,
+      imports: OrderedSlotImport[],
+      replace = false,
+    ): Promise<void> => {
       const stagingRevision = stagingRevisionRef.current;
       setPendingImports((count) => count + 1);
       setImportError(null);
@@ -3431,8 +3475,13 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
           return;
         }
         markWorkspaceMutation();
+        if (replace) setChart(null);
         setColumns((current) =>
-          insertImportsAtColumn(current, targetColumnId, hydratedImports),
+          insertImportsAtColumn(
+            replace ? defaultDraftColumns() : current,
+            targetColumnId,
+            hydratedImports,
+          ),
         );
       } catch (error) {
         setImportError(
@@ -3444,6 +3493,28 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
     },
     [markWorkspaceMutation],
   );
+
+  const [versionHandoff, setVersionHandoff] = useState<{
+    slotName: string;
+    imports: OrderedSlotImport[];
+  } | null>(null);
+  const handoffCheckedRef = useRef(false);
+  useEffect(() => {
+    if (!storageHydrated || handoffCheckedRef.current) return;
+    handoffCheckedRef.current = true;
+    const slotId = takeBumpChartHandoff();
+    if (!slotId) return;
+    const handoff = slotVersionImports(slotId);
+    if (!handoff) {
+      setImportError('That sort has no saved versions to import.');
+      return;
+    }
+    if (columns.some(({ draft }) => draft.groups.length > 0)) {
+      setVersionHandoff(handoff);
+      return;
+    }
+    void insertImportsAsColumns('previous-1', handoff.imports, true);
+  }, [columns, insertImportsAsColumns, storageHydrated]);
 
   const closeImporter = (): void => setImportColumnId(null);
 
@@ -4381,6 +4452,22 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
         />
       )}
 
+      {versionHandoff && (
+        <VersionHandoffModal
+          versionCount={versionHandoff.imports.length}
+          slotName={versionHandoff.slotName}
+          onCancel={() => setVersionHandoff(null)}
+          onReplace={() => {
+            void insertImportsAsColumns('previous-1', versionHandoff.imports, true);
+            setVersionHandoff(null);
+          }}
+          onAppend={() => {
+            setChart(null);
+            void appendImportsAsOrders(versionHandoff.imports);
+            setVersionHandoff(null);
+          }}
+        />
+      )}
       {saveModalOpen && (
         <SaveBumpChartModal
           onCancel={() => setSaveModalOpen(false)}

@@ -48,6 +48,7 @@ import {
 import { _resetBumpChartImageMemoryCacheForTesting } from '../panels/bumpChartImageCache';
 import * as bumpChartMalExportImages from '../panels/bumpChartMalExportImages';
 import { BUMP_CHART_ZOOM_DEBOUNCE_MS } from '../panels/bumpChartZoom';
+import { queueBumpChartHandoff } from '../../lib/bumpChartHandoff';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -592,6 +593,113 @@ describe('BumpChartPanel staging flow', () => {
     expect(cardText(0)).toContain('0 staged');
     expect(cardText(1)).toContain('2 staged');
     expect(cardText(2)).toContain('2 staged');
+  });
+
+  describe('version history handoff', () => {
+    const alpha = { id: 'AAAAAAAAAAAAAQ', label: 'Alpha' };
+    const beta = { id: 'BBBBBBBBBBBBBQ', label: 'Beta' };
+    const version = (createdAt: string, order: Item[]) => ({
+      id: `v-${createdAt}`,
+      createdAt,
+      rankedIds: order.map((it) => it.id),
+      items: Object.fromEntries(order.map((it) => [it.id, { label: it.label }])),
+    });
+    const queueVersionedSlot = (): void => {
+      const state = seedAsSorted([alpha, beta]);
+      const created = createSlot(
+        {
+          items: state.items,
+          progress: state,
+          undoRing: [],
+          versions: [
+            version('2026-10-01T09:00:00', [beta, alpha]),
+            version('2026-10-09T09:00:00', [alpha, beta]),
+          ],
+        },
+        'Versioned',
+      );
+      queueBumpChartHandoff(created!.meta.id);
+    };
+    const orderNames = (): (string | null | undefined)[] =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>('.bump-chart-import-card'),
+        (card) => card.querySelector('.bump-chart-order-name-button')?.textContent,
+      );
+    const renderPanel = async (): Promise<void> => {
+      await act(async () => {
+        root.render(
+          <BumpChartPanel dbSyncRevision={0} onOpenMedia={vi.fn()} onOpenStaff={vi.fn()} />,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      for (let i = 0; i < 5; i += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+      }
+    };
+    const seedOneOrder = async (): Promise<void> => {
+      await saveActiveBumpChartWorkspace({
+        version: 2,
+        view: 'staging',
+        columns: [
+          emptyWorkspaceColumn('previous-1', 'previous'),
+          {
+            ...emptyWorkspaceColumn('current', 'current'),
+            name: 'Existing',
+            items: [{ item: alpha, logicalId: alpha.id }],
+          },
+        ],
+        bestMatchByTitle: true,
+        lastImportTab: 'single',
+      });
+      await flushBumpChartStorageWrites();
+      _resetBumpChartStorageCacheForTesting();
+    };
+
+    afterEach(() => sessionStorage.clear());
+
+    it('fills a blank chart with every version without asking', async () => {
+      queueVersionedSlot();
+      await renderPanel();
+      expect(document.body.textContent).not.toContain('already has orders');
+      expect(orderNames()).toEqual(['1. Versioned · 2026-10-01', '2. Versioned · 2026-10-09']);
+    });
+
+    it('asks before replacing a chart that has orders', async () => {
+      await seedOneOrder();
+      queueVersionedSlot();
+      await renderPanel();
+      expect(document.body.textContent).toContain('already has orders');
+      await act(async () => {
+        button('Replace').click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(orderNames()).toEqual(['1. Versioned · 2026-10-01', '2. Versioned · 2026-10-09']);
+    });
+
+    it('adds the versions after existing orders', async () => {
+      await seedOneOrder();
+      queueVersionedSlot();
+      await renderPanel();
+      await act(async () => {
+        button('Add after').click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(orderNames().slice(1)).toEqual([
+        '2. Existing',
+        '3. Versioned · 2026-10-01',
+        '4. Versioned · 2026-10-09',
+      ]);
+    });
+
+    it('leaves the chart alone on cancel', async () => {
+      await seedOneOrder();
+      queueVersionedSlot();
+      await renderPanel();
+      await act(async () => button('Cancel').click());
+      expect(orderNames().slice(1)).toEqual(['2. Existing']);
+    });
   });
 
   it('inserts picked sort versions at the clicked column instead of the end', async () => {
