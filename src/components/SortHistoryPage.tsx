@@ -691,15 +691,11 @@ export function SortHistoryPage({
         )}
 
         <div className="sort-history-footer">
-          {onOpenInBumpChart && (
+          {onOpenInBumpChart && !dirty && !pending && (
             <button
               className="btn"
-              disabled={dirty || pending !== null || versions.length === 0}
-              title={
-                dirty || pending
-                  ? "Save or discard your changes first"
-                  : "Load every version into the Bump Chart tool"
-              }
+              disabled={versions.length === 0}
+              title="Load every version into the Bump Chart tool"
               onClick={onOpenInBumpChart}
             >
               Open in Bump Chart

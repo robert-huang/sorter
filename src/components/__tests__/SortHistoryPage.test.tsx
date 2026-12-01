@@ -435,7 +435,7 @@ describe('SortHistoryPage', () => {
     expect(applied.map((v) => v.rankedIds)).toEqual([[A.id, B.id, C.id]]);
   });
 
-  it('opens the bump chart only while there are no unsaved changes', async () => {
+  it('shows Open in Bump Chart only while there are no unsaved changes', async () => {
     const existing: SortVersion = {
       id: 'current',
       createdAt: '2099-01-01T00:00:00.000Z',
@@ -459,6 +459,6 @@ describe('SortHistoryPage', () => {
     expect(onOpenInBumpChart).toHaveBeenCalledTimes(1);
 
     await upload([saveFile([B, A], 'january.json', Date.parse('2026-01-05T12:00:00'))]);
-    expect(button('Open in Bump Chart').disabled).toBe(true);
+    expect(() => button('Open in Bump Chart')).toThrow();
   });
 });
