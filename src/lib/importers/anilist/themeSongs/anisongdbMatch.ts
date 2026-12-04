@@ -237,11 +237,33 @@ export function pickBestAnisongdbHit(
   return best;
 }
 
-export function resolveAnisongdbPreviewFromHits(
+/**
+ * On anime-search results, for a song whose title is romanized differently between
+ * MAL and AnisongDB (e.g. 光の側で as "Hikari no Gawa de" vs "Hikari no Soba de"):
+ * accept the only playable hit for this anime's OP/ED slot whose artist matches.
+ * Inserts have no slot number, so they never match without a title.
+ */
+export function pickAnisongdbHitBySlot(
   hits: readonly AnisongdbSearchHit[],
   input: AnisongdbMatchInput,
-): AnisongdbPreviewUrls | null {
-  const hit = pickBestAnisongdbHit(hits, input);
+): AnisongdbSearchHit | null {
+  if (input.row.type === 'Insert' || !input.songArtist?.trim()) {
+    return null;
+  }
+  const pool = hits.filter(
+    (hit) =>
+      hitHasPlayableMedia(hit) &&
+      (input.mediaId > 0
+        ? hit.linked_ids?.anilist === input.mediaId
+        : animeTitleMatchesHit(input.animeTitle, hit)) &&
+      songTypeMatchesRow(hit, input.row) &&
+      artistMatchesSongQuery(hit, input.songArtist),
+  );
+  const songs = new Set(pool.map((hit) => hit.annSongId));
+  return songs.size === 1 ? pool[0]! : null;
+}
+
+function previewUrlsForHit(hit: AnisongdbSearchHit | null): AnisongdbPreviewUrls | null {
   if (!hit) {
     return null;
   }
@@ -259,4 +281,21 @@ export function resolveAnisongdbPreviewFromHits(
     videoUrl: primary,
     audioUrl: fallbackAudio,
   };
+}
+
+export function resolveAnisongdbPreviewFromHits(
+  hits: readonly AnisongdbSearchHit[],
+  input: AnisongdbMatchInput,
+): AnisongdbPreviewUrls | null {
+  return previewUrlsForHit(pickBestAnisongdbHit(hits, input));
+}
+
+/** Anime-search results: match by title first, then by slot and artist. */
+export function resolveAnisongdbPreviewFromAnimeHits(
+  hits: readonly AnisongdbSearchHit[],
+  input: AnisongdbMatchInput,
+): AnisongdbPreviewUrls | null {
+  return previewUrlsForHit(
+    pickBestAnisongdbHit(hits, input) ?? pickAnisongdbHitBySlot(hits, input),
+  );
 }

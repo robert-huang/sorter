@@ -6,7 +6,10 @@ import {
   searchAnisongdbByAnime,
 } from '../lib/importers/anilist/themeSongs/anisongdbApi';
 import type { AnisongdbPreviewUrls } from '../lib/importers/anilist/themeSongs/anisongdbMatch';
-import { resolveAnisongdbPreviewFromHits } from '../lib/importers/anilist/themeSongs/anisongdbMatch';
+import {
+  resolveAnisongdbPreviewFromAnimeHits,
+  resolveAnisongdbPreviewFromHits,
+} from '../lib/importers/anilist/themeSongs/anisongdbMatch';
 import {
   persistentCacheDelete,
   persistentCacheGet,
@@ -133,7 +136,7 @@ export function useThemeSongPreview({
             } catch (error) {
               if (!(error instanceof AnisongdbRankedError)) throw error;
               // Anime search still works during Ranked; a miss there isn't cached as "unavailable".
-              const resolved = resolveAnisongdbPreviewFromHits(
+              const resolved = resolveAnisongdbPreviewFromAnimeHits(
                 await searchAnisongdbByAnime(animeTitle),
                 input,
               );
@@ -141,7 +144,14 @@ export function useThemeSongPreview({
               await persistentCacheSet(cacheKey, resolved, ANISONGDB_PREVIEW_CACHE_TTL_MS);
               return resolved;
             }
-            const resolved = resolveAnisongdbPreviewFromHits(hits, input);
+            const resolved =
+              resolveAnisongdbPreviewFromHits(hits, input) ??
+              (animeTitle.trim()
+                ? resolveAnisongdbPreviewFromAnimeHits(
+                    await searchAnisongdbByAnime(animeTitle),
+                    input,
+                  )
+                : null);
             await persistentCacheSet(cacheKey, resolved, ANISONGDB_PREVIEW_CACHE_TTL_MS);
             return resolved;
           },

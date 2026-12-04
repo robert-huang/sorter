@@ -3,6 +3,7 @@ import type { AnisongdbSearchHit } from '../anisongdbApi';
 import {
   parseAnisongdbSongType,
   pickBestAnisongdbHit,
+  resolveAnisongdbPreviewFromAnimeHits,
   resolveAnisongdbPreviewFromHits,
 } from '../anisongdbMatch';
 import type { MediaThemeSongRow } from '../types';
@@ -188,5 +189,73 @@ describe('resolveAnisongdbPreviewFromHits', () => {
     });
     expect(preview?.videoUrl).toContain('mcrsbz.webm');
     expect(preview?.audioUrl).toContain('tc8ne4.mp3');
+  });
+});
+
+describe('resolveAnisongdbPreviewFromAnimeHits', () => {
+  const kanataHit = (overrides: Partial<AnisongdbSearchHit>): AnisongdbSearchHit => ({
+    annId: 38727,
+    annSongId: 2,
+    animeENName: 'From Far Away',
+    animeJPName: 'Kanata kara',
+    songType: 'Ending 1',
+    songName: 'Hikari no Soba de',
+    songArtist: 'Nanashi no Taro',
+    HQ: 'gwbwh4.webm',
+    MQ: null,
+    audio: '8epi9r.mp3',
+    linked_ids: { myanimelist: 63753, anilist: 209463 },
+    ...overrides,
+  });
+  const HITS = [
+    kanataHit({
+      annSongId: 1,
+      songType: 'Opening 1',
+      songName: 'Touhikou',
+      songArtist: 'Genin wa Jibun ni Aru.',
+    }),
+    kanataHit({}),
+  ];
+  const ending = row({
+    type: 'Ending',
+    displayTitle: 'Hikari no Gawa de',
+    displayArtist: 'Nanashi no Taro',
+  });
+  const input = {
+    mediaId: 209463,
+    animeTitle: 'Kanata Kara',
+    row: ending,
+    songTitle: 'Hikari no Gawa de',
+    songArtist: 'Nanashi no Taro',
+  };
+
+  it('matches a differently romanized title by anime, slot and artist', () => {
+    expect(resolveAnisongdbPreviewFromHits(HITS, input)).toBeNull();
+    expect(resolveAnisongdbPreviewFromAnimeHits(HITS, input)?.videoUrl).toContain('gwbwh4.webm');
+  });
+
+  it('requires a matching artist', () => {
+    expect(
+      resolveAnisongdbPreviewFromAnimeHits(HITS, { ...input, songArtist: 'Someone Else' }),
+    ).toBeNull();
+    expect(resolveAnisongdbPreviewFromAnimeHits(HITS, { ...input, songArtist: null })).toBeNull();
+  });
+
+  it('gives up when the slot holds more than one song', () => {
+    const twoEndings = [
+      ...HITS,
+      kanataHit({ annSongId: 3, songName: 'Other Song', HQ: 'zzzzzz.webm' }),
+    ];
+    expect(resolveAnisongdbPreviewFromAnimeHits(twoEndings, input)).toBeNull();
+  });
+
+  it('never matches an insert song without its title', () => {
+    const insert = kanataHit({ songType: 'Insert Song' });
+    expect(
+      resolveAnisongdbPreviewFromAnimeHits([insert], {
+        ...input,
+        row: { ...ending, type: 'Insert' },
+      }),
+    ).toBeNull();
   });
 });
