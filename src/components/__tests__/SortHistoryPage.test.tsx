@@ -252,6 +252,46 @@ describe('SortHistoryPage', () => {
     expect(document.body.textContent).not.toContain('identical ranking');
   });
 
+  it("keeps a browser slot's candidates and folds its current ranking into the matching version", async () => {
+    const blob = doneBlob([A, B]);
+    const versionDate = new Date('2026-10-31T00:35').toISOString();
+    const slot = createSlot(
+      {
+        ...blob,
+        items: { ...blob.items, [C.id]: C },
+        progress: { ...blob.progress, unplacedIds: [C.id] },
+        versions: [
+          {
+            id: 'vAAAAAAAAAAAAA',
+            createdAt: versionDate,
+            rankedIds: [A.id, B.id],
+            unplacedIds: [C.id],
+            items: { [A.id]: { label: A.label }, [B.id]: { label: B.label }, [C.id]: { label: C.label } },
+            live: true,
+          },
+        ],
+      },
+      'With candidates',
+    );
+    expect(slot).not.toBeNull();
+    const onApply = vi.fn();
+    act(() => {
+      root.render(<SortHistoryPage versions={[]} onApply={onApply} onRename={vi.fn()} onClose={vi.fn()} />);
+    });
+
+    await act(async () => button('Import sorter slot…').click());
+    await act(async () => {
+      document.querySelector<HTMLInputElement>('[aria-label="Select With candidates"]')!.click();
+    });
+    await act(async () => button('Import 1 slot from browser').click());
+    await act(async () => button('Save changes').click());
+    expect(document.body.textContent).toContain('Adds 1 version.');
+    await act(async () => button('Confirm').click());
+
+    const applied = onApply.mock.calls[0]![0] as SortVersion[];
+    expect(applied.map((v) => [v.rankedIds, v.unplacedIds])).toEqual([[[A.id, B.id], [C.id]]]);
+  });
+
   it('redates and deletes recorded versions, re-sorting on save', async () => {
     const snap = (id: string, createdAt: string, order: Item[]): SortVersion => ({
       id,

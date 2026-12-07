@@ -100,7 +100,12 @@ const nextStagedKey = (): string => `staged-${++stagedKeySeq}`;
 
 function stagedFromRankingImport(imp: SlotRankingImport): StagedSource | null {
   const createdAt = imp.createdAt ?? new Date().toISOString();
-  const ranked = snapshotFromRankedItems(imp.items, createdAt);
+  const rankedIds = new Set(imp.items.map(({ id }) => id));
+  const ranked = snapshotFromRankedItems(
+    imp.items,
+    createdAt,
+    (imp.unplacedItems ?? []).filter(({ id }) => !rankedIds.has(id)),
+  );
   if (!ranked) return null;
   const snapshot = { ...ranked, ...withSortVersionName(imp.versionName) };
   const folded = foldCurrentIntoNewest(snapshot, imp.versionId ? [] : (imp.versions ?? []));

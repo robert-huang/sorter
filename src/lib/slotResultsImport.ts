@@ -40,7 +40,7 @@ export interface SlotRankingImport {
   source: string;
   slotName: string;
   items: Item[];
-  /** Candidates at that point; only the Bump Chart reads them. */
+  /** Candidates at that point; read by the Bump Chart and version history imports. */
   unplacedItems?: Item[];
   /** Version date, or the save's last-modified time for its current ranking. */
   createdAt?: string;
