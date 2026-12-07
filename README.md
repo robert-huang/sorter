@@ -97,7 +97,7 @@ Left-clicking an item's **Remove** action hides it while preserving its structur
 
 Candidates are items kept with a sort but not ranked: they aren't compared and don't count in the ranking. On the Bump Chart they appear unranked in a group under the ranked items until placed (see [Bump Chart](#bump-chart)).
 
-- **Add.** On START, click a staged group's dashed-clock toggle to stage it as `unplaced` (shift-click to set a range of groups). In the Add items modal, tick **Add as candidates**. On a finished sort, **Move to candidate list** on LIST or RESULT opens a picker of the ranking and Hidden items (filter by name, shift-click for a range), and each hidden row has a **Candidate** button.
+- **Add.** On START, click a staged group's dashed-clock toggle to stage it as `unplaced` (shift-click to set a range of groups). In the Add items modal, tick **Add as candidates**. On a finished sort, **Move items to candidate list** on LIST or RESULT opens a picker of the ranking and Hidden items (filter by name, shift-click for a range), and each hidden row has a **Candidate** button.
 - **Where they show.** LIST has a collapsible **Candidate items (N)** section above Hidden items; RESULT has **N candidates for future placement**, styled like the hidden-items section.
 - **Place** ranks a candidate with insert comparisons (on a finished sort it asks first). **Remove** moves it to Hidden items, where it can be reinserted, dismissed or made a candidate again. Both are undoable.
 - **Versions** record candidates alongside the ranking. Version history counts **PLACED** (a candidate entered the ranking), **CANDIDATE** (an item became a candidate) and removed candidates, and an expanded version lists its candidates.
@@ -587,7 +587,7 @@ A finished sort keeps a history of its rankings in the slot save (`versions`, ol
 
 ### Keeping a history that includes candidates
 
-Versions record the placed ranking and the sort's [candidates](#candidates); hidden items and items waiting to be inserted are left out. To track AniList favourites that aren't in your main sort, maintain a second slot whose versions are the **full list**: the placed items, then the candidates in the order you added them. AniList favourites hold that list, because new favourites are added at the end. The snapshot below records the whole list as ranked; use **Move to candidate list** on the new slot to split off the candidates before recording it.
+Versions record the placed ranking and the sort's [candidates](#candidates); hidden items and items waiting to be inserted are left out. To track AniList favourites that aren't in your main sort, maintain a second slot whose versions are the **full list**: the placed items, then the candidates in the order you added them. AniList favourites hold that list, because new favourites are added at the end. The snapshot below records the whole list as ranked; use **Move items to candidate list** on the new slot to split off the candidates before recording it.
 
 1. **Snapshot.** On START → Import from AniList, load your favourites (**Refresh** or **Use cached favourites**), select all, tick **Ranked**, stage them and start. The new slot is already finished and holds the full list.
 2. **Record.** On the candidate slot's Version history page, stage that slot, set the staged row's date to the snapshot date, and save. An unchanged list is badged **Duplicate** and skipped.

@@ -87,8 +87,8 @@ export function MoveToUnplacedModal({ ranking, hidden = [], onCancel, onMove }: 
   };
 
   return (
-    <Modal label="Move to candidate list" onClose={onCancel} className="modal-section-resort">
-      <h3>Move to candidate list</h3>
+    <Modal label="Move items to candidate list" onClose={onCancel} className="modal-section-resort">
+      <h3>Move items to candidate list</h3>
       <p className="section-resort-hint">
         Takes the selected items out of the ranking or Hidden items. They stay with the sort
         as candidates until you place them again. Shift-click to select a range.

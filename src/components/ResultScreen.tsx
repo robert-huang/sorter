@@ -466,7 +466,7 @@ export function ResultScreen({
             disabled={ranking.length === 0}
             title="Take items out of the ranking without removing them; place them again later"
           >
-            Move to candidate list
+            Move items to candidate list
           </button>
         )}
         <button
