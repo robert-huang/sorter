@@ -10252,7 +10252,6 @@ a:where(.anime-to-anime-anilist-link):visited {
 .bump-chart-timeline-cell {
   position: relative;
   z-index: 4;
-  transition: opacity 140ms ease;
 }
 
 .bump-chart-timeline-cell.is-dimmed {
@@ -10335,7 +10334,6 @@ a:where(.anime-to-anime-anilist-link):visited {
   border: 2px solid currentColor;
   border-radius: 9px;
   background: transparent;
-  transition: opacity 140ms ease;
   margin: 6px 0px;
 }
 
@@ -10383,7 +10381,6 @@ a:where(.anime-to-anime-anilist-link):visited {
   gap: 8px;
   min-height: 64px;
   padding: 7px 10px;
-  transition: opacity 140ms ease;
 }
 
 .bump-chart-label-cell--left {
@@ -10483,6 +10480,40 @@ a:where(.anime-to-anime-anilist-link):visited {
 
 .bump-chart-bridge-svg {
   z-index: 5;
+}
+
+/* Focus fades everything under this veil toward the surface, which matches the
+   0.24 opacity the HTML export gives unfocused lines and cells. Only the veil's
+   opacity changes, so the compositor fades it without restyling or repainting. */
+.bump-chart-focus-veil {
+  display: block;
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.bump-chart-grid.has-focus > .bump-chart-focus-veil {
+  opacity: 0.76;
+}
+
+.bump-chart-focus-svg {
+  z-index: 6;
+}
+
+/* Matches the `.bump-chart-row` border so separators keep full strength above the veil. */
+.bump-chart-focus-separator {
+  stroke: color-mix(in srgb, var(--border) 60%, transparent);
+  stroke-width: 1;
+}
+
+.bump-chart-grid.has-focus > .bump-chart-order-name-row,
+.bump-chart-timeline-cell.is-focus,
+[data-bump-column-cell].is-focus {
+  z-index: 7;
 }
 
 /* Scales with a transform so the chart's measured layout stays in unscaled units. */
@@ -10585,6 +10616,13 @@ a:where(.anime-to-anime-anilist-link):visited {
   pointer-events: auto;
 }
 
+/* The copy drawn over the faded lines must not take the pointer, or covering the
+   hovered line would fire mouseleave and drop the focus. */
+.bump-chart-focus-lines,
+.bump-chart-focus-lines .bump-chart-connection {
+  pointer-events: none;
+}
+
 /* Lines, nodes and bridges scale with the zoom transform. Non-scaling strokes stay
    3px on screen when zoomed out, so faded lines overlap where rows are packed tighter
    and their stacked opacity makes long moves look bright. */
@@ -10609,10 +10647,12 @@ a:where(.anime-to-anime-anilist-link):visited {
   stroke-width: 3;
 }
 
+.bump-chart-focus-lines .bump-chart-path,
 .bump-chart-connection.is-active .bump-chart-path {
   stroke-width: 5;
 }
 
+.bump-chart-focus-lines .bump-chart-node,
 .bump-chart-connection.is-active .bump-chart-node {
   r: 8px;
   stroke-width: 4;

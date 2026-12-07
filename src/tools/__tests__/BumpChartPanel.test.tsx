@@ -14,8 +14,8 @@ import {
   applyBumpChartItemEdit,
   bumpChangePathEndpoints,
   bumpChartExportCanvasLayout,
-  bumpFocusCss,
   floatingRunBadgeX,
+  focusGuidePath,
   bumpTimelineColumnAnchorX,
   bumpTimelinePathEndpoints,
   bumpTimelinePathMidpoint,
@@ -1649,7 +1649,7 @@ describe('BumpChartPanel staging flow', () => {
     expect(container.querySelectorAll('.bump-chart-compact-node')).toHaveLength(2);
   });
 
-  it('focuses a lineage through one stylesheet without replacing chart cells', async () => {
+  it('focuses a lineage under one veil and redraws it above without touching other cells', async () => {
     await renderSeededChart([
       ['AAAAAAAAAAAAAA', 'QQQQQQQQQQQQQQ'],
       ['AAAAAAAAAAAAAA', 'QQQQQQQQQQQQQQ'],
@@ -1658,20 +1658,43 @@ describe('BumpChartPanel staging flow', () => {
     const grid = container.querySelector<HTMLElement>('.bump-chart-grid');
     const pill = container.querySelector('.bump-chart-compact-node');
     const connection = container.querySelector<SVGGElement>('.bump-chart-connection');
+    const key = connection!.dataset.bumpLineage!;
     expect(grid?.classList.contains('has-focus')).toBe(false);
-    expect(container.querySelector('style')).toBeNull();
+    expect(container.querySelector('.bump-chart-focus-lines')).toBeNull();
 
     await act(async () => {
       connection?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
     expect(grid?.classList.contains('has-focus')).toBe(true);
-    expect(grid?.dataset.bumpFocusedLineage).toBe(connection?.dataset.bumpLineage);
-    expect(container.querySelector('style')?.textContent).toBe(
-      bumpFocusCss(connection!.dataset.bumpLineage!),
+    expect(grid?.dataset.bumpFocusedLineage).toBe(key);
+    expect(container.querySelector('style')).toBeNull();
+    expect(grid?.querySelector(':scope > .bump-chart-focus-veil')).not.toBeNull();
+    expect(container.querySelector('.is-dimmed')).toBeNull();
+    const overlay = container.querySelectorAll<SVGGElement>(
+      '.bump-chart-focus-svg .bump-chart-connection',
     );
+    expect(overlay.length).toBeGreaterThan(0);
+    expect([...overlay].every((copy) => copy.dataset.bumpLineage === key)).toBe(true);
+    const focusedCells = [
+      ...container.querySelectorAll<HTMLElement>('[data-bump-hover-lineage].is-focus'),
+    ];
+    expect(focusedCells.length).toBeGreaterThan(0);
+    expect(focusedCells.every((cell) => cell.dataset.bumpHoverLineage === key)).toBe(true);
+    expect(
+      focusedCells.every((cell) =>
+        cell.closest('[data-bump-column-cell]')?.classList.contains('is-focus'),
+      ),
+    ).toBe(true);
     expect(container.querySelector('.bump-chart-compact-node')).toBe(pill);
-    expect(grid?.querySelector('style')).toBeNull();
+
+    await act(async () => {
+      container
+        .querySelector('.bump-chart-center-cell')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(container.querySelector('.bump-chart-focus-svg')).toBeNull();
+    expect(container.querySelector('.is-focus')).toBeNull();
   });
 
   it('zooms the chart from the floating control and resets on click', async () => {
@@ -2141,14 +2164,13 @@ describe('BumpChartPanel staging flow', () => {
     expect(neutralBadge?.classList.contains('tool-score-tone--low')).toBe(
       false,
     );
-    const connectionGroups = container.querySelectorAll(
-      '.bump-chart-connection',
-    );
-    expect(neutralBadge?.parentElement?.previousElementSibling).toBe(
-      connectionGroups[connectionGroups.length - 1],
-    );
-    const dimmedConnections = Array.from(
-      container.querySelectorAll('.bump-chart-connection.is-dimmed'),
+    expect(
+      neutralBadge?.parentElement?.previousElementSibling?.classList.contains(
+        'bump-chart-focus-lines',
+      ),
+    ).toBe(true);
+    const focusCopies = Array.from(
+      container.querySelectorAll('.bump-chart-focus-svg .bump-chart-connection'),
     );
 
     const scroll = container.querySelector<HTMLElement>('.bump-chart-scroll');
@@ -2173,9 +2195,9 @@ describe('BumpChartPanel staging flow', () => {
     ).toBe(neutralBadge);
     expect(
       Array.from(
-        container.querySelectorAll('.bump-chart-connection.is-dimmed'),
+        container.querySelectorAll('.bump-chart-focus-svg .bump-chart-connection'),
       ),
-    ).toEqual(dimmedConnections);
+    ).toEqual(focusCopies);
 
     act(() => {
       dispatchPointer('pointerup', window, 60);
@@ -2830,7 +2852,8 @@ describe('BumpChartPanel staging flow', () => {
       '<path class="bump-chart-path" d="M 0 0 L 10 10"></path></g>' +
       '<g class="bump-chart-connection is-dimmed" style="color: blue; opacity: 0.24">' +
       '<path class="bump-chart-path" d="M 0 10 L 10 0"></path>' +
-      '<g class="bump-chart-change-marker"><circle cx="10" cy="0" r="10"></circle></g></g>' +
+      '<g class="bump-chart-change-marker"><circle cx="10" cy="0" r="10"></circle></g></g></svg>' +
+      '<svg class="bump-chart-svg bump-chart-focus-svg">' +
       '<g class="bump-chart-movement-badge" data-badge-label="+2" ' +
       'data-badge-width="28" data-badge-x="150" data-badge-y="100" ' +
       'data-png-exclude="true" style="color: green">' +
@@ -3290,15 +3313,6 @@ describe('floatingRunBadgeX', () => {
   });
 });
 
-describe('bumpFocusCss', () => {
-  it('escapes the lineage key inside attribute selectors', () => {
-    const css = bumpFocusCss('logical:a"b\\c');
-
-    expect(css).toContain('[data-bump-lineage="logical:a\\"b\\\\c"]');
-    expect(css.split('\n').every((line) => line.startsWith('.bump-chart-grid.has-focus'))).toBe(true);
-  });
-});
-
 describe('bumpChartExportCanvasLayout', () => {
   it('uses the full scrollable timeline and downscales within canvas limits', () => {
     const chart = document.createElement('div');
@@ -3408,5 +3422,28 @@ describe('inferredMatchMarkerPosition', () => {
     const compact = inferredMatchMarkerPosition(280, 100, 100);
     expect(compact.pathPosition).toBeLessThan(0.95);
     expect(compact.nodeSeparation).toBeGreaterThanOrEqual(37.99);
+  });
+});
+
+describe('focusGuidePath', () => {
+  const layout = {
+    width: 500,
+    height: 100,
+    columnXs: [0, 100, 300, 400],
+    centersByColumn: [[50], [50], [50], [50]],
+    rowSeparatorYs: [],
+    eventBoundsByColumn: [[null], [null], [{ left: 250, right: 350 }], [null]],
+  };
+
+  it('skips pills and event cards and keeps each piece on the dash period', () => {
+    expect(focusGuidePath(layout, 0, 50)).toBe(
+      'M 0 50 H 79 M 128 50 H 250 M 352 50 H 400',
+    );
+  });
+
+  it('runs through columns that have no item in the row', () => {
+    expect(
+      focusGuidePath({ ...layout, centersByColumn: [[50], [], [], [50]] }, 0, 50),
+    ).toBe('M 0 50 H 400');
   });
 });

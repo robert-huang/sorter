@@ -113,6 +113,27 @@ describe('standalone Bump Chart HTML export', () => {
     );
   });
 
+  it('drops the live focus overlay so the export script owns highlighting', () => {
+    const chart = chartFixture();
+    chart.classList.add('has-focus');
+    chart.querySelector('.bump-chart-label-cell')?.classList.add('is-focus');
+    chart.insertAdjacentHTML(
+      'beforeend',
+      '<div class="bump-chart-focus-veil"></div>' +
+        '<svg class="bump-chart-svg bump-chart-focus-svg"><g class="bump-chart-connection" data-bump-lineage="lineage-A"></g></svg>',
+    );
+
+    const exported = new DOMParser().parseFromString(
+      createStandaloneBumpChartHtml(chart),
+      'text/html',
+    );
+
+    expect(exported.querySelector('.bump-chart-focus-veil, .bump-chart-focus-svg')).toBeNull();
+    expect(exported.querySelector('.has-focus, .is-focus')).toBeNull();
+    expect(exported.querySelectorAll('.bump-chart-connection')).toHaveLength(2);
+    expect(chart.querySelector('.bump-chart-focus-svg')).not.toBeNull();
+  });
+
   it('pins row heights and event widths so baked paths stay attached', () => {
     const chart = chartFixture();
     chart.insertAdjacentHTML(

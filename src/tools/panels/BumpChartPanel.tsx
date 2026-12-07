@@ -102,22 +102,50 @@ type ChartSide = 'left' | 'right';
 const BUMP_CHART_HOVER_DELAY_MS = 200;
 
 /**
- * Focus styling for one lineage as a stylesheet, so hovering re-renders nothing in the
- * grid. Mirrors the `.is-dimmed` / `.is-active` rules the HTML export toggles.
+ * Lifts the focused lineage's cells, and the column cells holding them, above the
+ * focus veil. Only these elements restyle on focus; restyling every cell to dim it
+ * took hundreds of milliseconds on large charts. Returns the undo.
  */
-export function bumpFocusCss(lineageKey: string): string {
-  const key = `"${lineageKey.replace(/["\\]/gu, '\\$&').replace(/\n/gu, '\\a ')}"`;
-  const grid = '.bump-chart-grid.has-focus';
-  const otherCell = `${grid} .bump-chart-timeline-cell:not([data-bump-hover-lineage=${key}])`;
-  const ownConnection = `${grid} .bump-chart-connection[data-bump-lineage=${key}]`;
-  return [
-    `${grid} .bump-chart-label-cell:not([data-bump-hover-lineage=${key}]),`,
-    `${grid} .bump-chart-connection:not([data-bump-lineage=${key}]) { opacity: 0.24; }`,
-    `${otherCell} .bump-chart-compact-node { color: color-mix(in srgb, var(--bump-lineage-color) 24%, var(--surface)); }`,
-    `${otherCell} .bump-chart-event-node { opacity: 0.24; }`,
-    `${ownConnection} .bump-chart-path { stroke-width: 5; }`,
-    `${ownConnection} .bump-chart-node { r: 8px; stroke-width: 4; }`,
-  ].join('\n');
+function markFocusedCells(grid: HTMLElement, lineageKey: string): () => void {
+  const cells = Array.from(
+    grid.querySelectorAll<HTMLElement>('[data-bump-hover-lineage]'),
+  )
+    .filter((cell) => cell.dataset.bumpHoverLineage === lineageKey)
+    .flatMap((cell) => {
+      const columnCell = cell.closest<HTMLElement>('[data-bump-column-cell]');
+      return columnCell ? [cell, columnCell] : [cell];
+    });
+  cells.forEach((cell) => cell.classList.add('is-focus'));
+  return () => cells.forEach((cell) => cell.classList.remove('is-focus'));
+}
+
+/**
+ * The PNG export reads focus from computed styles, which the veil doesn't change, so
+ * it applies the HTML export's per-element `is-dimmed` / `is-active` classes while
+ * it draws. Returns the undo.
+ */
+function applyExportFocusClasses(node: HTMLElement): () => void {
+  const focusedKey = node.dataset.bumpFocusedLineage;
+  if (focusedKey == null) return () => undefined;
+  const changed: Array<[Element, string]> = [];
+  const mark = (element: Element, className: string): void => {
+    element.classList.add(className);
+    changed.push([element, className]);
+  };
+  node
+    .querySelectorAll('.bump-chart-svg:not(.bump-chart-focus-svg) .bump-chart-connection')
+    .forEach((connection) => {
+      const own = connection.getAttribute('data-bump-lineage') === focusedKey;
+      mark(connection, own ? 'is-active' : 'is-dimmed');
+    });
+  node
+    .querySelectorAll('.bump-chart-label-cell, .bump-chart-timeline-cell')
+    .forEach((cell) => {
+      if (cell.getAttribute('data-bump-hover-lineage') !== focusedKey) {
+        mark(cell, 'is-dimmed');
+      }
+    });
+  return () => changed.forEach(([element, className]) => element.classList.remove(className));
 }
 
 type BumpStageGroup = {
@@ -682,12 +710,50 @@ type ChartLayout = {
   height: number;
   columnXs: number[];
   centersByColumn: number[][];
+  /** Centre line of each row's bottom border, redrawn above the focus veil. */
+  rowSeparatorYs: number[];
   eventBoundsByColumn: Array<
     Array<{ left: number; right: number } | null>
   >;
 };
 
 const BUMP_ENDPOINT_NODE_GUTTER = 12;
+const BUMP_COMPACT_NODE_HALF_WIDTH = 21;
+/** Period of the guide's `stroke-dasharray: 3 5`. */
+const BUMP_GUIDE_DASH_PERIOD = 8;
+
+/**
+ * A row guide for the focus layer, split around the row's pills and event cards so
+ * it doesn't cross them above the veil. Each piece starts on the dash period so
+ * its dashes line up with the faded guide underneath.
+ */
+export function focusGuidePath(layout: ChartLayout, rowIndex: number, y: number): string {
+  const start = layout.columnXs[0] ?? 0;
+  const end = layout.columnXs[layout.columnXs.length - 1] ?? layout.width;
+  const gaps = layout.columnXs
+    .slice(1, -1)
+    .flatMap((x, offset) => {
+      const columnIndex = offset + 1;
+      if (layout.centersByColumn[columnIndex]?.[rowIndex] == null) return [];
+      const bounds = layout.eventBoundsByColumn[columnIndex]?.[rowIndex];
+      return [
+        bounds ?? {
+          left: x - BUMP_COMPACT_NODE_HALF_WIDTH,
+          right: x + BUMP_COMPACT_NODE_HALF_WIDTH,
+        },
+      ];
+    })
+    .sort((a, b) => a.left - b.left);
+  const pieces: string[] = [];
+  let from = start;
+  for (const gap of [...gaps, { left: end, right: end }]) {
+    const snapped =
+      start + Math.ceil((from - start) / BUMP_GUIDE_DASH_PERIOD) * BUMP_GUIDE_DASH_PERIOD;
+    if (gap.left > snapped) pieces.push(`M ${snapped} ${y} H ${gap.left}`);
+    from = Math.max(from, gap.right);
+  }
+  return pieces.join(' ');
+}
 
 export function bumpTimelineColumnAnchorX(
   columnIndex: number,
@@ -712,6 +778,8 @@ function sameLayout(a: ChartLayout | null, b: ChartLayout): boolean {
     a.centersByColumn.length === b.centersByColumn.length &&
     a.eventBoundsByColumn.length === b.eventBoundsByColumn.length &&
     a.columnXs.every((value, index) => value === b.columnXs[index]) &&
+    a.rowSeparatorYs.length === b.rowSeparatorYs.length &&
+    a.rowSeparatorYs.every((value, index) => value === b.rowSeparatorYs[index]) &&
     a.centersByColumn.every(
       (centers, columnIndex) =>
         centers.length === b.centersByColumn[columnIndex]?.length &&
@@ -1785,7 +1853,6 @@ async function renderChartPng(
       context.globalAlpha = Number.isFinite(groupOpacity) ? groupOpacity : 1;
       const path = group.querySelector<SVGPathElement>('.bump-chart-path');
       const pathData = path?.getAttribute('d');
-      // Focus is styled by a stylesheet keyed on this attribute, not by classes.
       const active =
         node.dataset.bumpFocusedLineage != null &&
         group.dataset.bumpLineage === node.dataset.bumpFocusedLineage;
@@ -1867,8 +1934,8 @@ async function renderChartPng(
       }
       context.restore();
     }
-    for (const movementBadge of svg.querySelectorAll<SVGGElement>(
-      '.bump-chart-movement-badge',
+    for (const movementBadge of node.querySelectorAll<SVGGElement>(
+      '.bump-chart-focus-svg .bump-chart-movement-badge',
     )) {
       const badgeRect =
         movementBadge.querySelector<SVGRectElement>('rect');
@@ -2085,9 +2152,11 @@ export async function exportChartPng(
     imageElements,
     resolvedImages.loadedImages,
   );
+  const restoreFocus = applyExportFocusClasses(node);
   try {
     await renderChartPng(node, imageElements, resolvedImages.loadedImages);
   } finally {
+    restoreFocus();
     restoreExportLayout();
     restoreZoom();
     resolvedImages.loadedImages.forEach((loaded) => loaded?.dispose());
@@ -2447,6 +2516,50 @@ function BumpChart({
           ),
     [focusedKey, layout, renderedSegments, simplified, timeline],
   );
+  const focusedSegments = useMemo(
+    () =>
+      focusedKey == null
+        ? []
+        : renderedSegments.filter(({ lineageKey }) => lineageKey === focusedKey),
+    [focusedKey, renderedSegments],
+  );
+  const guideLines = useMemo(
+    () =>
+      layout &&
+      Array.from({ length: rowCount }, (_, index) => {
+        const y =
+          layout.centersByColumn.find((centers) => centers[index] != null)?.[index] ?? 0;
+        return (
+          <line
+            key={`guide:${index}`}
+            className="bump-chart-guide"
+            x1={layout.columnXs[0] ?? 0}
+            y1={y}
+            x2={layout.columnXs[layout.columnXs.length - 1] ?? layout.width}
+            y2={y}
+          />
+        );
+      }),
+    [layout, rowCount],
+  );
+  const focusGuideLines = useMemo(
+    () =>
+      layout &&
+      Array.from({ length: rowCount }, (_, index) => {
+        const y =
+          layout.centersByColumn.find((centers) => centers[index] != null)?.[index] ?? 0;
+        const d = focusGuidePath(layout, index, y);
+        return d ? (
+          <path key={`focus-guide:${index}`} className="bump-chart-guide" d={d} />
+        ) : null;
+      }),
+    [layout, rowCount],
+  );
+  useLayoutEffect(() => {
+    const grid = chartRef.current;
+    if (focusedKey == null || grid == null) return undefined;
+    return markFocusedCells(grid, focusedKey);
+  }, [chartRef, focusedKey, columns]);
   const gridTemplateColumns = columns
     .flatMap((_, columnIndex) => [
       ...(columnIndex > 0 ? ['minmax(280px, 1fr)'] : []),
@@ -2571,12 +2684,18 @@ function BumpChart({
       // Client rects include the CSS zoom; the SVG lives inside it, so divide it back out.
       const scale = zoom / 100;
       const rootRect = root.getBoundingClientRect();
-      const offsetX = (x: number): number => (x - rootRect.left) / scale;
+      // The SVGs are absolutely positioned, so their origin is inside the grid's border.
+      const rootStyle = getComputedStyle(root);
+      const originLeft =
+        rootRect.left + (Number.parseFloat(rootStyle.borderLeftWidth) || 0) * scale;
+      const originTop =
+        rootRect.top + (Number.parseFloat(rootStyle.borderTopWidth) || 0) * scale;
+      const offsetX = (x: number): number => (x - originLeft) / scale;
       const rows = rowRefs.current.slice(0, rowCount);
       const rowRects = rows.map((row) => {
         const rect = row?.getBoundingClientRect();
         return {
-          top: ((rect?.top ?? rootRect.top) - rootRect.top) / scale,
+          top: ((rect?.top ?? originTop) - originTop) / scale,
           height: (rect?.height ?? 0) / scale,
         };
       });
@@ -2619,6 +2738,9 @@ function BumpChart({
         height: rootRect.height / scale,
         columnXs,
         centersByColumn,
+        rowSeparatorYs: rowRects
+          .slice(0, -1)
+          .map(({ top, height }) => top + height - 0.5),
         eventBoundsByColumn,
       };
       setLayout((current) => (sameLayout(current, next) ? current : next));
@@ -2663,8 +2785,6 @@ function BumpChart({
             className="bump-chart-zoom-scaler"
             style={zoomed ? { width: viewportWidth / scale, zoom: scale } : undefined}
           >
-            {/* Outside the grid so HTML exports, which clone the grid, don't copy it. */}
-            {focusedKey != null && <style>{bumpFocusCss(focusedKey)}</style>}
             <div
               className={`bump-chart-grid bump-chart-grid--timeline${focusedKey == null ? '' : ' has-focus'}`}
               ref={chartRef}
@@ -2724,24 +2844,7 @@ function BumpChart({
                   data-bump-badge-gap={halfColumnPitch(layout)}
                   style={{ width: layout.width, height: layout.height }}
                 >
-                  {Array.from({ length: rowCount }, (_, index) => (
-                    <line
-                      key={`guide:${index}`}
-                      className="bump-chart-guide"
-                      x1={layout.columnXs[0] ?? 0}
-                      y1={
-                        layout.centersByColumn.find(
-                          (centers) => centers[index] != null,
-                        )?.[index] ?? 0
-                      }
-                      x2={layout.columnXs[layout.columnXs.length - 1] ?? layout.width}
-                      y2={
-                        layout.centersByColumn.find(
-                          (centers) => centers[index] != null,
-                        )?.[index] ?? 0
-                      }
-                    />
-                  ))}
+                  {guideLines}
                   <TimelineSegments
                     segments={renderedSegments}
                     layout={layout}
@@ -2750,6 +2853,41 @@ function BumpChart({
                     onHoverFocus={onHoverFocus}
                     oneBadgePerRun={simplified}
                   />
+                </svg>
+              )}
+              {/* Focus fades in this one veil over the chart and redraws the focused
+                  lineage above it, so the rest of the chart neither restyles nor repaints. */}
+              {/* A span so `.bump-chart-row:last-of-type` still finds the last row. */}
+              <span className="bump-chart-focus-veil" aria-hidden="true" />
+              {layout && focusedKey != null && (
+                <svg
+                  className="bump-chart-svg bump-chart-focus-svg"
+                  viewBox={`0 0 ${layout.width} ${layout.height}`}
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                  style={{ width: layout.width, height: layout.height }}
+                >
+                  {focusGuideLines}
+                  {layout.rowSeparatorYs.map((y) => (
+                    <line
+                      key={`separator:${y}`}
+                      className="bump-chart-focus-separator"
+                      x1={0}
+                      y1={y}
+                      x2={layout.width}
+                      y2={y}
+                    />
+                  ))}
+                  <g className="bump-chart-focus-lines">
+                    <TimelineSegments
+                      segments={focusedSegments}
+                      layout={layout}
+                      columnCount={columns.length}
+                      latestLabelByLineage={latestLabelByLineage}
+                      onHoverFocus={onHoverFocus}
+                      oneBadgePerRun={simplified}
+                    />
+                  </g>
                   <FocusedMovementBadges
                     badges={focusedBadges}
                     scrollElement={scrollElement}

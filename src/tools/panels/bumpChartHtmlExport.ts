@@ -370,6 +370,11 @@ export function createStandaloneBumpChartHtml(node: HTMLElement): string {
   const width = Math.ceil(
     Math.max(node.scrollWidth, node.getBoundingClientRect().width),
   );
+  clone
+    .querySelectorAll('.bump-chart-focus-veil, .bump-chart-focus-svg')
+    .forEach((element) => element.remove());
+  clone.classList.remove('has-focus');
+  clone.querySelectorAll('.is-focus').forEach((cell) => cell.classList.remove('is-focus'));
   clone.dataset.bumpExportRoot = 'true';
   clone.style.width = `${width}px`;
   clone.style.minWidth = `${width}px`;
