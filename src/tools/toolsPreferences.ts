@@ -17,9 +17,39 @@ import {
 
 export type BumpChartStyle = 'full' | 'simplified';
 
-export const BUMP_CHART_STYLE_OPTIONS: readonly { value: BumpChartStyle; label: string }[] = [
-  { value: 'full', label: 'Full' },
-  { value: 'simplified', label: 'Simplified' },
+export const BUMP_CHART_STYLE_OPTIONS: readonly {
+  value: BumpChartStyle;
+  label: string;
+  title: string;
+}[] = [
+  { value: 'full', label: 'Full', title: 'Show every rank pill.' },
+  {
+    value: 'simplified',
+    label: 'Simplified',
+    title:
+      "Hide the pills in the middle of an item's unchanged runs, keeping the first and last, so large charts render faster. Exports follow the live chart.",
+  },
+];
+
+export type BumpChartCandidateLayout = 'grouped' | 'rows';
+
+export const BUMP_CHART_CANDIDATE_LAYOUT_OPTIONS: readonly {
+  value: BumpChartCandidateLayout;
+  label: string;
+  title: string;
+}[] = [
+  {
+    value: 'grouped',
+    label: 'One group',
+    title:
+      "Each order's candidates share one row at the bottom of the chart. Click a group to list its candidates.",
+  },
+  {
+    value: 'rows',
+    label: 'Separate rows',
+    title:
+      "Each candidate gets its own row. Every order's candidates end on the last row of the chart.",
+  },
 ];
 
 export type ToolsPreferences = {
@@ -38,6 +68,8 @@ export type ToolsPreferences = {
   bumpChartMalExportImages: boolean;
   /** Simplified hides rank pills in the middle of unchanged runs. */
   bumpChartStyle: BumpChartStyle;
+  /** Grouped puts each column's candidates on one shared last row; rows gives each candidate its own row. */
+  bumpChartCandidateLayout: BumpChartCandidateLayout;
   /** Show rewatch counts and weight Seasonal Scores averages by total watches. */
   seasonalScoresShowRepeats: boolean;
   /** Place shows in every Seasonal Scores column their airing dates overlap. */
@@ -79,6 +111,7 @@ const DEFAULT_PREFS: ToolsPreferences = {
   bumpChartIncludeExportImages: false,
   bumpChartMalExportImages: false,
   bumpChartStyle: 'full',
+  bumpChartCandidateLayout: 'grouped',
   seasonalScoresShowRepeats: false,
   seasonalScoresSpanAiringSeasons: false,
   seasonalScoresIncludeMalScores: false,
@@ -231,6 +264,8 @@ export function loadToolsPreferences(): ToolsPreferences {
       bumpChartMalExportImages: parsed.bumpChartMalExportImages === true,
       bumpChartStyle:
         parsed.bumpChartStyle === 'simplified' ? 'simplified' : 'full',
+      bumpChartCandidateLayout:
+        parsed.bumpChartCandidateLayout === 'rows' ? 'rows' : 'grouped',
       seasonalScoresShowRepeats:
         parsed.seasonalScoresShowRepeats === true,
       seasonalScoresIncludeMalScores: parsed.seasonalScoresIncludeMalScores === true,

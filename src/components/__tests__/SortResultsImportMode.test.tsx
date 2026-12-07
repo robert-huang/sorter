@@ -211,6 +211,69 @@ describe('SortResultsImportMode cloud entry point', () => {
     container.remove();
   });
 
+  it('stages candidates as their own unplaced group unless unticked', () => {
+    vi.spyOn(storage, 'isStatePersistenceAvailable').mockReturnValue(true);
+    vi.spyOn(slotResultsImport, 'listSlotImportEntriesFromStorage').mockReturnValue([
+      {
+        meta: {
+          id: 'cand-save',
+          name: 'Cand save',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-02T00:00:00.000Z',
+          totalItems: 2,
+          comparisons: 0,
+          done: true,
+        },
+        status: 'importable',
+        itemCount: 1,
+        items: [{ id: 'AAAAAAAAAAAAAQ', label: 'Alpha' }],
+        unplacedItems: [{ id: 'BBBBBBBBBBBBBQ', label: 'Beta' }],
+      },
+    ]);
+    const onAppendToStaged = vi.fn();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(<SortResultsImportMode embedded onAppendToStaged={onAppendToStaged} />);
+    });
+    const add = (): void => {
+      act(() =>
+        container.querySelector<HTMLInputElement>('[aria-label="Select Cand save"]')!.click(),
+      );
+      const button = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.startsWith('Add to staged'),
+      );
+      act(() => button!.click());
+    };
+
+    add();
+    expect(onAppendToStaged).toHaveBeenLastCalledWith([
+      { kind: 'sublist', source: 'Sort: Cand save', items: [{ id: 'AAAAAAAAAAAAAQ', label: 'Alpha' }] },
+      {
+        kind: 'flat',
+        source: 'Sort: Cand save · candidates',
+        items: [{ id: 'BBBBBBBBBBBBBQ', label: 'Beta' }],
+        unplaced: true,
+      },
+    ]);
+
+    act(() =>
+      container.querySelector<HTMLInputElement>('[aria-label="Select Cand save"]')!.click(),
+    );
+    const toggle = container.querySelector<HTMLInputElement>('#sort-import-candidates-cand-save')!;
+    expect(toggle.labels?.[0]?.textContent).toBe('Include candidates (1)');
+    act(() => toggle.click());
+    act(() =>
+      container.querySelector<HTMLInputElement>('[aria-label="Select Cand save"]')!.click(),
+    );
+    add();
+    expect(onAppendToStaged.mock.lastCall![0]).toHaveLength(1);
+
+    act(() => root.unmount());
+    container.remove();
+  });
+
   it('reopens on the last source the user switched to', () => {
     vi.spyOn(storage, 'isStatePersistenceAvailable').mockReturnValue(true);
     const container = document.createElement('div');

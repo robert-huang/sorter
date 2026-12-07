@@ -5,6 +5,11 @@ import {
   BUMP_CHART_ZOOM_OUT_PATH,
   BUMP_CHART_ZOOM_STEPS,
 } from './bumpChartZoom';
+import {
+  attachBumpChartTooltips,
+  BUMP_CHART_ACTION_SELECTOR,
+  BUMP_CHART_TOOLTIP_DELAY_MS,
+} from './bumpChartTooltip';
 
 function readableStylesheets(): string {
   return Array.from(document.styleSheets)
@@ -27,6 +32,12 @@ const STANDALONE_CHART_SCRIPT = String.raw`
 (() => {
   const root = document.querySelector('[data-bump-export-root]');
   if (!(root instanceof HTMLElement)) return;
+
+  const closeCandidateGroups = (target) => {
+    root.querySelectorAll('.bump-chart-candidate-group[open]').forEach((group) => {
+      if (!(target instanceof Node) || !group.contains(target)) group.removeAttribute('open');
+    });
+  };
 
   const dragThreshold = 5;
   let pinnedKey = root.dataset.bumpPinnedLineage || null;
@@ -138,6 +149,9 @@ const STANDALONE_CHART_SCRIPT = String.raw`
           focusedKey != null && key !== focusedKey,
         );
       });
+    root.querySelectorAll('.bump-chart-candidate-stack').forEach((element) => {
+      element.classList.toggle('is-dimmed', focusedKey != null);
+    });
     root.querySelectorAll('.bump-chart-lineage-bridge').forEach((element) => {
       const key = element.getAttribute('data-bump-lineage');
       element.classList.toggle(
@@ -183,11 +197,17 @@ const STANDALONE_CHART_SCRIPT = String.raw`
     applyFocus();
   });
 
+  document.addEventListener('pointerdown', (event) => {
+    closeCandidateGroups(event.target);
+  });
+
   root.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
+    if (event.target.closest(${JSON.stringify(BUMP_CHART_ACTION_SELECTOR)})) return;
     const pinTarget = event.target.closest(
       '.bump-chart-connection, .bump-chart-node, ' +
-        '.bump-chart-change-marker, .bump-chart-inferred-marker',
+        '.bump-chart-change-marker, .bump-chart-inferred-marker, ' +
+        '.bump-chart-compact-ring, .bump-chart-event-label, .bump-chart-label-cell',
     );
     pinnedKey = pinTarget?.closest('[data-bump-lineage]')?.getAttribute(
       'data-bump-lineage',
@@ -266,6 +286,8 @@ const STANDALONE_CHART_SCRIPT = String.raw`
   );
 
   applyFocus();
+
+  (${attachBumpChartTooltips.toString()})(root, ${BUMP_CHART_TOOLTIP_DELAY_MS});
 
   const zoomSteps = ${JSON.stringify(BUMP_CHART_ZOOM_STEPS)};
   const defaultZoom = ${BUMP_CHART_DEFAULT_ZOOM};
@@ -375,6 +397,9 @@ export function createStandaloneBumpChartHtml(node: HTMLElement): string {
     .forEach((element) => element.remove());
   clone.classList.remove('has-focus');
   clone.querySelectorAll('.is-focus').forEach((cell) => cell.classList.remove('is-focus'));
+  clone
+    .querySelectorAll('.bump-chart-candidate-group[open]')
+    .forEach((group) => group.removeAttribute('open'));
   clone.dataset.bumpExportRoot = 'true';
   clone.style.width = `${width}px`;
   clone.style.minWidth = `${width}px`;

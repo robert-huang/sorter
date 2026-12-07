@@ -124,6 +124,8 @@ interface Props {
   pickSortVersions?: boolean;
   /** Shows "Add as candidates"; when ticked, every tab adds through this instead. */
   onAddAsUnplaced?: (items: Item[]) => void;
+  /** Shown while "Add as candidates" is ticked. */
+  unplacedHint?: string;
 }
 
 export function AddItemsModal({
@@ -145,6 +147,7 @@ export function AddItemsModal({
   onImportOrderedItemsAsNewOrders,
   pickSortVersions = false,
   onAddAsUnplaced,
+  unplacedHint = 'No comparisons; the items wait in Candidates until you place them.',
 }: Props) {
   const [tab, setTab] = useState<AddItemsModalTab>(
     () => initialTab ?? readLastAddItemsTab(),
@@ -222,7 +225,7 @@ export function AddItemsModal({
           Results
         </button>
       </div>
-      {onAddAsUnplaced && (
+      {onAddAsUnplaced && !(tab === 'sortresults' && onImportOrderedItems) && (
         <div className="checkbox-row add-items-unplaced-row">
           <input
             id="add-as-unplaced"
@@ -232,9 +235,7 @@ export function AddItemsModal({
           />
           <label htmlFor="add-as-unplaced">Add as candidates</label>
           {asUnplaced && (
-            <span className="header-hint">
-              No comparisons; the items wait in Candidates until you place them.
-            </span>
+            <span className="header-hint">{unplacedHint}</span>
           )}
         </div>
       )}
@@ -254,6 +255,7 @@ export function AddItemsModal({
         <MultipleTab
           engine={engine}
           forcePreRanked={forcePreRanked}
+          asUnplaced={!!unplacedSink}
           existingIds={existingIds}
           hiddenRestoreIds={hiddenRestoreIds}
           dbSyncRevision={dbSyncRevision}
@@ -465,6 +467,7 @@ function SingleTab({
 function MultipleTab({
   engine,
   forcePreRanked,
+  asUnplaced = false,
   existingIds,
   hiddenRestoreIds,
   dbSyncRevision,
@@ -474,6 +477,7 @@ function MultipleTab({
 }: {
   engine: 'merge' | 'insertion' | 'confirmation';
   forcePreRanked: boolean;
+  asUnplaced?: boolean;
   existingIds: Set<string>;
   hiddenRestoreIds: Set<string>;
   dbSyncRevision: number;
@@ -558,6 +562,7 @@ function MultipleTab({
   const submitLabel = (() => {
     const n = effectiveItems.length;
     if (n === 0) return 'Add items';
+    if (asUnplaced) return `Add ${n} as candidate${n === 1 ? '' : 's'}`;
     if (
       engine === 'merge' &&
       (forcePreRanked || asPreRanked) &&
@@ -569,6 +574,7 @@ function MultipleTab({
   })();
 
   const showPreRankedCheckbox =
+    !asUnplaced &&
     !forcePreRanked &&
     engine === 'merge' &&
     typeof onAddPreRanked === 'function';

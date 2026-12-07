@@ -12,6 +12,7 @@ import {
   summarizeVersions,
   type VersionSummary,
 } from './sortVersionShape';
+import { unplacedIdsOf } from './unplacedShape';
 import type { Item, SlotMeta, SlotsManifest, SortState, SortVersion } from './types';
 
 export type SlotImportStatus =
@@ -28,6 +29,8 @@ export interface SlotImportEntry {
   itemCount: number;
   /** Populated only when status is `importable`. */
   items: Item[] | null;
+  /** Candidates of the current ranking; only when importable and non-empty. */
+  unplacedItems?: Item[];
   /** Recorded rankings carried by the save, oldest first; only when importable. */
   versions?: SortVersion[];
 }
@@ -37,6 +40,8 @@ export interface SlotRankingImport {
   source: string;
   slotName: string;
   items: Item[];
+  /** Candidates at that point; only the Bump Chart reads them. */
+  unplacedItems?: Item[];
   /** Version date, or the save's last-modified time for its current ranking. */
   createdAt?: string;
   /** Set when this import is a recorded version rather than the save's current ranking. */
@@ -70,10 +75,14 @@ export function versionImportsForSlot(
   return picked.map((v) => {
     const sharesDate = (dateCounts.get(formatSortVersionDate(v.createdAt)) ?? 0) > 1;
     const items = v.rankedIds.map((id) => itemAtVersion(live.get(id), id, v.items[id]!));
+    const unplacedItems = (v.unplacedIds ?? []).flatMap((id) =>
+      v.items[id] ? [itemAtVersion(live.get(id), id, v.items[id])] : [],
+    );
     return {
       source,
       slotName: `${slotName} · ${sortVersionLabel(v, sharesDate)}`,
       items,
+      ...(unplacedItems.length > 0 ? { unplacedItems } : {}),
       createdAt: v.createdAt,
       versionId: v.id,
       ...(v.name ? { versionName: v.name } : {}),
@@ -208,9 +217,15 @@ export function classifySlotImport(
 }
 
 function withEntryVersions(entry: SlotImportEntry, blob: AutosaveBlob): SlotImportEntry {
-  return entry.status === 'importable' && blob.versions?.length
-    ? { ...entry, versions: blob.versions }
-    : entry;
+  if (entry.status !== 'importable') return entry;
+  const unplacedItems = unplacedIdsOf({ ...blob.progress, items: blob.items }).flatMap((id) =>
+    blob.items[id] ? [blob.items[id]] : [],
+  );
+  return {
+    ...entry,
+    ...(unplacedItems.length > 0 ? { unplacedItems } : {}),
+    ...(blob.versions?.length ? { versions: blob.versions } : {}),
+  };
 }
 
 /** Classify a downloaded Drive body without creating or reading a local slot. */

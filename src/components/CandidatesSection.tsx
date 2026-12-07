@@ -30,10 +30,10 @@ export function CandidatesSection({ items, onPlace, onHide, className = '' }: Pr
       {open && (
         <p className="candidates-blurb">
           Items kept with this sort but not ranked yet. They aren't compared and
-          don't appear in the ranking or the bump chart. An item moved here
-          leaves the chart until you <strong>Place</strong> it, which ranks it
-          with insert comparisons. <strong>Remove</strong> moves it to Hidden
-          items.
+          don't appear in the ranking. In the bump chart they sit unranked in a
+          group below the ranked items, so an item moved here drops into that
+          group until you <strong>Place</strong> it, which ranks it with insert
+          comparisons. <strong>Remove</strong> moves it to Hidden items.
         </p>
       )}
       {open && (

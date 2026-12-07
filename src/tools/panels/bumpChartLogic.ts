@@ -17,6 +17,8 @@ export type BumpChartItem = {
   logicalId?: string;
   /** Saved slots may predate persisted AniList label metadata. */
   inferLegacyCustomLabel?: boolean;
+  /** A sort candidate: listed after the ranked items and drawn in the band under them. */
+  unplaced?: true;
 };
 
 export type BumpConnection = {
@@ -134,7 +136,8 @@ export function inheritBumpTimelineCustomImages(
 
 /** Positive means the item moved up; negative means it moved down. */
 export function bumpConnectionMovement(
-  connection: BumpConnection,
+  connection: BumpConnection & { pairIndex?: number; endPairIndex?: number },
+  rows?: BumpChartRows,
 ): number | null {
   if (
     connection.kind !== 'matched' ||
@@ -143,7 +146,159 @@ export function bumpConnectionMovement(
   ) {
     return null;
   }
+  if (
+    rows &&
+    connection.pairIndex != null &&
+    (isUnplacedOccurrence(rows, connection.pairIndex, connection.leftIndex) ||
+      isUnplacedOccurrence(
+        rows,
+        connection.endPairIndex ?? connection.pairIndex,
+        connection.rightIndex,
+        1,
+      ))
+  ) {
+    return null;
+  }
   return connection.leftIndex - connection.rightIndex;
+}
+
+/**
+ * Maps each column's item indexes to chart rows. Candidates sit below one
+ * empty row under the deepest ranked row: grouped layout puts all of a
+ * column's candidates on one shared last row, rows layout gives each its own
+ * row and ends every column's candidates on the last row.
+ */
+export type BumpChartRows = {
+  rowCount: number;
+  /** First row after the gap row; null without candidates. */
+  bandStart: number | null;
+  /** All candidates share the `bandStart` row. */
+  grouped: boolean;
+  rankedCountByColumn: number[];
+  rowByColumn: number[][];
+  /** On a grouped candidate row, the column's first candidate index. */
+  itemIndexByRow: Array<Array<number | null>>;
+};
+
+/** Candidates must follow the ranked items; see {@link rankedThenUnplaced}. */
+export function bumpChartRows(
+  columns: readonly { items: readonly BumpChartItem[] }[],
+  layout: 'grouped' | 'rows' = 'grouped',
+): BumpChartRows {
+  const rankedCountByColumn = columns.map(({ items }) => {
+    const first = items.findIndex(({ unplaced }) => unplaced);
+    return first < 0 ? items.length : first;
+  });
+  const maxRanked = Math.max(0, ...rankedCountByColumn);
+  const maxUnplaced = Math.max(
+    0,
+    ...columns.map(({ items }, index) => items.length - rankedCountByColumn[index]!),
+  );
+  const grouped = layout === 'grouped';
+  const bandStart = maxUnplaced > 0 ? maxRanked + 1 : null;
+  const rowCount =
+    bandStart == null ? maxRanked : bandStart + (grouped ? 1 : maxUnplaced);
+  const rowByColumn = columns.map(({ items }, columnIndex) => {
+    const ranked = rankedCountByColumn[columnIndex]!;
+    const firstCandidateRow = rowCount - (items.length - ranked);
+    return items.map((_, itemIndex) =>
+      itemIndex < ranked
+        ? itemIndex
+        : grouped
+          ? bandStart!
+          : firstCandidateRow + itemIndex - ranked,
+    );
+  });
+  const itemIndexByRow = rowByColumn.map((rowsOfColumn) => {
+    const byRow = Array<number | null>(rowCount).fill(null);
+    rowsOfColumn.forEach((row, itemIndex) => {
+      byRow[row] ??= itemIndex;
+    });
+    return byRow;
+  });
+  return {
+    rowCount,
+    bandStart,
+    grouped: grouped && bandStart != null,
+    rankedCountByColumn,
+    rowByColumn,
+    itemIndexByRow,
+  };
+}
+
+export const BUMP_CANDIDATE_STACK_MAX_COLORS = 6;
+
+/**
+ * Colours of the lineages that stay candidates from `pairIndex` to the next
+ * column, in the left group's order, deduplicated and capped. Empty when the
+ * two groups share no item, so no stack is drawn between them.
+ */
+export function candidateStackColors(
+  timeline: BumpTimeline,
+  rows: BumpChartRows,
+  pairIndex: number,
+  maxColors = BUMP_CANDIDATE_STACK_MAX_COLORS,
+): number[] {
+  const staying = carriedCandidateLineages(timeline, rows, pairIndex);
+  return [...new Set(staying.map(({ colorIndex }) => colorIndex))].slice(0, maxColors);
+}
+
+/** Lineages that stay candidates from `pairIndex` to the next column, in the left group's order. */
+export function carriedCandidateLineages(
+  timeline: BumpTimeline,
+  rows: BumpChartRows,
+  pairIndex: number,
+): BumpTimelineLineage[] {
+  if (!rows.grouped) return [];
+  return timeline.lineages
+    .filter(({ itemIndexes }) => {
+      const left = itemIndexes[pairIndex];
+      const right = itemIndexes[pairIndex + 1];
+      return (
+        left != null &&
+        right != null &&
+        isUnplacedOccurrence(rows, pairIndex, left) &&
+        isUnplacedOccurrence(rows, pairIndex, right, 1)
+      );
+    })
+    .sort((a, b) => a.itemIndexes[pairIndex]! - b.itemIndexes[pairIndex]!);
+}
+
+/** On a grouped candidate row, a line between two of its candidates shows only while its lineage is focused. */
+export function isWithinCandidateGroup(
+  segment: BumpTimelineSegment,
+  rows: BumpChartRows,
+): boolean {
+  if (!rows.grouped) return false;
+  const leftIn =
+    segment.leftIndex == null || isUnplacedOccurrence(rows, segment.pairIndex, segment.leftIndex);
+  const rightIn =
+    segment.rightIndex == null ||
+    isUnplacedOccurrence(
+      rows,
+      segment.endPairIndex ?? segment.pairIndex,
+      segment.rightIndex,
+      1,
+    );
+  return leftIn && rightIn;
+}
+
+/** `offset` 1 reads the right column of the pair. */
+export function isUnplacedOccurrence(
+  rows: BumpChartRows,
+  columnIndex: number,
+  itemIndex: number,
+  offset = 0,
+): boolean {
+  return itemIndex >= (rows.rankedCountByColumn[columnIndex + offset] ?? Infinity);
+}
+
+/** Stable: ranked items keep their order, then candidates in theirs. */
+export function rankedThenUnplaced<T extends { unplaced?: true }>(items: readonly T[]): T[] {
+  return [
+    ...items.filter(({ unplaced }) => !unplaced),
+    ...items.filter(({ unplaced }) => unplaced),
+  ];
 }
 
 export const BUMP_CHART_COLORS = [
@@ -216,12 +371,15 @@ export function bumpItemsFromRows(rows: readonly RawRow[]): BumpChartItem[] {
   }));
 }
 
-export function bumpItemsFromSortResults(items: readonly Item[]): BumpChartItem[] {
+export function bumpItemsFromSortResults(
+  items: readonly Item[],
+  unplacedItems: readonly Item[] = [],
+): BumpChartItem[] {
   const seen = new Set<string>();
   const out: BumpChartItem[] = [];
-  for (const item of items) {
+  const add = (item: Item, unplaced: boolean): void => {
     if (seen.has(item.id)) {
-      continue;
+      return;
     }
     seen.add(item.id);
     out.push({
@@ -229,8 +387,11 @@ export function bumpItemsFromSortResults(items: readonly Item[]): BumpChartItem[
       logicalId: item.id,
       inferLegacyCustomLabel:
         isAnilistSourceMatched(item) && !item.anilistLabelSource,
+      ...(unplaced ? { unplaced: true as const } : {}),
     });
-  }
+  };
+  items.forEach((item) => add(item, false));
+  unplacedItems.forEach((item) => add(item, true));
   return out;
 }
 
@@ -965,11 +1126,19 @@ export function buildBumpTimeline(
 }
 
 /** Same rank on both sides, matched by id (inferred matches keep their own marker). */
-export function isFlatTimelineSegment(segment: BumpTimelineSegment): boolean {
+export function isFlatTimelineSegment(
+  segment: BumpTimelineSegment,
+  rows?: BumpChartRows,
+): boolean {
+  if (segment.kind !== 'matched' || segment.leftIndex == null || segment.rightIndex == null) {
+    return false;
+  }
+  const sameRow = rows
+    ? rows.rowByColumn[segment.pairIndex]?.[segment.leftIndex] ===
+      rows.rowByColumn[segment.pairIndex + 1]?.[segment.rightIndex]
+    : segment.leftIndex === segment.rightIndex;
   return (
-    segment.kind === 'matched' &&
-    segment.leftIndex != null &&
-    segment.leftIndex === segment.rightIndex &&
+    sameRow &&
     (segment.matchBasis == null ||
       segment.matchBasis === 'logical-id' ||
       segment.matchBasis === 'source-id')
@@ -983,21 +1152,30 @@ export function isFlatTimelineSegment(segment: BumpTimelineSegment): boolean {
  */
 export function mergeFlatTimelineSegments(
   segments: readonly BumpTimelineSegment[],
+  rows?: BumpChartRows,
 ): BumpTimelineSegment[] {
   const merged: BumpTimelineSegment[] = [];
   const openRunByLineage = new Map<string, BumpTimelineSegment>();
+  const rowOf = (columnIndex: number, itemIndex: number | null): number | undefined =>
+    itemIndex == null
+      ? undefined
+      : rows
+        ? rows.rowByColumn[columnIndex]?.[itemIndex]
+        : itemIndex;
   for (const segment of segments) {
-    if (!isFlatTimelineSegment(segment)) {
+    if (!isFlatTimelineSegment(segment, rows)) {
       merged.push(segment);
       continue;
     }
     const run = openRunByLineage.get(segment.lineageKey);
     if (
       run &&
-      run.leftIndex === segment.leftIndex &&
+      rowOf(run.pairIndex, run.leftIndex) === rowOf(segment.pairIndex, segment.leftIndex) &&
       (run.endPairIndex ?? run.pairIndex) + 1 === segment.pairIndex
     ) {
       run.endPairIndex = segment.pairIndex;
+      // A candidate keeps its band row while its index shifts with the column's ranked count.
+      run.rightIndex = segment.rightIndex;
       continue;
     }
     const start = { ...segment, endPairIndex: segment.pairIndex };
@@ -1016,13 +1194,22 @@ export function isFlatRunInterior(
   timeline: BumpTimeline,
   columnIndex: number,
   itemIndex: number,
+  rows?: BumpChartRows,
 ): boolean {
   const lineage = timeline.lineageByOccurrence.get(`${columnIndex}:${itemIndex}`);
   if (!lineage) return false;
-  return (
-    lineage.itemIndexes[columnIndex - 1] === itemIndex &&
-    lineage.itemIndexes[columnIndex + 1] === itemIndex
-  );
+  if (!rows) {
+    return (
+      lineage.itemIndexes[columnIndex - 1] === itemIndex &&
+      lineage.itemIndexes[columnIndex + 1] === itemIndex
+    );
+  }
+  const rowAt = (column: number): number | undefined => {
+    const index = lineage.itemIndexes[column];
+    return index == null ? undefined : rows.rowByColumn[column]?.[index];
+  };
+  const row = rowAt(columnIndex);
+  return row != null && rowAt(columnIndex - 1) === row && rowAt(columnIndex + 1) === row;
 }
 
 export function bumpRowCenterOffsets(

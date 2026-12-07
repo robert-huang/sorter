@@ -758,14 +758,22 @@ export function StagedItemsPanel({
                 <span
                   className={`staged-panel-kind kind-${g.unplaced ? 'unplaced' : g.kind}`}
                   title={
-                    g.unplaced
+                    g.unplaced && variant === 'bump-chart'
+                      ? 'Candidates — drawn unranked in the group under the ranked items'
+                      : g.unplaced
                       ? 'Unplaced — start as candidates: kept with the sort but not ranked; place them later'
                       : g.kind === 'sublist'
                         ? 'Pre-ranked — relative order preserved during sorting'
                         : 'Unranked — items compete from scratch'
                   }
                 >
-                  {g.unplaced ? 'unplaced' : g.kind === 'sublist' ? 'ranked' : 'unranked'}
+                  {g.unplaced
+                    ? variant === 'bump-chart'
+                      ? 'candidate'
+                      : 'unplaced'
+                    : g.kind === 'sublist'
+                      ? 'ranked'
+                      : 'unranked'}
                 </span>
                 {g.id === insertionAnchorGroupId && (
                   <span

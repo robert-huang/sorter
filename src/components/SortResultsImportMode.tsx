@@ -95,18 +95,38 @@ function rankingImportsForEntry(
   source: string,
   slotName: string,
   items: Item[],
+  includeCandidates: boolean,
 ): SlotRankingImport[] {
-  if (picks?.size) return versionImportsForSlot(entry, picks, source, slotName);
+  if (picks?.size) {
+    const imports = versionImportsForSlot(entry, picks, source, slotName);
+    return includeCandidates
+      ? imports
+      : imports.map(({ unplacedItems: _unplaced, ...rest }) => rest);
+  }
   if (items.length === 0) return [];
   return [
     {
       source,
       slotName,
       items,
+      ...(includeCandidates && entry.unplacedItems ? { unplacedItems: entry.unplacedItems } : {}),
       createdAt: entry.meta.updatedAt,
       ...(entry.versions ? { versions: entry.versions } : {}),
     },
   ];
+}
+
+/** A save's candidates as their own staged group; its candidates toggle turns it into a plain unranked group. */
+function candidateStagedGroup(
+  source: string,
+  candidates: readonly Item[] | undefined,
+  ranked: readonly Item[],
+): StagedGroupInput | null {
+  const rankedIds = new Set(ranked.map(({ id }) => id));
+  const items = (candidates ?? []).filter(({ id }) => !rankedIds.has(id));
+  return items.length === 0
+    ? null
+    : { kind: 'flat', source: `${source} · candidates`, items, unplaced: true };
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -262,6 +282,7 @@ export function SortResultsImportMode({
   };
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [asPreRanked, setAsPreRanked] = useState<Record<string, boolean>>({});
+  const [includeCandidates, setIncludeCandidates] = useState<Record<string, boolean>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<SlotImportOverlayMap>(
     () => new Map(),
@@ -379,8 +400,9 @@ export function SortResultsImportMode({
         slotImportSourceLabel(entry.meta),
         entry.meta.name,
         effectiveItemsForEntry(entry),
+        includeCandidates[entry.meta.id] ?? true,
       ),
-    [pickVersions, versionPicks, effectiveItemsForEntry],
+    [pickVersions, versionPicks, effectiveItemsForEntry, includeCandidates],
   );
 
   const addableCount = useMemo(() => {
@@ -418,6 +440,10 @@ export function SortResultsImportMode({
     },
     [toggleSelected],
   );
+
+  function setSlotIncludeCandidates(id: string, value: boolean): void {
+    setIncludeCandidates((prev) => ({ ...prev, [id]: value }));
+  }
 
   function setSlotPreRanked(id: string, value: boolean): void {
     setAsPreRanked((prev) => ({ ...prev, [id]: value }));
@@ -582,11 +608,12 @@ export function SortResultsImportMode({
         const items = effectiveItemsForEntry(entry);
         if (items.length === 0) continue;
         const preRanked = asPreRanked[entry.meta.id] ?? true;
-        groups.push({
-          kind: preRanked ? 'sublist' : 'flat',
-          source: slotImportSourceLabel(entry.meta),
-          items,
-        });
+        const source = slotImportSourceLabel(entry.meta);
+        groups.push({ kind: preRanked ? 'sublist' : 'flat', source, items });
+        const candidates =
+          (includeCandidates[entry.meta.id] ?? true) &&
+          candidateStagedGroup(source, entry.unplacedItems, items);
+        if (candidates) groups.push(candidates);
       }
       if (groups.length > 0) {
         onAppendToStaged(groups);
@@ -629,11 +656,13 @@ export function SortResultsImportMode({
         );
       } else if (onAppendToStaged) {
         onAppendToStaged(
-          imports.map(({ source, items, asPreRanked }) => ({
-            kind: asPreRanked ? 'sublist' : 'flat',
-            source,
-            items,
-          })),
+          imports.flatMap(({ source, items, unplacedItems, asPreRanked }): StagedGroupInput[] => {
+            const candidates = candidateStagedGroup(source, unplacedItems, items);
+            return [
+              { kind: asPreRanked ? 'sublist' : 'flat', source, items },
+              ...(candidates ? [candidates] : []),
+            ];
+          }),
         );
       } else {
         onAddSlotImports!(
@@ -708,6 +737,10 @@ export function SortResultsImportMode({
         setExpandedId((id) => (id === entry.meta.id ? null : entry.meta.id))
       }
       onTogglePreRanked={(value) => setSlotPreRanked(entry.meta.id, value)}
+      includeCandidates={includeCandidates[entry.meta.id] ?? true}
+      onToggleIncludeCandidates={
+        onAppendToStaged ? (value) => setSlotIncludeCandidates(entry.meta.id, value) : undefined
+      }
       onEditItem={openEdit}
       onRemoveItem={removePreviewItem}
       versionPicks={pickVersions ? (versionPicks[entry.meta.id] ?? NO_PICKS) : undefined}
@@ -763,6 +796,7 @@ export function SortResultsImportMode({
           existingIds={existingIds}
           hiddenRestoreIds={hiddenRestoreIds}
           showPreRankedToggle={showPreRankedToggle}
+          showCandidatesToggle={onAppendToStaged !== undefined}
           selectionMode={selectionMode}
           pickVersions={pickVersions}
           autoPickAllVersions={autoPick}
@@ -862,6 +896,12 @@ export function SortResultsImportMode({
                 }
                 onTogglePreRanked={(value) =>
                   setSlotPreRanked(entry.meta.id, value)
+                }
+                includeCandidates={includeCandidates[entry.meta.id] ?? true}
+                onToggleIncludeCandidates={
+                  onAppendToStaged
+                    ? (value) => setSlotIncludeCandidates(entry.meta.id, value)
+                    : undefined
                 }
                 onEditItem={openEdit}
                 onRemoveItem={removePreviewItem}
@@ -980,6 +1020,7 @@ function CloudResultsPicker({
   existingIds,
   hiddenRestoreIds,
   showPreRankedToggle,
+  showCandidatesToggle,
   selectionMode,
   pickVersions,
   autoPickAllVersions,
@@ -993,6 +1034,7 @@ function CloudResultsPicker({
   existingIds?: Set<string>;
   hiddenRestoreIds?: Set<string>;
   showPreRankedToggle: boolean;
+  showCandidatesToggle: boolean;
   selectionMode: 'multiple' | 'single';
   pickVersions: boolean;
   autoPickAllVersions: boolean;
@@ -1013,6 +1055,7 @@ function CloudResultsPicker({
   const [searchQuery, setSearchQuery] = useState('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [asPreRanked, setAsPreRanked] = useState<Record<string, boolean>>({});
+  const [includeCandidates, setIncludeCandidates] = useState<Record<string, boolean>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<SlotImportOverlayMap>(
     () => new Map(),
@@ -1138,9 +1181,10 @@ function CloudResultsPicker({
         `Cloud sort: ${name}`,
         name,
         effectiveItemsForEntry(entry),
+        includeCandidates[entry.meta.id] ?? true,
       );
     },
-    [rowNameFor, pickVersions, versionPicks, effectiveItemsForEntry],
+    [rowNameFor, pickVersions, versionPicks, effectiveItemsForEntry, includeCandidates],
   );
 
   const addableCount = useMemo(
@@ -1426,6 +1470,13 @@ function CloudResultsPicker({
                       [id]: value,
                     }))
                   }
+                  includeCandidates={includeCandidates[id] ?? true}
+                  onToggleIncludeCandidates={
+                    showCandidatesToggle
+                      ? (value) =>
+                          setIncludeCandidates((current) => ({ ...current, [id]: value }))
+                      : undefined
+                  }
                   onEditItem={openEdit}
                   onRemoveItem={removePreviewItem}
                   versionPicks={pickVersions ? (versionPicks[id] ?? NO_PICKS) : undefined}
@@ -1577,6 +1628,8 @@ function SlotImportRow({
   onToggleSelect,
   onToggleExpand,
   onTogglePreRanked,
+  includeCandidates,
+  onToggleIncludeCandidates,
   onEditItem,
   onRemoveItem,
   versionPicks,
@@ -1597,6 +1650,9 @@ function SlotImportRow({
   onToggleSelect: (on: boolean) => void;
   onToggleExpand: () => void;
   onTogglePreRanked: (value: boolean) => void;
+  includeCandidates: boolean;
+  /** Only when adding to Start staging; other importers take the save as it is. */
+  onToggleIncludeCandidates?: (value: boolean) => void;
   onEditItem: (slotId: string, index: number) => void;
   onRemoveItem: (slotId: string, index: number) => void;
   /** Set only in the version-picking variant. */
@@ -1607,6 +1663,7 @@ function SlotImportRow({
 }) {
   const importable = entry.status === 'importable';
   const slotId = entry.meta.id;
+  const candidateCount = entry.unplacedItems?.length ?? 0;
   const showVersions =
     importable && versionPicks !== undefined && (entry.versions?.length ?? 0) > 0;
   const versionRowActions = showVersions && onSelectWithVersions !== undefined;
@@ -1758,6 +1815,31 @@ function SlotImportRow({
           </span>
         </div>
       )}
+
+      {importable &&
+        onToggleIncludeCandidates &&
+        candidateCount > 0 &&
+        (selected || expanded) && (
+          <div
+            className="checkbox-row sort-results-import-mode-row"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <input
+              id={`sort-import-candidates-${entry.meta.id}`}
+              type="checkbox"
+              checked={includeCandidates}
+              onChange={(e) => onToggleIncludeCandidates(e.target.checked)}
+            />
+            <label htmlFor={`sort-import-candidates-${entry.meta.id}`}>
+              Include candidates ({candidateCount})
+            </label>
+            <span className="header-hint">
+              {includeCandidates
+                ? 'Staged as their own candidates group; turn that off there to sort them as unranked items.'
+                : 'Only the ranked items are imported.'}
+            </span>
+          </div>
+        )}
 
       {warning && <p className="error-text">{warning}</p>}
 

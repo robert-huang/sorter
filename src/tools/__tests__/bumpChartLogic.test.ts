@@ -8,6 +8,9 @@ import {
   BUMP_CHART_COLORS,
   buildBumpConnections,
   buildBumpTimeline,
+  isUnplacedOccurrence,
+  isWithinCandidateGroup,
+  candidateStackColors,
   bumpConnectionMovement,
   bumpRowCenterOffsets,
   bumpItemsFromSortResults,
@@ -18,7 +21,10 @@ import {
   hydrateBumpChartItems,
   inheritBumpTimelineCustomImages,
   isFlatRunInterior,
+  isFlatTimelineSegment,
   mergeFlatTimelineSegments,
+  bumpChartRows,
+  rankedThenUnplaced,
   type BumpChartItem,
 } from '../panels/bumpChartLogic';
 import { productionReads } from '../../lib/importers/anilist/readQueries';
@@ -985,5 +991,130 @@ describe('flat timeline runs', () => {
       true,
       false,
     ]);
+  });
+});
+
+describe('candidates band', () => {
+  const candidate = (label: string): BumpChartItem => ({ ...entry(label, label), unplaced: true });
+  const columns = [
+    { id: 'old', items: [entry('A', 'A'), entry('B', 'B'), entry('C', 'C'), candidate('D')] },
+    { id: 'new', items: [entry('A', 'A'), candidate('B'), candidate('C')] },
+  ];
+
+  it('ends every column of candidates on the last row, below one empty row', () => {
+    const rows = bumpChartRows(columns, 'rows');
+    expect(rows.bandStart).toBe(4);
+    expect(rows.grouped).toBe(false);
+    expect(rows.rowCount).toBe(6);
+    expect(rows.rowByColumn).toEqual([
+      [0, 1, 2, 5],
+      [0, 4, 5],
+    ]);
+    expect(rows.itemIndexByRow[0]).toEqual([0, 1, 2, null, null, 3]);
+    expect(rows.itemIndexByRow[1]).toEqual([0, null, null, null, 1, 2]);
+  });
+
+  it('puts every candidate of a column on one shared last row when grouped', () => {
+    const rows = bumpChartRows(columns);
+    expect(rows).toMatchObject({ rowCount: 5, bandStart: 4, grouped: true });
+    expect(rows.rowByColumn).toEqual([
+      [0, 1, 2, 4],
+      [0, 4, 4],
+    ]);
+    expect(rows.itemIndexByRow[1]).toEqual([0, null, null, null, 1]);
+    expect(isUnplacedOccurrence(rows, 1, 2)).toBe(true);
+
+    const within = buildBumpTimeline(columns).segments.map((segment) => [
+      segment.lineageKey,
+      isWithinCandidateGroup(segment, rows),
+    ]);
+    expect(within).toEqual(
+      expect.arrayContaining([
+        ['logical:A', false],
+        ['logical:B', false],
+        ['logical:C', false],
+        ['logical:D', true],
+      ]),
+    );
+    expect(
+      buildBumpTimeline(columns).segments.some((segment) =>
+        isWithinCandidateGroup(segment, bumpChartRows(columns, 'rows')),
+      ),
+    ).toBe(false);
+  });
+
+  it('stacks the colours of candidates that stay between two groups', () => {
+    const stay = [
+      { id: 'a', items: [entry('A', 'A'), candidate('B'), candidate('C'), candidate('D')] },
+      { id: 'b', items: [entry('A', 'A'), candidate('C'), candidate('B')] },
+      { id: 'c', items: [entry('A', 'A'), entry('B', 'B'), candidate('E')] },
+    ];
+    const timeline = buildBumpTimeline(stay);
+    const rows = bumpChartRows(stay);
+    const colorOf = (label: string) =>
+      timeline.lineages.find(({ key }) => key === `logical:${label}`)!.colorIndex;
+    expect(candidateStackColors(timeline, rows, 0)).toEqual(
+      [...new Set([colorOf('B'), colorOf('C')])],
+    );
+    expect(candidateStackColors(timeline, rows, 0, 1)).toHaveLength(1);
+    expect(candidateStackColors(timeline, rows, 1)).toEqual([]);
+    expect(candidateStackColors(timeline, bumpChartRows(stay, 'rows'), 0)).toEqual([]);
+  });
+
+  it('adds no band without candidates', () => {
+    const rows = bumpChartRows([{ items: [entry('A', 'A'), entry('B', 'B')] }]);
+    expect(rows).toMatchObject({ rowCount: 2, bandStart: null });
+  });
+
+  it('gives no movement into, out of or within the band', () => {
+    const rows = bumpChartRows(columns);
+    const timeline = buildBumpTimeline(columns);
+    const movementOf = (label: string) =>
+      timeline.segments
+        .filter((segment) => segment.lineageKey === `logical:${label}`)
+        .map((segment) => bumpConnectionMovement(segment, rows));
+    expect(movementOf('A')).toEqual([0]);
+    expect(movementOf('B')).toEqual([null]);
+    expect(movementOf('C')).toEqual([null]);
+  });
+
+  it('treats a candidate as flat only when it stays on the same band row', () => {
+    const flatColumns = [
+      { id: 'a', items: [entry('A', 'A'), candidate('B')] },
+      { id: 'b', items: [entry('A', 'A'), entry('C', 'C'), candidate('B')] },
+      { id: 'c', items: [entry('A', 'A'), entry('C', 'C'), candidate('B')] },
+    ];
+    const rows = bumpChartRows(flatColumns);
+    const timeline = buildBumpTimeline(flatColumns);
+    const b = timeline.segments.filter(({ lineageKey }) => lineageKey === 'logical:B');
+    expect(b.map((segment) => isFlatTimelineSegment(segment, rows))).toEqual([true, true]);
+    expect(isFlatRunInterior(timeline, 1, 2, rows)).toBe(true);
+    const [run] = mergeFlatTimelineSegments(b, rows);
+    expect(run).toMatchObject({ pairIndex: 0, endPairIndex: 1, leftIndex: 1, rightIndex: 2 });
+
+    const mixed = [
+      { id: 'a', items: [entry('A', 'A'), entry('B', 'B')] },
+      { id: 'b', items: [entry('A', 'A'), candidate('B')] },
+    ];
+    const mixedRows = bumpChartRows(mixed);
+    const bSegment = buildBumpTimeline(mixed).segments.find(
+      ({ lineageKey }) => lineageKey === 'logical:B',
+    )!;
+    expect(bSegment.leftIndex).toBe(bSegment.rightIndex);
+    expect(isFlatTimelineSegment(bSegment, mixedRows)).toBe(false);
+  });
+
+  it('flags candidates from sort results and keeps ranked first', () => {
+    const items = bumpItemsFromSortResults(
+      [{ id: 'a', label: 'A' }],
+      [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }],
+    );
+    expect(items.map(({ item, unplaced }) => [item.id, unplaced ?? false])).toEqual([
+      ['a', false],
+      ['b', true],
+    ]);
+    expect(
+      rankedThenUnplaced([{ id: 1, unplaced: true as const }, { id: 2 }]).map(({ id }) => id),
+    ).toEqual([2, 1]);
   });
 });

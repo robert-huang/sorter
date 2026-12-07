@@ -10342,6 +10342,136 @@ a:where(.anime-to-anime-anilist-link):visited {
   overflow: visible;
 }
 
+.bump-chart-endpoint-cell:has(> .bump-chart-candidate-group) {
+  display: grid;
+  align-items: center;
+  padding-inline: 10px;
+}
+
+.bump-chart-endpoint-cell:has(> .bump-chart-candidate-group--left) {
+  justify-items: end;
+}
+
+.bump-chart-endpoint-cell:has(> .bump-chart-candidate-group--right) {
+  justify-items: start;
+}
+
+.bump-chart-candidate-group {
+  position: relative;
+  z-index: 5;
+}
+
+.bump-chart-candidate-group[open] {
+  z-index: 8;
+}
+
+.bump-chart-candidate-group-summary {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  list-style: none;
+  cursor: pointer;
+  border: 2px solid currentColor;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.bump-chart-candidate-group-summary:hover,
+.bump-chart-candidate-group-summary:focus-visible {
+  color: var(--accent);
+}
+
+.bump-chart-connection--candidate-run {
+  display: none;
+}
+
+.bump-chart-candidate-stack {
+  pointer-events: visibleStroke;
+}
+
+.bump-chart-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 280px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.bump-chart-tooltip-items {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.bump-chart-tooltip[hidden] {
+  display: none;
+}
+
+.bump-chart-candidate-stack.is-dimmed {
+  opacity: 0.24;
+}
+
+.bump-chart-focus-lines .bump-chart-connection--candidate-run,
+.bump-chart-connection--candidate-run.is-active {
+  display: inline;
+}
+
+.bump-chart-candidate-group-summary::-webkit-details-marker {
+  display: none;
+}
+
+.bump-chart-candidate-group[open] > .bump-chart-candidate-group-summary {
+  color: var(--accent);
+}
+
+.bump-chart-candidate-group-list {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--bump-label-width, 260px);
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+}
+
+.bump-chart-candidate-group-list .bump-chart-label-cell {
+  transition: opacity 140ms ease;
+}
+
+.bump-chart-grid.has-focus .bump-chart-candidate-group-list .bump-chart-label-cell:not(.is-focus) {
+  opacity: 0.24;
+}
+
+.bump-chart-candidate-group--left .bump-chart-candidate-group-list {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.bump-chart-candidate-group--right .bump-chart-candidate-group-list {
+  left: 0;
+  transform: none;
+}
+
 .bump-chart-timeline-cell {
   position: relative;
   z-index: 4;
@@ -10351,26 +10481,36 @@ a:where(.anime-to-anime-anilist-link):visited {
   opacity: 1;
 }
 
-.bump-chart-compact-node {
+/* The ring's border and inner edge pin the lineage; the link inside edits the item. */
+.bump-chart-compact-ring {
   position: relative;
   display: grid;
-  place-items: center;
   width: 42px;
   height: 32px;
-  padding: 0;
+  box-sizing: border-box;
+  padding: 3px;
   border: 2px solid currentColor;
   border-radius: 9px;
   background: var(--surface);
   color: inherit;
-  cursor: pointer;
-  font: inherit;
+  cursor: default;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
+}
+
+.bump-chart-compact-node {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
   text-decoration: none;
 }
 
-.bump-chart-compact-node::after {
+.bump-chart-compact-ring::after {
   position: absolute;
   z-index: 6;
   bottom: calc(100% + 8px);
@@ -10396,8 +10536,8 @@ a:where(.anime-to-anime-anilist-link):visited {
   white-space: normal;
 }
 
-.bump-chart-compact-node:hover::after,
-.bump-chart-compact-node:focus-visible::after {
+.bump-chart-compact-ring:hover::after,
+.bump-chart-compact-ring:has(:focus-visible)::after {
   opacity: 1;
 }
 
@@ -10452,7 +10592,7 @@ a:where(.anime-to-anime-anilist-link):visited {
   transition: opacity 140ms ease;
 }
 
-.bump-chart-timeline-cell.is-dimmed .bump-chart-compact-node {
+.bump-chart-timeline-cell.is-dimmed .bump-chart-compact-ring {
   color: color-mix(
     in srgb,
     var(--bump-lineage-color) 24%,
@@ -10521,6 +10661,10 @@ a:where(.anime-to-anime-anilist-link):visited {
   text-decoration: none;
 }
 
+.bump-chart-item-link--inert {
+  cursor: default;
+}
+
 .bump-chart-item-link--left {
   justify-content: flex-end;
   text-align: right;
@@ -10586,6 +10730,7 @@ a:where(.anime-to-anime-anilist-link):visited {
   background: var(--surface);
   opacity: 0;
   pointer-events: none;
+  transition: opacity 140ms ease;
   will-change: opacity;
 }
 
@@ -10607,6 +10752,16 @@ a:where(.anime-to-anime-anilist-link):visited {
 .bump-chart-timeline-cell.is-focus,
 [data-bump-column-cell].is-focus {
   z-index: 7;
+}
+
+/* A lifted column cell's empty area would cover the line's hit stroke and drop the
+   focus it came from, so only the cell's contents take the pointer. */
+[data-bump-column-cell].is-focus {
+  pointer-events: none;
+}
+
+[data-bump-column-cell].is-focus > * {
+  pointer-events: auto;
 }
 
 /* Scales with a transform so the chart's measured layout stays in unscaled units. */

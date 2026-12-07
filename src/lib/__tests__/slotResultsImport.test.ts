@@ -14,6 +14,7 @@ import {
   slotImportOverlayKey,
   slotImportSourceLabel,
   slotImportStatusLabel,
+  versionImportsForSlot,
   versionSummaryLabel,
 } from '../slotResultsImport';
 
@@ -98,6 +99,31 @@ describe('classifySlotImport', () => {
     expect(entry.status).toBe('importable');
     expect(entry.itemCount).toBe(3);
     expect(entry.items?.map((it) => it.label)).toEqual(['Alpha', 'Beta', 'Gamma']);
+  });
+
+  it('carries the current candidates and each version candidates separately', () => {
+    const state = seedAsSorted([A, B]);
+    const blob: AutosaveBlob = {
+      ...insertionDoneBlob(),
+      items: { ...state.items, c: C },
+      progress: { ...insertionDoneBlob().progress, sorted: state.sorted, unplacedIds: ['c'] },
+      versions: [
+        {
+          id: 'v1',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          rankedIds: ['b'],
+          unplacedIds: ['a'],
+          items: { a: A, b: B },
+        },
+      ],
+    } as AutosaveBlob;
+    const entry = classifySlotImport(meta(), blob);
+    expect(entry.items?.map((it) => it.id)).toEqual(['a', 'b']);
+    expect(entry.unplacedItems?.map((it) => it.id)).toEqual(['c']);
+
+    const [version] = versionImportsForSlot(entry, new Set(['v1']), 'src', 'My sort');
+    expect(version!.items.map((it) => it.id)).toEqual(['b']);
+    expect(version!.unplacedItems?.map((it) => it.id)).toEqual(['a']);
   });
 
   it('marks in-progress slots', () => {

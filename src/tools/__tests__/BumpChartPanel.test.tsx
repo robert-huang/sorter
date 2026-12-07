@@ -1826,7 +1826,7 @@ describe('BumpChartPanel staging flow', () => {
 
     expect(container.querySelectorAll('.bump-chart-connection')).toHaveLength(1);
     expect(
-      container.querySelector('.bump-chart-connection > title')?.textContent,
+      container.querySelector('.bump-chart-connection')?.getAttribute('data-bump-tooltip'),
     ).toBe('After label');
     expect(container.querySelectorAll('.bump-chart-change-marker')).toHaveLength(
       0,
@@ -2209,7 +2209,7 @@ describe('BumpChartPanel staging flow', () => {
     ).toBe(neutralBadge);
   });
 
-  it('pins only paths and nodes, not item labels', async () => {
+  it('pins from paths, nodes and label rows, but not from item links', async () => {
     await act(async () => {
       root.render(
         <BumpChartPanel
@@ -2281,8 +2281,13 @@ describe('BumpChartPanel staging flow', () => {
         new MouseEvent('mouseout', { bubbles: true }),
       );
     });
+    // A label with nothing to open pins its lineage like the rest of its row.
+    expect(secondLineageLabel?.classList.contains('bump-chart-item-link--inert')).toBe(true);
+    expect(
+      secondLineageLabel?.closest<HTMLElement>('.bump-chart-label-cell')?.dataset.bumpLineage,
+    ).toBe(connections[1]?.dataset.bumpLineage);
     expect(isFocusActive(connections[0])).toBe(false);
-    expect(isFocusActive(connections[1])).toBe(false);
+    expect(isFocusActive(connections[1])).toBe(true);
 
     const nodes = container.querySelectorAll<SVGCircleElement>(
       '.bump-chart-node',

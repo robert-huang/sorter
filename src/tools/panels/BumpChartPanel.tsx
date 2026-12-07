@@ -11,6 +11,12 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
+import {
+  attachBumpChartTooltips,
+  BUMP_CHART_ACTION_SELECTOR,
+  BUMP_CHART_TOOLTIP_DELAY_MS,
+} from './bumpChartTooltip';
 import {
   AddItemsModal,
   type AddItemsModalTab,
@@ -33,12 +39,19 @@ import type { Item } from '../../lib/types';
 import type { OrderedSlotImport } from '../../components/SortResultsImportMode';
 import type { ToolPanelProps } from '../toolTypes';
 import { useToolsPreferences } from '../../hooks/useToolsPreferences';
-import type { BumpChartStyle } from '../toolsPreferences';
+import type { BumpChartCandidateLayout, BumpChartStyle } from '../toolsPreferences';
 import { useToolsDisplayLabelRevision } from '../useToolsDisplayLabelRevision';
 import {
   BUMP_CHART_COLORS,
   isFlatRunInterior,
   mergeFlatTimelineSegments,
+  bumpChartRows,
+  isUnplacedOccurrence,
+  isWithinCandidateGroup,
+  candidateStackColors,
+  carriedCandidateLineages,
+  rankedThenUnplaced,
+  type BumpChartRows,
   buildBumpTimeline,
   bumpConnectionMovement,
   bumpRowCenterOffsets,
@@ -52,6 +65,7 @@ import {
   type BumpChartItem,
   type BumpConnection,
   type BumpTimeline,
+  type BumpTimelineLineage,
   type BumpTimelineSegment,
 } from './bumpChartLogic';
 import {
@@ -139,6 +153,9 @@ function applyExportFocusClasses(node: HTMLElement): () => void {
       mark(connection, own ? 'is-active' : 'is-dimmed');
     });
   node
+    .querySelectorAll('.bump-chart-candidate-stack')
+    .forEach((stack) => mark(stack, 'is-dimmed'));
+  node
     .querySelectorAll('.bump-chart-label-cell, .bump-chart-timeline-cell')
     .forEach((cell) => {
       if (cell.getAttribute('data-bump-hover-lineage') !== focusedKey) {
@@ -203,6 +220,27 @@ function stageId(): string {
   return `bump-stage-${id}`;
 }
 
+/** One staged group for the ranked items and a second for the candidates, when there are any. */
+function stageGroupsFor(
+  source: string,
+  items: readonly BumpChartItem[],
+  markedItemIds?: ReadonlySet<string>,
+): BumpStageGroup[] {
+  const ranked = items.filter(({ unplaced }) => !unplaced);
+  const candidates = items.filter(({ unplaced }) => unplaced);
+  const marks = (group: readonly BumpChartItem[]) => {
+    if (!markedItemIds) return {};
+    const ids = new Set(group.filter(({ item }) => markedItemIds.has(item.id)).map(({ item }) => item.id));
+    return { markedItemIds: ids };
+  };
+  return [
+    ...(ranked.length > 0 ? [{ id: stageId(), source, items: ranked, ...marks(ranked) }] : []),
+    ...(candidates.length > 0
+      ? [{ id: stageId(), source, items: candidates, ...marks(candidates) }]
+      : []),
+  ];
+}
+
 function columnId(existingIds: ReadonlySet<string>): string {
   while (existingIds.has(`previous-${nextColumnId}`)) {
     nextColumnId += 1;
@@ -238,7 +276,7 @@ function insertImportsAtColumn(
         name: target.name ?? imports[0]!.slotName,
         draft: {
           ...target.draft,
-          groups: [{ id: stageId(), source: imports[0]!.source, items: imports[0]!.items }],
+          groups: stageGroupsFor(imports[0]!.source, imports[0]!.items),
           preserveCustomLabels: true,
         },
       }
@@ -255,7 +293,7 @@ function insertImportsAtColumn(
       kind: 'previous',
       name: entry.slotName,
       draft: {
-        groups: [{ id: stageId(), source: entry.source, items: entry.items }],
+        groups: stageGroupsFor(entry.source, entry.items),
         preserveCustomLabels: true,
       },
     }),
@@ -312,7 +350,7 @@ function orderFallbackLabel(columnIndex: number, columnCount: number): string {
 }
 
 function itemsInDraft(draft: BumpSideDraft): BumpChartItem[] {
-  return dedupeBumpChartItems(
+  return rankedThenUnplaced(dedupeBumpChartItems(
     draft.groups.map((group) =>
       group.markedForRemoval
         ? []
@@ -320,7 +358,7 @@ function itemsInDraft(draft: BumpSideDraft): BumpChartItem[] {
             (entry) => !group.markedItemIds?.has(entry.item.id),
           ),
     ),
-  );
+  ));
 }
 
 function draftToSnapshot(draft: BumpSideDraft): BumpChartSideSnapshot {
@@ -341,7 +379,7 @@ function draftToSnapshot(draft: BumpSideDraft): BumpChartSideSnapshot {
     });
   });
   return {
-    items,
+    items: rankedThenUnplaced(items),
     hiddenItemIds,
     preserveCustomLabels: draft.preserveCustomLabels,
   };
@@ -365,17 +403,7 @@ function draftFromSnapshot(
   source: string,
 ): BumpSideDraft {
   return {
-    groups:
-      snapshot.items.length === 0
-        ? []
-        : [
-            {
-              id: stageId(),
-              source,
-              items: snapshot.items,
-              markedItemIds: new Set(snapshot.hiddenItemIds),
-            },
-          ],
+    groups: stageGroupsFor(source, snapshot.items, new Set(snapshot.hiddenItemIds)),
     preserveCustomLabels: snapshot.preserveCustomLabels,
   };
 }
@@ -486,10 +514,14 @@ function InteractiveItemLabel({
   panelProps: ToolPanelProps;
   onPrimaryClick?: () => void;
 }) {
+  // Without a left-click action the label pins its lineage like the rest of the row.
+  const inert = !onPrimaryClick && !canOpenDetail(item);
   return (
     <AnilistMiddleClickLink
       url={item.url ?? null}
-      className={`bump-chart-item-link bump-chart-item-link--${side}`}
+      className={`bump-chart-item-link bump-chart-item-link--${side}${
+        inert ? ' bump-chart-item-link--inert' : ''
+      }`}
       onPrimaryClick={
         onPrimaryClick ??
         (canOpenDetail(item)
@@ -601,6 +633,9 @@ function BumpStage({
     ).map((entry) => entry.item),
     markedForRemoval: group.markedForRemoval,
     markedItemIds: group.markedItemIds,
+    ...(group.items.length > 0 && group.items.every(({ unplaced }) => unplaced)
+      ? { unplaced: true }
+      : {}),
   }));
 
   return (
@@ -715,6 +750,8 @@ type ChartLayout = {
   eventBoundsByColumn: Array<
     Array<{ left: number; right: number } | null>
   >;
+  /** Each column's candidate group pill, end columns included. */
+  candidateGroupBounds?: Array<{ left: number; right: number } | null>;
 };
 
 const BUMP_ENDPOINT_NODE_GUTTER = 12;
@@ -727,15 +764,23 @@ const BUMP_GUIDE_DASH_PERIOD = 8;
  * it doesn't cross them above the veil. Each piece starts on the dash period so
  * its dashes line up with the faded guide underneath.
  */
-export function focusGuidePath(layout: ChartLayout, rowIndex: number, y: number): string {
+export function focusGuidePath(
+  layout: ChartLayout,
+  rowIndex: number,
+  y: number,
+  rows?: BumpChartRows,
+): string {
   const start = layout.columnXs[0] ?? 0;
   const end = layout.columnXs[layout.columnXs.length - 1] ?? layout.width;
   const gaps = layout.columnXs
     .slice(1, -1)
     .flatMap((x, offset) => {
       const columnIndex = offset + 1;
-      if (layout.centersByColumn[columnIndex]?.[rowIndex] == null) return [];
-      const bounds = layout.eventBoundsByColumn[columnIndex]?.[rowIndex];
+      const itemIndex = rows ? rows.itemIndexByRow[columnIndex]?.[rowIndex] : rowIndex;
+      if (itemIndex == null || layout.centersByColumn[columnIndex]?.[itemIndex] == null) {
+        return [];
+      }
+      const bounds = layout.eventBoundsByColumn[columnIndex]?.[itemIndex];
       return [
         bounds ?? {
           left: x - BUMP_COMPACT_NODE_HALF_WIDTH,
@@ -753,6 +798,16 @@ export function focusGuidePath(layout: ChartLayout, rowIndex: number, y: number)
     from = Math.max(from, gap.right);
   }
   return pieces.join(' ');
+}
+
+/** Null for the empty row above the candidates. */
+function rowCenterY(layout: ChartLayout, rows: BumpChartRows, rowIndex: number): number | null {
+  for (let column = 0; column < layout.centersByColumn.length; column += 1) {
+    const itemIndex = rows.itemIndexByRow[column]?.[rowIndex];
+    const y = itemIndex == null ? undefined : layout.centersByColumn[column]?.[itemIndex];
+    if (y != null) return y;
+  }
+  return null;
 }
 
 export function bumpTimelineColumnAnchorX(
@@ -797,7 +852,12 @@ function sameLayout(a: ChartLayout | null, b: ChartLayout): boolean {
             value?.left === other?.left && value?.right === other?.right
           );
         }),
-    )
+    ) &&
+    (a.candidateGroupBounds?.length ?? 0) === (b.candidateGroupBounds?.length ?? 0) &&
+    (a.candidateGroupBounds ?? []).every((value, columnIndex) => {
+      const other = b.candidateGroupBounds?.[columnIndex];
+      return value?.left === other?.left && value?.right === other?.right;
+    })
   );
 }
 
@@ -1151,8 +1211,11 @@ function pairBadgeMidpoint(
 function focusedMovementBadges(
   segments: readonly BumpTimelineSegment[],
   layout: ChartLayout,
+  rows?: BumpChartRows,
 ): FocusedMovementBadge[] {
   return segments.flatMap((segment) => {
+    const movement = bumpConnectionMovement(segment, rows);
+    if (movement == null) return [];
     const lastPair = segment.endPairIndex ?? segment.pairIndex;
     const leftY =
       segment.leftIndex == null
@@ -1172,7 +1235,7 @@ function focusedMovementBadges(
       {
         key: `movement:${segment.key}`,
         lineageKey: segment.lineageKey,
-        movement: bumpConnectionMovement(segment) ?? 0,
+        movement,
         x: last.x,
         y: first.y,
         runStartX: midpoints.length > 1 ? first.x : undefined,
@@ -1303,6 +1366,15 @@ function InferredMatchMarker({
   );
 }
 
+/** Candidates have no rank. */
+function rankText(rank: number | null): string {
+  return rank == null ? '—' : `#${rank}`;
+}
+
+function rankAriaLabel(rank: number | null, item: Item): string {
+  return rank == null ? `Edit candidate: ${item.label}` : `Edit rank ${rank}: ${item.label}`;
+}
+
 function BumpChartLabel({
   side,
   item,
@@ -1314,7 +1386,7 @@ function BumpChartLabel({
 }: {
   side: ChartSide;
   item: Item;
-  rank: number;
+  rank: number | null;
   lineageKey: string | undefined;
   panelProps: ToolPanelProps;
   onFocus: (key: string | null) => void;
@@ -1325,10 +1397,10 @@ function BumpChartLabel({
       type="button"
       className="bump-chart-rank"
       onClick={onEdit}
-      title={`Edit #${rank} ${item.label}`}
-      aria-label={`Edit rank ${rank}: ${item.label}`}
+      title={`Edit ${rankText(rank)} ${item.label}`}
+      aria-label={rankAriaLabel(rank, item)}
     >
-      #{rank}
+      {rankText(rank)}
     </button>
   );
   return (
@@ -1338,6 +1410,7 @@ function BumpChartLabel({
         `bump-chart-label-cell--${side}`,
       ].join(' ')}
       data-bump-hover-lineage={lineageKey}
+      data-bump-lineage={lineageKey}
       onMouseEnter={() => onFocus(lineageKey ?? null)}
       onMouseLeave={() => onFocus(null)}
     >
@@ -1366,7 +1439,7 @@ function TimelineOccurrenceCell({
   onEdit,
 }: {
   item: Item;
-  rank: number;
+  rank: number | null;
   columnIndex: number;
   itemIndex: number;
   lineageKey: string;
@@ -1388,28 +1461,33 @@ function TimelineOccurrenceCell({
         className="bump-chart-timeline-cell"
         data-bump-hover-lineage={lineageKey}
         style={style}
-        onClick={(event) => event.stopPropagation()}
         onMouseEnter={() => onFocus(lineageKey)}
         onMouseLeave={() => onFocus(null)}
       >
-        <AnilistMiddleClickLink
-          url={item.url ?? null}
-          className="bump-chart-compact-node"
-          aria-label={`Edit rank ${rank}: ${item.label}`}
+        {/* The ring's edge pins the lineage; the link inside edits the item. */}
+        <div
+          className="bump-chart-compact-ring"
           data-bump-lineage={lineageKey}
           data-label={item.label}
-          role="button"
-          tabIndex={0}
-          onPrimaryClick={onEdit}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              onEdit();
-            }
-          }}
         >
-          #{rank}
-        </AnilistMiddleClickLink>
+          <AnilistMiddleClickLink
+            url={item.url ?? null}
+            className="bump-chart-compact-node"
+            aria-label={rankAriaLabel(rank, item)}
+            data-label={item.label}
+            role="button"
+            tabIndex={0}
+            onPrimaryClick={onEdit}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onEdit();
+              }
+            }}
+          >
+            {rankText(rank)}
+          </AnilistMiddleClickLink>
+        </div>
       </div>
     );
   }
@@ -1428,18 +1506,15 @@ function TimelineOccurrenceCell({
       onMouseEnter={() => onFocus(lineageKey)}
       onMouseLeave={() => onFocus(null)}
     >
-      <div
-        className="bump-chart-event-node"
-        onClick={(event) => event.stopPropagation()}
-      >
+      <div className="bump-chart-event-node">
         <button
           type="button"
           className="bump-chart-rank"
           onClick={onEdit}
-          title={`Edit #${rank} ${item.label}`}
-          aria-label={`Edit rank ${rank}: ${item.label}`}
+          title={`Edit ${rankText(rank)} ${item.label}`}
+          aria-label={rankAriaLabel(rank, item)}
         >
-          #{rank}
+          {rankText(rank)}
         </button>
         <InteractiveItemLabel
           item={item}
@@ -1843,10 +1918,27 @@ async function renderChartPng(
     }
     context.globalAlpha = 1;
     context.setLineDash([]);
+    for (const stack of svg.querySelectorAll<SVGGElement>('.bump-chart-candidate-stack')) {
+      const stackOpacity = Number(getComputedStyle(stack).opacity);
+      context.save();
+      context.globalAlpha = Number.isFinite(stackOpacity) ? stackOpacity : 1;
+      for (const line of stack.querySelectorAll<SVGLineElement>(
+        'line:not(.bump-chart-candidate-stack-hit)',
+      )) {
+        context.strokeStyle = line.getAttribute('stroke') ?? backgroundColor;
+        context.lineWidth = Number(line.getAttribute('stroke-width')) || 3;
+        context.beginPath();
+        context.moveTo(line.x1.baseVal.value, line.y1.baseVal.value);
+        context.lineTo(line.x2.baseVal.value, line.y2.baseVal.value);
+        context.stroke();
+      }
+      context.restore();
+    }
     for (const group of svg.querySelectorAll<SVGGElement>(
       '.bump-chart-connection',
     )) {
       const groupStyle = getComputedStyle(group);
+      if (groupStyle.display === 'none') continue;
       const groupOpacity = Number(groupStyle.opacity);
       const color = groupStyle.color;
       context.save();
@@ -2028,7 +2120,7 @@ async function renderChartPng(
 
   imageElements.forEach((image, index) => {
     const loaded = loadedImages[index];
-    if (!loaded) return;
+    if (!loaded || inCandidateList(image)) return;
     const imageRect = image.getBoundingClientRect();
     context.save();
     context.globalAlpha = chartLabelOpacity(image);
@@ -2051,39 +2143,39 @@ async function renderChartPng(
   for (const label of node.querySelectorAll<HTMLElement>(
     '.bump-chart-label',
   )) {
+    if (inCandidateList(label)) continue;
     context.save();
     context.globalAlpha = chartLabelOpacity(label);
     drawElementText(context, label, rootRect);
     context.restore();
   }
   for (const rank of node.querySelectorAll<HTMLElement>('.bump-chart-rank')) {
+    if (inCandidateList(rank)) continue;
     context.save();
     context.globalAlpha = chartLabelOpacity(rank);
     drawElementText(context, rank, rootRect);
     context.restore();
   }
   for (const marker of node.querySelectorAll<HTMLElement>(
-    '.bump-chart-compact-node',
+    '.bump-chart-compact-ring, .bump-chart-candidate-group-summary',
   )) {
     const rect = marker.getBoundingClientRect();
     const style = getComputedStyle(marker);
     context.save();
     context.globalAlpha = chartLabelOpacity(marker);
-    if (marker.matches('.bump-chart-compact-node')) {
-      context.fillStyle = style.backgroundColor;
-      context.strokeStyle = style.borderColor;
-      context.lineWidth = Number.parseFloat(style.borderWidth) || 2;
-      context.beginPath();
-      context.roundRect(
-        rect.left - rootRect.left,
-        rect.top - rootRect.top,
-        rect.width,
-        rect.height,
-        9,
-      );
-      context.fill();
-      context.stroke();
-    }
+    context.fillStyle = style.backgroundColor;
+    context.strokeStyle = style.borderColor;
+    context.lineWidth = Number.parseFloat(style.borderWidth) || 2;
+    context.beginPath();
+    context.roundRect(
+      rect.left - rootRect.left,
+      rect.top - rootRect.top,
+      rect.width,
+      rect.height,
+      9,
+    );
+    context.fill();
+    context.stroke();
     drawElementText(context, marker, rootRect);
     context.restore();
   }
@@ -2146,7 +2238,7 @@ export async function exportChartPng(
           fuzzyMalImageItems: [],
         }
       : await resolveExportImages(imageElements, options);
-  const restoreZoom = unscaleBumpChartForExport(node);
+  const restoreZoom = remeasuredAfter(unscaleBumpChartForExport(node));
   const restoreExportLayout = prepareExportImageLayout(
     node,
     imageElements,
@@ -2167,6 +2259,22 @@ export async function exportChartPng(
   };
 }
 
+/**
+ * Row heights round differently under CSS zoom, so lines measured while zoomed
+ * drift from the unzoomed rows an export captures. Commits a fresh layout now
+ * and again after `restore`.
+ */
+function remeasuredAfter(restore: () => void): () => void {
+  const remeasure = (): void => {
+    flushSync(() => window.dispatchEvent(new Event('resize')));
+  };
+  remeasure();
+  return () => {
+    restore();
+    remeasure();
+  };
+}
+
 type RenderedTimelineColumn = {
   id: string;
   kind: 'previous' | 'current';
@@ -2174,6 +2282,77 @@ type RenderedTimelineColumn = {
   items: readonly BumpChartItem[];
   matchingItems: readonly BumpChartItem[];
 };
+
+const CANDIDATE_STACK_STRIPE = 3;
+/** Matches the Version history page's change-list cap. */
+const CANDIDATE_STACK_TOOLTIP_MAX = 30;
+
+/** PNG exports show a candidate group's pill, not its list. */
+function inCandidateList(element: Element): boolean {
+  return element.closest('.bump-chart-candidate-group-list') != null;
+}
+
+/**
+ * One column's candidates on a grouped candidate row. A native disclosure, so
+ * the list also opens in the standalone HTML export without app script.
+ */
+function CandidateGroup({
+  columnId,
+  firstIndex,
+  sourceItems,
+  displayItems,
+  lineageAt,
+  columnIndex,
+  side,
+  panelProps,
+  onHoverFocus,
+  onEdit,
+}: {
+  columnId: string;
+  firstIndex: number;
+  sourceItems: readonly BumpChartItem[];
+  displayItems: ReturnType<typeof inheritBumpTimelineCustomImages>[number];
+  lineageAt: (itemIndex: number) => string | undefined;
+  columnIndex: number;
+  /** End columns hug the chart side, like their labels. */
+  side: 'left' | 'middle' | 'right';
+  panelProps: ToolPanelProps;
+  onHoverFocus: (key: string | null) => void;
+  onEdit: (columnId: string, index: number, item: Item) => void;
+}) {
+  const candidates = displayItems.slice(firstIndex);
+  return (
+    <details
+      className={`bump-chart-candidate-group bump-chart-candidate-group--${side}`}
+    >
+      <summary
+        className="bump-chart-candidate-group-summary"
+        data-bump-candidate-group={columnIndex}
+      >
+        {candidates.length} {candidates.length === 1 ? 'candidate' : 'candidates'}
+      </summary>
+      <div className="bump-chart-candidate-group-list">
+        {candidates.map((entry, offset) => {
+          const itemIndex = firstIndex + offset;
+          return (
+            <BumpChartLabel
+              key={`${entry.item.id}:${itemIndex}`}
+              side="right"
+              item={entry.item}
+              rank={null}
+              lineageKey={lineageAt(itemIndex)}
+              panelProps={panelProps}
+              onFocus={onHoverFocus}
+              onEdit={() =>
+                onEdit(columnId, itemIndex, sourceItems[itemIndex]?.item ?? entry.item)
+              }
+            />
+          );
+        })}
+      </div>
+    </details>
+  );
+}
 
 /** One chart row. Memoized so hover focus changes skip the whole grid. */
 const TimelineRow = memo(function TimelineRow({
@@ -2187,6 +2366,7 @@ const TimelineRow = memo(function TimelineRow({
   onHoverFocus,
   onEdit,
   simplified,
+  rows,
 }: {
   rowIndex: number;
   columns: readonly RenderedTimelineColumn[];
@@ -2198,23 +2378,77 @@ const TimelineRow = memo(function TimelineRow({
   onHoverFocus: (key: string | null) => void;
   onEdit: (columnId: string, index: number, item: Item) => void;
   simplified: boolean;
+  rows: BumpChartRows;
 }) {
   const lineageAt = (columnIndex: number, itemIndex: number) =>
     timeline.lineageByOccurrence.get(`${columnIndex}:${itemIndex}`);
+  // A grouped candidate has no node of its own, so the ranked side names the item.
+  const offRankedListAt = (lineage: BumpTimelineLineage, columnIndex: number): boolean => {
+    const index = lineage.itemIndexes[columnIndex];
+    return index == null || (rows.grouped && isUnplacedOccurrence(rows, columnIndex, index));
+  };
+  const lineageLabelAt = (
+    lineage: BumpTimelineLineage,
+    columnIndex: number,
+  ): string | undefined => {
+    const index = lineage.itemIndexes[columnIndex];
+    return index == null ? undefined : displayItemsByColumn[columnIndex]?.[index]?.item.label;
+  };
   return (
     <div
       key={`row:${rowIndex}`}
       ref={(element) => {
         rowRefs.current[rowIndex] = element;
       }}
-      className="bump-chart-row"
+      className={
+        rows.bandStart != null && rowIndex === rows.bandStart - 1
+          ? 'bump-chart-row bump-chart-row--candidates-gap'
+          : 'bump-chart-row'
+      }
       style={{ gridTemplateColumns }}
     >
       {columns.flatMap((column, columnIndex) => {
-        const sourceEntry = column.items[rowIndex];
-        const entry = displayItemsByColumn[columnIndex]?.[rowIndex];
-        const lineage = lineageAt(columnIndex, rowIndex);
-        const columnCell = (
+        const itemIndex = rows.itemIndexByRow[columnIndex]?.[rowIndex] ?? -1;
+        const sourceEntry = column.items[itemIndex];
+        const entry = displayItemsByColumn[columnIndex]?.[itemIndex];
+        const lineage = lineageAt(columnIndex, itemIndex);
+        const rank = isUnplacedOccurrence(rows, columnIndex, itemIndex) ? null : itemIndex + 1;
+        const candidateGroup = rows.grouped && rowIndex === rows.bandStart && entry != null;
+        const renamed =
+          lineage != null &&
+          entry != null &&
+          lineage.itemIndexes[columnIndex - 1] != null &&
+          lineageLabelAt(lineage, columnIndex - 1) !== entry.item.label;
+        const columnCell = candidateGroup ? (
+          <div
+            key={`column:${column.id}`}
+            className={
+              columnIndex === 0 || columnIndex === columns.length - 1
+                ? 'bump-chart-endpoint-cell'
+                : 'bump-chart-intermediate-cell'
+            }
+            data-bump-column-cell={columnIndex}
+          >
+            <CandidateGroup
+              columnId={column.id}
+              firstIndex={itemIndex}
+              sourceItems={column.items}
+              displayItems={displayItemsByColumn[columnIndex] ?? []}
+              lineageAt={(index) => lineageAt(columnIndex, index)?.key}
+              columnIndex={columnIndex}
+              side={
+                columnIndex === 0
+                  ? 'left'
+                  : columnIndex === columns.length - 1
+                    ? 'right'
+                    : 'middle'
+              }
+              panelProps={panelProps}
+              onHoverFocus={onHoverFocus}
+              onEdit={onEdit}
+            />
+          </div>
+        ) : (
           <div
             key={`column:${column.id}`}
             className={[
@@ -2233,39 +2467,36 @@ const TimelineRow = memo(function TimelineRow({
                 <BumpChartLabel
                   side={columnIndex === 0 ? 'left' : 'right'}
                   item={entry.item}
-                  rank={rowIndex + 1}
+                  rank={rank}
                   lineageKey={lineage?.key}
                   panelProps={panelProps}
                   onFocus={onHoverFocus}
                   onEdit={() =>
                     onEdit(
                       column.id,
-                      rowIndex,
+                      itemIndex,
                       sourceEntry?.item ?? entry.item,
                     )
                   }
                 />
               ) : lineage &&
-                !(simplified && isFlatRunInterior(timeline, columnIndex, rowIndex)) ? (
+                (renamed ||
+                  !(simplified && isFlatRunInterior(timeline, columnIndex, itemIndex, rows))) ? (
                 <TimelineOccurrenceCell
                   item={entry.item}
-                  rank={rowIndex + 1}
+                  rank={rank}
                   columnIndex={columnIndex}
-                  itemIndex={rowIndex}
+                  itemIndex={itemIndex}
                   lineageKey={lineage.key}
                   color={BUMP_CHART_COLORS[lineage.colorIndex]!}
-                  isEntry={
-                    lineage.itemIndexes[columnIndex - 1] == null
-                  }
-                  isDeparture={
-                    lineage.itemIndexes[columnIndex + 1] == null
-                  }
+                  isEntry={offRankedListAt(lineage, columnIndex - 1) || renamed}
+                  isDeparture={offRankedListAt(lineage, columnIndex + 1)}
                   panelProps={panelProps}
                   onFocus={onHoverFocus}
                   onEdit={() =>
                     onEdit(
                       column.id,
-                      rowIndex,
+                      itemIndex,
                       sourceEntry?.item ?? entry.item,
                     )
                   }
@@ -2296,6 +2527,7 @@ const TimelineSegments = memo(function TimelineSegments({
   latestLabelByLineage,
   onHoverFocus,
   oneBadgePerRun,
+  rows,
 }: {
   segments: readonly BumpTimelineSegment[];
   layout: ChartLayout;
@@ -2303,6 +2535,7 @@ const TimelineSegments = memo(function TimelineSegments({
   latestLabelByLineage: ReadonlyMap<string, string>;
   onHoverFocus: (key: string | null) => void;
   oneBadgePerRun: boolean;
+  rows: BumpChartRows;
 }) {
   return (
     <>
@@ -2326,7 +2559,7 @@ const TimelineSegments = memo(function TimelineSegments({
                 ];
           const movement =
             leftY != null && rightY != null
-              ? bumpConnectionMovement(connection)
+              ? bumpConnectionMovement(connection, rows)
               : null;
           // One badge per pair, so a merged run still gets a badge in every corridor;
           // Simplified keeps only the last, where the line moves on, and the run start
@@ -2358,21 +2591,21 @@ const TimelineSegments = memo(function TimelineSegments({
           return (
             <g
               key={connection.key}
-              className="bump-chart-connection"
+              className={
+                isWithinCandidateGroup(connection, rows)
+                  ? 'bump-chart-connection bump-chart-connection--candidate-run'
+                  : 'bump-chart-connection'
+              }
               data-bump-lineage={connection.lineageKey}
               data-bump-movement={movementBadge?.movement}
               data-bump-badge-x={movementBadge?.xs}
               data-bump-badge-run-start={runStartX}
               data-bump-badge-y={movementBadge?.y}
+              data-bump-tooltip={latestLabelByLineage.get(connection.lineageKey)}
               style={{ color }}
               onMouseEnter={() => onHoverFocus(connection.lineageKey)}
               onMouseLeave={() => onHoverFocus(null)}
             >
-              {latestLabelByLineage.has(connection.lineageKey) && (
-                <title>
-                  {latestLabelByLineage.get(connection.lineageKey)}
-                </title>
-              )}
               <path
                 className="bump-chart-path-hit"
                 d={path}
@@ -2452,6 +2685,7 @@ function BumpChart({
   columns,
   bestMatchByTitle,
   chartStyle,
+  candidateLayout,
   panelProps,
   onEdit,
   chartRef,
@@ -2459,6 +2693,7 @@ function BumpChart({
   columns: readonly RenderedTimelineColumn[];
   bestMatchByTitle: boolean;
   chartStyle: BumpChartStyle;
+  candidateLayout: BumpChartCandidateLayout;
   panelProps: ToolPanelProps;
   onEdit: (columnId: string, index: number, item: Item) => void;
   chartRef: React.RefObject<HTMLDivElement>;
@@ -2482,9 +2717,17 @@ function BumpChart({
       ),
     [columns, timeline],
   );
+  const rows = useMemo(
+    () =>
+      bumpChartRows(
+        columns.map(({ matchingItems }) => ({ items: matchingItems })),
+        candidateLayout,
+      ),
+    [candidateLayout, columns],
+  );
   const renderedSegments = useMemo(
-    () => mergeFlatTimelineSegments(timeline.segments),
-    [timeline],
+    () => mergeFlatTimelineSegments(timeline.segments, rows),
+    [rows, timeline],
   );
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
@@ -2497,7 +2740,7 @@ function BumpChart({
   const draggingRef = useRef(false);
   const hoverTimerRef = useRef<number | null>(null);
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const rowCount = Math.max(0, ...columns.map(({ items }) => items.length));
+  const rowCount = rows.rowCount;
   const focusedKey = pinnedKey ?? hoveredKey;
   const lineagesWithGaps = timeline.lineages.filter(
     ({ gaps }) => gaps.length > 0,
@@ -2513,8 +2756,9 @@ function BumpChart({
                 kind === 'matched' && lineageKey === focusedKey,
             ),
             layout,
+            rows,
           ),
-    [focusedKey, layout, renderedSegments, simplified, timeline],
+    [focusedKey, layout, renderedSegments, rows, simplified, timeline],
   );
   const focusedSegments = useMemo(
     () =>
@@ -2527,9 +2771,8 @@ function BumpChart({
     () =>
       layout &&
       Array.from({ length: rowCount }, (_, index) => {
-        const y =
-          layout.centersByColumn.find((centers) => centers[index] != null)?.[index] ?? 0;
-        return (
+        const y = rowCenterY(layout, rows, index);
+        return y == null ? null : (
           <line
             key={`guide:${index}`}
             className="bump-chart-guide"
@@ -2540,21 +2783,93 @@ function BumpChart({
           />
         );
       }),
-    [layout, rowCount],
+    [layout, rowCount, rows],
   );
+  const candidateStacks = useMemo(() => {
+    if (!layout || !rows.grouped) return null;
+    return columns.slice(0, -1).map((_, pairIndex) => {
+      const colors = candidateStackColors(timeline, rows, pairIndex);
+      const leftIndex = rows.rankedCountByColumn[pairIndex]!;
+      const y = layout.centersByColumn[pairIndex]?.[leftIndex];
+      if (colors.length === 0 || y == null) return null;
+      const x1 =
+        layout.candidateGroupBounds?.[pairIndex]?.right ?? layout.columnXs[pairIndex] ?? 0;
+      const x2 =
+        layout.candidateGroupBounds?.[pairIndex + 1]?.left ??
+        layout.columnXs[pairIndex + 1] ??
+        0;
+      const carried = carriedCandidateLineages(timeline, rows, pairIndex).map(
+        ({ itemIndexes }) =>
+          displayItemsByColumn[pairIndex + 1]?.[itemIndexes[pairIndex + 1]!]?.item.label ?? '',
+      );
+      const listed = carried.slice(0, CANDIDATE_STACK_TOOLTIP_MAX);
+      const tooltip = [
+        `${carried.length} ${carried.length === 1 ? 'candidate' : 'candidates'} carried over`,
+        ...listed,
+        ...(carried.length > listed.length ? [`…and ${carried.length - listed.length} more`] : []),
+      ].join('\n');
+      return (
+        <g
+          key={`candidate-stack:${pairIndex}`}
+          className="bump-chart-candidate-stack"
+          data-bump-tooltip={tooltip}
+        >
+          <line
+            className="bump-chart-candidate-stack-hit"
+            x1={x1}
+            y1={y}
+            x2={x2}
+            y2={y}
+            stroke="transparent"
+            strokeWidth={Math.max(16, colors.length * CANDIDATE_STACK_STRIPE)}
+          />
+          {colors.map((colorIndex, stripe) => {
+            const offset = (stripe - (colors.length - 1) / 2) * CANDIDATE_STACK_STRIPE;
+            return (
+              <line
+                key={colorIndex}
+                x1={x1}
+                y1={y + offset}
+                x2={x2}
+                y2={y + offset}
+                stroke={BUMP_CHART_COLORS[colorIndex]}
+                strokeWidth={CANDIDATE_STACK_STRIPE}
+              />
+            );
+          })}
+        </g>
+      );
+    });
+  }, [columns, displayItemsByColumn, layout, rows, timeline]);
   const focusGuideLines = useMemo(
     () =>
       layout &&
       Array.from({ length: rowCount }, (_, index) => {
-        const y =
-          layout.centersByColumn.find((centers) => centers[index] != null)?.[index] ?? 0;
-        const d = focusGuidePath(layout, index, y);
+        const y = rowCenterY(layout, rows, index);
+        const d = y == null ? '' : focusGuidePath(layout, index, y, rows);
         return d ? (
           <path key={`focus-guide:${index}`} className="bump-chart-guide" d={d} />
         ) : null;
       }),
-    [layout, rowCount],
+    [layout, rowCount, rows],
   );
+  useEffect(() => {
+    const grid = chartRef.current;
+    return grid ? attachBumpChartTooltips(grid, BUMP_CHART_TOOLTIP_DELAY_MS) : undefined;
+  }, [chartRef]);
+  useEffect(() => {
+    if (!rows.grouped) return undefined;
+    const closeCandidateGroups = (event: PointerEvent): void => {
+      const target = event.target;
+      chartRef.current
+        ?.querySelectorAll<HTMLDetailsElement>('.bump-chart-candidate-group[open]')
+        .forEach((group) => {
+          if (!(target instanceof Node) || !group.contains(target)) group.open = false;
+        });
+    };
+    document.addEventListener('pointerdown', closeCandidateGroups);
+    return () => document.removeEventListener('pointerdown', closeCandidateGroups);
+  }, [chartRef, rows.grouped]);
   useLayoutEffect(() => {
     const grid = chartRef.current;
     if (focusedKey == null || grid == null) return undefined;
@@ -2660,6 +2975,9 @@ function BumpChart({
       if (!(target instanceof Element) || !chartRef.current?.contains(target)) {
         return;
       }
+      // Links, buttons and the candidate pill do their own action; anywhere else
+      // on a lineage pins it.
+      if (target.closest(BUMP_CHART_ACTION_SELECTOR)) return;
       const lineageElement =
         target.closest<HTMLElement>('[data-bump-lineage]');
       setPinnedKey(lineageElement?.dataset.bumpLineage ?? null);
@@ -2682,7 +3000,9 @@ function BumpChart({
     if (!root || rowCount === 0) return;
     const measure = (): void => {
       // Client rects include the CSS zoom; the SVG lives inside it, so divide it back out.
-      const scale = zoom / 100;
+      // Read the applied zoom: exports clear it before remeasuring.
+      const scale =
+        Number(root.closest<HTMLElement>('.bump-chart-zoom-scaler')?.style.zoom) || 1;
       const rootRect = root.getBoundingClientRect();
       // The SVGs are absolutely positioned, so their origin is inside the grid's border.
       const rootStyle = getComputedStyle(root);
@@ -2691,8 +3011,8 @@ function BumpChart({
       const originTop =
         rootRect.top + (Number.parseFloat(rootStyle.borderTopWidth) || 0) * scale;
       const offsetX = (x: number): number => (x - originLeft) / scale;
-      const rows = rowRefs.current.slice(0, rowCount);
-      const rowRects = rows.map((row) => {
+      const rowElements = rowRefs.current.slice(0, rowCount);
+      const rowRects = rowElements.map((row) => {
         const rect = row?.getBoundingClientRect();
         return {
           top: ((rect?.top ?? originTop) - originTop) / scale,
@@ -2700,7 +3020,7 @@ function BumpChart({
         };
       });
       const centers = bumpRowCenterOffsets(0, rowRects);
-      const firstRow = rows[0];
+      const firstRow = rowElements[0];
       if (!firstRow) return;
       const columnXs = columns.map((_, columnIndex) => {
         const cell = firstRow.querySelector<HTMLElement>(
@@ -2714,8 +3034,8 @@ function BumpChart({
           width: rect.width / scale,
         });
       });
-      const centersByColumn = columns.map(({ items }) =>
-        items.map((_, itemIndex) => centers[itemIndex] ?? 0),
+      const centersByColumn = columns.map(({ items }, columnIndex) =>
+        items.map((_, itemIndex) => centers[rows.rowByColumn[columnIndex]?.[itemIndex] ?? -1] ?? 0),
       );
       const eventBoundsByColumn: ChartLayout['eventBoundsByColumn'] = columns.map(
         ({ items }) => items.map(() => null),
@@ -2732,6 +3052,26 @@ function BumpChart({
           right: offsetX(rect.right),
         };
       });
+      // A middle column's candidate pill bounds every candidate it groups.
+      const candidateGroupBounds: NonNullable<ChartLayout['candidateGroupBounds']> =
+        columns.map(() => null);
+      root
+        .querySelectorAll<HTMLElement>('[data-bump-candidate-group]')
+        .forEach((summary) => {
+          const columnIndex = Number(summary.dataset.bumpCandidateGroup);
+          const rect = summary.getBoundingClientRect();
+          const bounds = { left: offsetX(rect.left), right: offsetX(rect.right) };
+          if (columnIndex in candidateGroupBounds) candidateGroupBounds[columnIndex] = bounds;
+          const column = eventBoundsByColumn[columnIndex];
+          if (!column || columnIndex === 0 || columnIndex === columns.length - 1) return;
+          for (
+            let itemIndex = rows.rankedCountByColumn[columnIndex] ?? column.length;
+            itemIndex < column.length;
+            itemIndex += 1
+          ) {
+            column[itemIndex] = bounds;
+          }
+        });
       const next: ChartLayout = {
         width: rootRect.width / scale,
         // Avoid an earlier absolute SVG height keeping scrollHeight enlarged.
@@ -2742,6 +3082,7 @@ function BumpChart({
           .slice(0, -1)
           .map(({ top, height }) => top + height - 0.5),
         eventBoundsByColumn,
+        candidateGroupBounds,
       };
       setLayout((current) => (sameLayout(current, next) ? current : next));
     };
@@ -2757,7 +3098,7 @@ function BumpChart({
       observer?.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [chartRef, columns, rowCount, zoom]);
+  }, [chartRef, columns, rowCount, rows, zoom]);
 
   useLayoutEffect(() => {
     if (!scrollElement) return;
@@ -2833,6 +3174,7 @@ function BumpChart({
                   onHoverFocus={onHoverFocus}
                   onEdit={stableOnEdit}
                   simplified={simplified}
+                  rows={rows}
                 />
               ))}
               {layout && (
@@ -2845,6 +3187,7 @@ function BumpChart({
                   style={{ width: layout.width, height: layout.height }}
                 >
                   {guideLines}
+                  {candidateStacks}
                   <TimelineSegments
                     segments={renderedSegments}
                     layout={layout}
@@ -2852,6 +3195,7 @@ function BumpChart({
                     latestLabelByLineage={latestLabelByLineage}
                     onHoverFocus={onHoverFocus}
                     oneBadgePerRun={simplified}
+                    rows={rows}
                   />
                 </svg>
               )}
@@ -2886,6 +3230,7 @@ function BumpChart({
                       latestLabelByLineage={latestLabelByLineage}
                       onHoverFocus={onHoverFocus}
                       oneBadgePerRun={simplified}
+                      rows={rows}
                     />
                   </g>
                   <FocusedMovementBadges
@@ -3502,10 +3847,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
                     : {}),
                   draft: {
                     ...column.draft,
-                    groups: [
-                      ...column.draft.groups,
-                      { id: stageId(), source, items: hydrated },
-                    ],
+                    groups: [...column.draft.groups, ...stageGroupsFor(source, hydrated)],
                   },
                 }
               : column,
@@ -3533,7 +3875,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
             imports.map(async (entry) => ({
               ...entry,
               items: await hydrateBumpChartItems(
-                bumpItemsFromSortResults(entry.items),
+                bumpItemsFromSortResults(entry.items, entry.unplacedItems),
               ),
             })),
           )
@@ -3561,13 +3903,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
                 kind: 'current',
                 name: entry.versionName ?? entry.slotName,
                 draft: {
-                  groups: [
-                    {
-                      id: stageId(),
-                      source: entry.source,
-                      items: entry.items,
-                    },
-                  ],
+                  groups: stageGroupsFor(entry.source, entry.items),
                   preserveCustomLabels: true,
                 },
               },
@@ -3601,7 +3937,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
               source: entry.source,
               slotName: entry.versionName ?? entry.slotName,
               items: await hydrateBumpChartItems(
-                bumpItemsFromSortResults(entry.items),
+                bumpItemsFromSortResults(entry.items, entry.unplacedItems),
               ),
             })),
           )
@@ -3696,7 +4032,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
                 await appendGroup(
                   importColumnId,
                   entry.source,
-                  bumpItemsFromSortResults(entry.items),
+                  bumpItemsFromSortResults(entry.items, entry.unplacedItems),
                   entry.slotName,
                 );
               }
@@ -3706,6 +4042,18 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
           onImportOrderedItemsAsNewOrders: (imports: OrderedSlotImport[]) => {
             void appendImportsAsOrders(imports);
           },
+          onAddAsUnplaced: (items: Item[]) => {
+            void appendGroup(
+              importColumnId,
+              'Candidates',
+              bumpItemsFromImportedItems(items).map((entry) => ({
+                ...entry,
+                unplaced: true as const,
+              })),
+            );
+            closeImporter();
+          },
+          unplacedHint: 'Staged as a candidate group, drawn unranked under the ranked items.',
         };
 
   const patchDraft = (
@@ -3789,10 +4137,12 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
     () =>
       chart?.columns.map((column) => ({
         column,
-        visible: column.items.flatMap((entry, sourceIndex) =>
-          column.hiddenItemIds.has(entry.item.id)
-            ? []
-            : [{ entry, sourceIndex }],
+        visible: rankedThenUnplaced(
+          column.items.flatMap((entry, sourceIndex) =>
+            column.hiddenItemIds.has(entry.item.id)
+              ? []
+              : [{ entry, sourceIndex, unplaced: entry.unplaced }],
+          ),
         ),
       })) ?? [],
     [chart],
@@ -4214,7 +4564,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
     }
     setExportingHtml(true);
     setExportError(null);
-    const restoreZoom = unscaleBumpChartForExport(chartRef.current);
+    const restoreZoom = remeasuredAfter(unscaleBumpChartForExport(chartRef.current));
     try {
       exportStandaloneBumpChartHtml(chartRef.current);
     } catch (error) {
@@ -4528,6 +4878,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
             columns={renderedChartColumns}
             bestMatchByTitle={toolsPreferences.bumpChartBestMatchByTitle}
             chartStyle={toolsPreferences.bumpChartStyle}
+            candidateLayout={toolsPreferences.bumpChartCandidateLayout}
             panelProps={panelProps}
             chartRef={chartRef}
             onEdit={(columnId, index, item) => {
