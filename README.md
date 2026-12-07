@@ -186,6 +186,8 @@ After data loads into the preview:
 
 ### 3. Stage and sort
 
+For favourites, tick **Ranked** beside the button to stage the selection as one **pre-ranked** group in your AniList favourite order instead; a lone ranked group can start as an already finished sort. The checkbox is not saved and starts unticked each visit, and list imports always stage unranked.
+
 Click **Add {N} selected to staged** to append an **unranked** group to the [Staged Items](#staged-items-panel--choosing-an-engine) panel (selection clears so the next batch is explicit). Repeat for multiple batches (e.g. an anime list plus character favourites), optionally mix in CSV/pre-ranked groups, then **Start sort** (merge), **Insertion sort**, or **Confirm order** (when a lone ranked sublist is staged).
 
 ### Labels, caching, and rate limits
@@ -571,6 +573,20 @@ A finished sort keeps a history of its rankings in the slot save (`versions`, ol
 - **Snapshots are self-contained** — each version stores its ranked ids plus each item's label/image/url at that time, so a version still renders after the item is edited or removed from the sort.
 - **Importing versions into Bump Chart** — a panel's **Sort results** importer lists a selected save's versions as a checklist, all checked by default. Each checked version becomes **its own timeline column** in date order (named `<slot> · <date>`, adding the time when two picks share a day): the first fills the clicked panel if it is empty and the rest are inserted right after it. On a completely blank chart, importing two or more versions from an earlier panel drops the empty Current order left after them, so the newest version becomes Current order; importing from Current order, or into a chart with anything staged, leaves every panel (including blanks) alone. Unchecking every version imports the save's current ranking instead. Other importers (sorter "+ Add items") always import the current ranking.
 - **Open in Bump Chart** — the button at the bottom left of the Version history page opens Tools → Bump Chart in the same tab, with every saved version of the sort staged as its own column, oldest first. If the chart already has orders, it asks whether to **Replace** them or **Add after** them (each version becomes a new trailing order); **Cancel** leaves the chart unchanged. The button is hidden while the page has unsaved changes.
+
+### Keeping a history that includes candidates
+
+Versions record only the placed ranking. Hidden items, items waiting to be inserted, and extra candidate items are left out, so a sort's own history never shows the candidates that didn't make the final list. To keep that history, maintain a second slot whose versions are the **full list**: the placed items, then the candidates in the order you added them. AniList favourites hold that list, because new favourites are added at the end.
+
+1. **Snapshot.** On START → Import from AniList, load your favourites (**Refresh** or **Use cached favourites**), select all, tick **Ranked**, stage them and start. The new slot is already finished and holds the full list.
+2. **Record.** On the candidate slot's Version history page, stage that slot, set the staged row's date to the snapshot date, and save. An unchanged list is badged **Duplicate** and skipped.
+3. **Update AniList when the placed section changes.** In Tools → **Reorder Favourites**, use **Import sort results** with your main sort's slot, then save. The placed items move to the top in their new order; the candidates keep their order after them. Then repeat steps 1 and 2.
+
+Notes:
+
+- Placed items that are not AniList favourites are ignored by Reorder Favourites (it warns), so they would be missing from the snapshot. Check that the placed section matches the main sort before recording.
+- AniList favourite order is the only record of the order you added candidates in. Reordering the candidate section on AniList loses it.
+- Load a rebuilt candidate history as its own slot instead of merging it into an existing one. A merge keeps both copies of a version whose order changed, because existing versions win date ties and only identical rankings are dropped.
 
 ## Share link
 
@@ -960,7 +976,7 @@ Known male staff, voice actors, and characters are coloured **cornflower blue**;
 
 ### Reorder Favourites
 
-Load the selected AniList favourite type, reorder it locally, review the proposed order, and save it with `UpdateFavouriteOrder`. **Import sort results** accepts one completed sorter slot and switches the chips to **Select-to-Order** without moving them visually. Only compatible logical IDs are numbered: character, staff, and studio prefixes must match the active type; `anilist:<id>` media rows are checked against cached media metadata so anime and manga cannot cross-import. Ignored rows disappear from the proposed order and the retained ranks collapse automatically. Compatible result items that are not on the currently loaded favourites list are also ignored, with a manually dismissible warning naming the affected entity type. Deleted favourites appear in the tab-scoped **Recently deleted** history. Its × button clears history only for the currently displayed username and favourite type; hidden history for other users/types is preserved. If `sessionStorage` cannot save the dismissal, the history remains and a warning is shown.
+Load the selected AniList favourite type, reorder it locally, review the proposed order, and save it with `UpdateFavouriteOrder`. **Import sort results** accepts one completed sorter slot and switches the chips to **Select-to-Order** without moving them visually. Only compatible logical IDs are numbered: character, staff, and studio prefixes must match the active type; `anilist:<id>` media rows are checked against cached media metadata so anime and manga cannot cross-import. Ignored rows disappear from the proposed order and the retained ranks collapse automatically. Favourites the slot does not include keep their current relative order after the ranked ones. Compatible result items that are not on the currently loaded favourites list are also ignored, with a manually dismissible warning naming the affected entity type. Deleted favourites appear in the tab-scoped **Recently deleted** history. Its × button clears history only for the currently displayed username and favourite type; hidden history for other users/types is preserved. If `sessionStorage` cannot save the dismissal, the history remains and a warning is shown.
 
 ### Bump Chart
 

@@ -6856,7 +6856,22 @@ a:where(.anime-to-anime-anilist-link):visited {
 .anilist-start-footer {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
   margin-top: 10px;
+}
+
+.anilist-start-keep-order {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.anilist-start-keep-order input {
+  margin: 0;
 }
 
 /* Embedded in AddItemsModal — keep breathing room inside the bordered panel. */

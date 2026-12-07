@@ -924,11 +924,8 @@ export interface FavouriteAsItem {
  *
  * Ordered by AniList's `sort_order` so the user's preferred
  * favourite order is preserved (favourite #1 lands at index 0). The
- * receiving sort engine doesn't currently treat favourites as a
- * pre-ranked sublist (a favourites batch is added as `kind: 'flat'`
- * by the AniList tab), but keeping the order stable means a future
- * "use favourite order as ranking" CTA can lean on it without
- * another schema change.
+ * AniList tab's "Keep favourite order" option stages them in this
+ * order as one pre-ranked sublist.
  *
  * Labels honour the user's AniList display preferences (media title /
  * person name mode) via `pickMediaTitle` / `pickPersonName`, defaulting

@@ -1121,10 +1121,10 @@ export const StartScreen = forwardRef<StartScreenHandle, Props>(function StartSc
   }
 
   const onAddAnilistToStaged = useCallback(
-    (items: Item[], sourceLabel: string) => {
+    (items: Item[], sourceLabel: string, ranked: boolean) => {
       if (items.length === 0) return;
       appendStagedGroups([
-        { kind: 'flat', source: sourceLabel, items },
+        { kind: ranked ? 'sublist' : 'flat', source: sourceLabel, items },
       ]);
     },
     [appendStagedGroups],

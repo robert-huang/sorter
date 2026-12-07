@@ -145,9 +145,10 @@ type AnilistStartModeProps = {
        * Items carry `source: { kind: 'anilist', externalId }` so the
        * LIST tab can open the detail modal + the FilterBar can render
        * chips. `sourceLabel` is shown verbatim in the staged-items panel
-       * (e.g. `AniList: robert/anime`).
+       * (e.g. `AniList: robert/anime`). `ranked` stages the items as one
+       * pre-ranked sublist in their given order.
        */
-      onAddToStaged: (items: Item[], sourceLabel: string) => void;
+      onAddToStaged: (items: Item[], sourceLabel: string, ranked: boolean) => void;
       onAddItems?: never;
     }
   | {
@@ -269,6 +270,7 @@ export function AnilistStartMode({
   // a future enhancement could surface "currently showing: X" in the
   // preview header.
   const [candidates, setCandidates] = useState<Item[]>([]);
+  const [keepFavouriteOrder, setKeepFavouriteOrder] = useState(false);
   const [candidateSource, setCandidateSource] = useState<CandidateSource | null>(
     null,
   );
@@ -1009,7 +1011,11 @@ export function AnilistStartMode({
       const name = username.trim() || 'unknown user';
       sourceLabel = `AniList: ${name}`;
     }
-    onAddToStaged!(out, sourceLabel);
+    onAddToStaged!(
+      out,
+      sourceLabel,
+      candidateSource?.kind === 'favourites' && keepFavouriteOrder,
+    );
     // Clear the selection so the user explicitly opts into the next
     // batch — protects against accidentally re-adding the same items
     // (which would dedup anyway, but is visually confusing).
@@ -1023,6 +1029,7 @@ export function AnilistStartMode({
     existingIds,
     hiddenRestoreIds,
     candidateSource,
+    keepFavouriteOrder,
     username,
   ]);
 
@@ -1432,6 +1439,19 @@ export function AnilistStartMode({
           </div>
 
           <div className="anilist-start-footer">
+            {!onAddItems && candidateSource?.kind === 'favourites' && (
+              <label
+                className="anilist-start-keep-order"
+                title="Stage the selected favourites as one pre-ranked list in your AniList favourite order, so the sort can start already finished"
+              >
+                <input
+                  type="checkbox"
+                  checked={keepFavouriteOrder}
+                  onChange={(e) => setKeepFavouriteOrder(e.target.checked)}
+                />
+                Ranked
+              </label>
+            )}
             <button
               className="btn primary"
               disabled={(onAddItems ? addableSelectedCount : selectedCount) < 1}
