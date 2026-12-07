@@ -10,7 +10,8 @@ export function isLegacySorterSaveFile(
     (value.version === 1 ||
       value.version === 2 ||
       value.version === 3 ||
-      value.version === 4) &&
+      value.version === 4 ||
+      value.version === 5) &&
     isRecord(value.items) &&
     isRecord(value.progress)
   );

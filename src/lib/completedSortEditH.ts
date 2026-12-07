@@ -16,6 +16,8 @@ import {
   resetBranchedComparisonProgress as resetMergeBranchedComparisonProgress,
 } from './queueMergeSort';
 import { itemAtVersion } from './sortVersionShape';
+import { placeUnplaced } from './unplaced';
+import { unplacedField, unplacedIdsOf } from './unplacedShape';
 import type {
   ConfirmationState,
   Item,
@@ -29,7 +31,8 @@ export type CompletedSortEditAction =
   | { kind: 'appendPreRanked'; items: Item[] }
   | { kind: 'addOne'; item: Item }
   | { kind: 'addMany'; items: Item[] }
-  | { kind: 'slotImports'; batches: SlotResultsImportBatch[] };
+  | { kind: 'slotImports'; batches: SlotResultsImportBatch[] }
+  | { kind: 'placeUnplaced'; id: ItemId };
 
 /** One slot's items plus how they should land in the sort. */
 export type SlotResultsImportBatch = {
@@ -40,6 +43,7 @@ export type SlotResultsImportBatch = {
 export function completedSortEditItemCount(action: CompletedSortEditAction): number {
   switch (action.kind) {
     case 'addOne':
+    case 'placeUnplaced':
       return 1;
     case 'slotImports':
       return action.batches.reduce((sum, b) => sum + b.items.length, 0);
@@ -57,17 +61,20 @@ export function completedSortEditItemCount(action: CompletedSortEditAction): num
 export function restoreSortFromVersion(state: SortState, version: SortVersion): SortState {
   const done = finalizeCompletedState(state);
   if (!done.done || done.engine !== 'merge') return state;
-  const keep = new Set(version.rankedIds);
+  const unplaced = version.unplacedIds ?? [];
+  const keep = new Set([...version.rankedIds, ...unplaced]);
   const extras = done.queue.flat().filter((id) => !keep.has(id));
   const items = { ...done.items };
-  for (const id of version.rankedIds) {
+  for (const id of [...version.rankedIds, ...unplaced]) {
     items[id] = itemAtVersion(items[id], id, version.items[id]!);
   }
   const hidden = [...new Set([...done.hidden, ...extras])].filter((id) => !keep.has(id));
+  const { unplacedIds: _current, ...rest } = done;
   return {
-    ...done,
+    ...rest,
     queue: [[...version.rankedIds, ...extras]],
     hidden,
+    ...unplacedField(unplaced),
     items,
   };
 }
@@ -85,7 +92,12 @@ export function createConfirmationFromCompletedSort(
   const items = getRanking(state)
     .map((id) => state.items[id])
     .filter((item): item is Item => !!item);
-  return items.length > 0 ? seedConfirmation(items) : null;
+  if (items.length === 0) return null;
+  const seeded = seedConfirmation(items);
+  const unplaced = unplacedIdsOf(state);
+  if (unplaced.length === 0) return seeded;
+  const unplacedItems = Object.fromEntries(unplaced.map((id) => [id, state.items[id]!]));
+  return { ...seeded, unplacedIds: unplaced, items: { ...seeded.items, ...unplacedItems } };
 }
 
 export type SectionResortMethod = 'merge' | 'confirm';
@@ -131,6 +143,7 @@ export function seedSectionResort(
   return {
     ...inner,
     hidden: done.hidden.slice(),
+    ...unplacedField(done.unplacedIds),
     items: done.items,
     section: {
       before: order.slice(0, first),
@@ -285,6 +298,10 @@ export function applyCompletedSortEdit(
       next = result.state;
       skipped = result.skipped;
       restored = result.restored;
+      break;
+    }
+    case 'placeUnplaced': {
+      next = placeUnplaced(normalized, action.id, options) ?? normalized;
       break;
     }
   }

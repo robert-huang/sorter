@@ -31,6 +31,16 @@ function describeAction(action: CompletedSortEditAction, itemCount: number): {
           </>
         ),
       };
+    case 'placeUnplaced':
+      return {
+        title: 'Place candidate in completed sort?',
+        detail: (
+          <>
+            Placing a candidate queues it as its own sublist and resumes merge
+            sorting against your frozen ranking.
+          </>
+        ),
+      };
     case 'addOne':
     case 'addMany':
       return {

@@ -5,7 +5,9 @@ import type {
 } from '../lib/completedSortEditH';
 import { sectionResortLabel } from '../lib/sectionResortShape';
 import { SectionResortModal } from './SectionResortModal';
-import type { Item, SortState, SortVersion } from '../lib/types';
+import type { Item, ItemId, SortState, SortVersion } from '../lib/types';
+import { unplacedIdsOf } from '../lib/unplacedShape';
+import { MoveToUnplacedModal } from './MoveToUnplacedModal';
 import type { SortVersionMovementMode } from '../lib/sortVersions';
 import { comparisonsRemaining, getRanking } from '../lib/engine';
 import {
@@ -84,6 +86,14 @@ interface Props {
   onStartSectionResort?: (start: number, end: number, method: SectionResortMethod) => void;
   /** Abandon an in-progress section re-sort and restore the ranking from before it. */
   onCancelSectionResort?: () => void;
+  /** Takes ranked items out of the ranking into the Unplaced section (one undo step). */
+  onMoveToUnplaced?: (ids: ItemId[]) => void;
+  /** Ranks an unplaced item through the normal insert comparisons. */
+  onPlaceUnplaced?: (id: ItemId) => void;
+  /** Moves a candidate to Hidden items. */
+  onHideUnplaced?: (id: ItemId) => void;
+  /** Add items straight into the Unplaced section, with no comparisons. */
+  onAddAsUnplaced?: (items: Item[]) => void;
 }
 
 
@@ -162,9 +172,15 @@ export function ResultScreen({
   onOpenVersionHistory,
   onStartSectionResort,
   onCancelSectionResort,
+  onMoveToUnplaced,
+  onPlaceUnplaced,
+  onHideUnplaced,
+  onAddAsUnplaced,
 }: Props) {
   const [copied, setCopied] = useState<'csv' | 'md' | 'txt' | null>(null);
+  const [moveUnplacedOpen, setMoveUnplacedOpen] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
+  const [showCandidates, setShowCandidates] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [sectionOpen, setSectionOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -175,6 +191,10 @@ export function ResultScreen({
   const existingIds = useMemo(() => activeRankingIds(state), [state]);
   const hiddenRestoreIds = useMemo(() => hiddenSortIds(state), [state]);
   const rankingSlots = useMemo(() => rankingSlotIds(state), [state]);
+  const unplaced = useMemo(
+    () => unplacedIdsOf(state).map((id) => state.items[id]!),
+    [state],
+  );
 
   if (!state.done) {
     return (
@@ -305,6 +325,52 @@ export function ResultScreen({
         </ol>
       </div>
 
+      {unplaced.length > 0 && (
+        <div className="page-section result-hidden-section">
+          <button
+            className="result-hidden-toggle"
+            aria-expanded={showCandidates}
+            onClick={() => setShowCandidates((v) => !v)}
+          >
+            {showCandidates ? '▾' : '▸'} {unplaced.length} candidate
+            {unplaced.length === 1 ? '' : 's'} for future placement
+          </button>
+          {showCandidates && (
+            <ul className="result-list result-hidden-list">
+              {unplaced.map((it) => (
+                <li key={it.id} className="result-row">
+                  <div className="rank-num" style={{ color: 'var(--text-faint)' }}>
+                    —
+                  </div>
+                  <ItemThumb item={it} as="div" className="image-wrap" />
+                  <div className="label-cell">{it.label}</div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {onPlaceUnplaced && (
+                      <button
+                        className="btn"
+                        onClick={() => onPlaceUnplaced(it.id)}
+                        title="Rank this item with insert comparisons"
+                      >
+                        Place
+                      </button>
+                    )}
+                    {onHideUnplaced && (
+                      <button
+                        className="btn danger"
+                        onClick={() => onHideUnplaced(it.id)}
+                        title="Move to removed items"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {hiddenIds.length > 0 && (
         <div className="page-section result-hidden-section">
           <button
@@ -365,7 +431,7 @@ export function ResultScreen({
                         title={
                           inRanking
                             ? 'Remove from the sort entirely'
-                            : 'Clear from hidden count'
+                            : 'Clear from hidden'
                         }
                       >
                         Dismiss
@@ -393,6 +459,16 @@ export function ResultScreen({
             Re-sort a section
           </button>
         )}
+        {onMoveToUnplaced && (
+          <button
+            className="btn"
+            onClick={() => setMoveUnplacedOpen(true)}
+            disabled={ranking.length === 0}
+            title="Take items out of the ranking without removing them; place them again later"
+          >
+            Move to candidate list
+          </button>
+        )}
         <button
           className="btn"
           onClick={onConfirmSort}
@@ -403,7 +479,7 @@ export function ResultScreen({
         <button
           className="btn danger"
           onClick={onStartOver}
-          title="Discard all comparisons and re-queue the items as a fresh sort. Items keep their cards. Undoable."
+          title="Discard all comparisons and re-queue the items as a fresh sort. Items keep their cards."
         >
           Start over
         </button>
@@ -436,6 +512,25 @@ export function ResultScreen({
           onAddSlotImports={(batches) => {
             onAddSlotImports(batches);
             setAddOpen(false);
+          }}
+          onAddAsUnplaced={
+            onAddAsUnplaced
+              ? (items) => {
+                  onAddAsUnplaced(items);
+                  setAddOpen(false);
+                }
+              : undefined
+          }
+        />
+      )}
+      {moveUnplacedOpen && onMoveToUnplaced && (
+        <MoveToUnplacedModal
+          ranking={ranking}
+          hidden={hiddenIds.flatMap((id) => (state.items[id] ? [state.items[id]!] : []))}
+          onCancel={() => setMoveUnplacedOpen(false)}
+          onMove={(ids) => {
+            setMoveUnplacedOpen(false);
+            onMoveToUnplaced(ids);
           }}
         />
       )}

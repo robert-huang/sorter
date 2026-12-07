@@ -1497,7 +1497,7 @@ describe('loadSaveFromFile', () => {
     }
   });
 
-  it('rejects unknown versions cleanly', async () => {
+  it('rejects a version from a newer build with an update message', async () => {
     const bad = JSON.stringify({
       version: 99,
       createdAt: '2026-05-19T00:00:00.000Z',
@@ -1506,7 +1506,14 @@ describe('loadSaveFromFile', () => {
       undoRing: [],
     });
     await expect(loadSaveFromFile(makeFakeFile(bad))).rejects.toThrow(
-      /Unsupported save file version/,
+      /format v99, which is newer than this version of the sorter supports \(up to v5\)/,
+    );
+  });
+
+  it('rejects non-numeric versions as unsupported', async () => {
+    const bad = JSON.stringify({ version: 'x', createdAt: 't', items: {}, progress: {}, undoRing: [] });
+    await expect(loadSaveFromFile(makeFakeFile(bad))).rejects.toThrow(
+      /Unsupported save file version: x/,
     );
   });
 

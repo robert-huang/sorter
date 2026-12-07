@@ -3,6 +3,7 @@ import type { Item, ItemId } from '../lib/types';
 import { useClickOutside } from '../lib/hooks/useClickOutside';
 import { CircularArrowGlyph } from './CircularArrowGlyph';
 import { DetailButtonSlot } from './DetailButton';
+import { UnplacedIcon } from './icons';
 import { ItemThumb } from './ItemThumb';
 import { RemoveGlyph } from './RemoveGlyph';
 
@@ -57,6 +58,8 @@ export interface StagedRemovalMarkers {
    *  level since the whole group is gone anyway — but kept so undoing
    *  the group brings the per-item state back. */
   markedItemIds?: ReadonlySet<ItemId>;
+  /** The group's items start in the sort's unplaced section, outside the ranking. */
+  unplaced?: boolean;
 }
 
 /**
@@ -128,12 +131,15 @@ export type StagedGroupInput = StagedGroup extends infer T
 export function buildSortInputFromStaged(groups: StagedGroup[]): {
   sublists: Item[][];
   extras: Item[];
+  /** Items from groups marked `unplaced`; not compared. */
+  unplaced: Item[];
   uniqueCount: number;
   sublistCount: number;
 } {
   const seen = new Set<ItemId>();
   const sublists: Item[][] = [];
   const extras: Item[] = [];
+  const unplaced: Item[] = [];
   for (const g of groups) {
     if (g.markedForRemoval) continue;
     const itemMarks = g.markedItemIds;
@@ -145,7 +151,9 @@ export function buildSortInputFromStaged(groups: StagedGroup[]): {
       taken.push(it);
     }
     if (taken.length === 0) continue;
-    if (g.kind === 'sublist') {
+    if (g.unplaced) {
+      for (const it of taken) unplaced.push(it);
+    } else if (g.kind === 'sublist') {
       sublists.push(taken);
     } else {
       for (const it of taken) extras.push(it);
@@ -154,6 +162,7 @@ export function buildSortInputFromStaged(groups: StagedGroup[]): {
   return {
     sublists,
     extras,
+    unplaced,
     uniqueCount: seen.size,
     sublistCount: sublists.length,
   };
@@ -177,7 +186,7 @@ export function findInsertionAnchorGroupId(
       seen.add(item.id);
       effectiveItemCount += 1;
     }
-    if (group.kind === 'sublist' && effectiveItemCount > 0) return group.id;
+    if (group.kind === 'sublist' && !group.unplaced && effectiveItemCount > 0) return group.id;
   }
   return null;
 }
@@ -287,7 +296,12 @@ interface Props {
    * stays in the panel struck-through so the user can ↺ it; only
    * Start Sort and "Clear staged" actually drop content.
    */
-  onToggleRemoveGroup: (id: string) => void;
+  onToggleRemoveGroup: (id: string, rangeIds?: string[]) => void;
+  /**
+   * Flip a staged group between joining the sort and starting as candidates.
+   * `rangeIds` (shift-click) are other groups set to the same new state.
+   */
+  onToggleUnplacedGroup?: (id: string, rangeIds?: string[]) => void;
   /**
    * Hard clear-all: drops every staged group immediately (no undo).
    * Different from the per-row × — the user has to opt-in by name
@@ -316,6 +330,8 @@ interface Props {
     groupId: string,
     itemId: ItemId,
     index?: number,
+    /** Shift-click: other items in the group set to the same new state. */
+    rangeIds?: ItemId[],
   ) => void;
   /**
    * Open the per-item edit modal. Mirrors the CSV-preview's edit
@@ -354,6 +370,7 @@ export function StagedItemsPanel({
   staged,
   pending,
   onToggleRemoveGroup,
+  onToggleUnplacedGroup,
   onClearAll,
   onStartSort,
   startMode,
@@ -421,6 +438,28 @@ export function StagedItemsPanel({
   };
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // Shift-click anchors: the last group or item whose toggle was clicked.
+  const groupAnchorRef = useRef<string | null>(null);
+  const itemAnchorRef = useRef<{ groupId: string; index: number } | null>(null);
+  const groupRange = (id: string, shift: boolean): string[] => {
+    const anchor = groupAnchorRef.current;
+    groupAnchorRef.current = id;
+    if (!shift || !anchor || anchor === id) return [];
+    const ids = staged.map((g) => g.id);
+    const a = ids.indexOf(anchor);
+    const b = ids.indexOf(id);
+    if (a < 0 || b < 0) return [];
+    return ids.slice(Math.min(a, b), Math.max(a, b) + 1).filter((g) => g !== id);
+  };
+  const itemRange = (group: StagedGroup, index: number, shift: boolean): ItemId[] => {
+    const anchor = itemAnchorRef.current;
+    itemAnchorRef.current = { groupId: group.id, index };
+    if (!shift || !anchor || anchor.groupId !== group.id || anchor.index === index) return [];
+    return group.items
+      .slice(Math.min(anchor.index, index), Math.max(anchor.index, index) + 1)
+      .map((it) => it.id)
+      .filter((id) => id !== group.items[index]?.id);
+  };
 
   // Pending groups (live tab content) start expanded so linked-item
   // affordances (ⓘ, dup badges) are visible without an extra click.
@@ -498,6 +537,12 @@ export function StagedItemsPanel({
                   {' '}
                   ({summary.sublistCount} pre-ranked sublist
                   {summary.sublistCount === 1 ? '' : 's'})
+                </>
+              )}
+              {summary.unplaced.length > 0 && (
+                <>
+                  {' '}
+                  · {summary.unplaced.length} unplaced
                 </>
               )}
               {pending.length > 0 && staged.length > 0 && (
@@ -711,14 +756,16 @@ export function StagedItemsPanel({
               >
                 <span className="staged-panel-caret" aria-hidden />
                 <span
-                  className={`staged-panel-kind kind-${g.kind}`}
+                  className={`staged-panel-kind kind-${g.unplaced ? 'unplaced' : g.kind}`}
                   title={
-                    g.kind === 'sublist'
-                      ? 'Pre-ranked — relative order preserved during sorting'
-                      : 'Unranked — items compete from scratch'
+                    g.unplaced
+                      ? 'Unplaced — start as candidates: kept with the sort but not ranked; place them later'
+                      : g.kind === 'sublist'
+                        ? 'Pre-ranked — relative order preserved during sorting'
+                        : 'Unranked — items compete from scratch'
                   }
                 >
-                  {g.kind === 'sublist' ? 'ranked' : 'unranked'}
+                  {g.unplaced ? 'unplaced' : g.kind === 'sublist' ? 'ranked' : 'unranked'}
                 </span>
                 {g.id === insertionAnchorGroupId && (
                   <span
@@ -763,6 +810,30 @@ export function StagedItemsPanel({
                 Start Sort drops every marked group for real — the
                 soft-remove only lives until then.
               */}
+              {!isPending && onToggleUnplacedGroup && !groupMarked && (
+                <button
+                  type="button"
+                  className={
+                    'x-button staged-panel-group-unplaced' +
+                    (g.unplaced ? ' is-active' : '')
+                  }
+                  onMouseDown={(e) => {
+                    if (e.shiftKey) e.preventDefault();
+                  }}
+                  onClick={(e) => onToggleUnplacedGroup(g.id, groupRange(g.id, e.shiftKey))}
+                  aria-pressed={g.unplaced === true}
+                  aria-label={
+                    g.unplaced ? `Sort ${g.source} normally` : `Start ${g.source} as candidates`
+                  }
+                  title={
+                    g.unplaced
+                      ? 'Sort these items normally'
+                      : 'Start these items as candidates (no comparisons; place them later)'
+                  }
+                >
+                  <UnplacedIcon size={13} />
+                </button>
+              )}
               {!isPending && (
                 <button
                   type="button"
@@ -770,7 +841,10 @@ export function StagedItemsPanel({
                     'x-button staged-panel-group-remove' +
                     (groupMarked ? ' staged-panel-group-undo' : '')
                   }
-                  onClick={() => onToggleRemoveGroup(g.id)}
+                  onMouseDown={(e) => {
+                    if (e.shiftKey) e.preventDefault();
+                  }}
+                  onClick={(e) => onToggleRemoveGroup(g.id, groupRange(g.id, e.shiftKey))}
                   aria-label={groupActionLabel}
                   title={groupActionTitle}
                 >
@@ -938,7 +1012,12 @@ export function StagedItemsPanel({
                               'x-button staged-panel-item-remove' +
                               (itemMarked ? ' staged-panel-item-undo' : '')
                             }
-                            onClick={() => onToggleRemoveItem(g.id, it.id, idx)}
+                            onMouseDown={(e) => {
+                              if (e.shiftKey) e.preventDefault();
+                            }}
+                            onClick={(e) =>
+                              onToggleRemoveItem(g.id, it.id, idx, itemRange(g, idx, e.shiftKey))
+                            }
                             aria-label={itemActionLabel}
                             title={itemActionTitle}
                           >

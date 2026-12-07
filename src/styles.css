@@ -569,8 +569,18 @@ html {
   color: var(--new-ink);
 }
 
-.sort-version-count.removed {
+.sort-version-count.removed,
+.sort-version-count.unplaced {
   color: var(--text-muted);
+}
+
+.sort-version-count.placed {
+  color: color-mix(in srgb, var(--new-ink) 35%, var(--text-muted));
+}
+
+.sort-version-count.unplaced .sort-version-count-badge {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent);
 }
 
 .date-time-field-text,
@@ -765,6 +775,22 @@ html {
 
 .sort-version-change.renamed {
   color: var(--warning);
+}
+
+.sort-version-candidates {
+  margin: -4px 0 8px;
+  padding: 6px 0 0 24px;
+  border-top: 1px dashed var(--border);
+  list-style: none;
+  font-size: 13px;
+}
+
+.sort-version-candidates .sort-version-ranking-label {
+  color: var(--text-muted);
+}
+
+.sort-version-change.candidate {
+  color: var(--text-muted);
 }
 
 .sort-version-removed {
@@ -6317,6 +6343,7 @@ a:where(.anime-to-anime-anilist-link):visited {
 .staged-panel-item-edit,
 .staged-panel-item-remove,
 .staged-panel-group-remove,
+.staged-panel-group-unplaced,
 .x-button.staged-panel-item-detail.detail,
 .anilist-detail-theme-song-exclude,
 .modal .x-button {
@@ -6361,6 +6388,10 @@ a:where(.anime-to-anime-anilist-link):visited {
 
 .result-row:last-child {
   border-bottom: none;
+}
+
+.result-hidden-list .result-row .rank-num {
+  padding-right: 0.3em;
 }
 
 .result-row .rank-num {
@@ -6639,6 +6670,18 @@ a:where(.anime-to-anime-anilist-link):visited {
   outline-offset: -1px;
 }
 
+.move-unplaced-list ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.move-unplaced-group {
+  margin: 0;
+  padding: 10px 12px 6px;
+  border-top: 1px solid var(--border);
+}
+
 .section-resort-list {
   list-style: none;
   margin: 0;
@@ -6698,6 +6741,38 @@ a:where(.anime-to-anime-anilist-link):visited {
 
 .section-resort-footer {
   align-items: center;
+}
+
+.move-unplaced-search {
+  margin-bottom: 8px;
+}
+
+.modal .add-items-unplaced-row {
+  margin: 4px 0 14px;
+}
+
+[data-theme='dark'] .move-unplaced-search {
+  color-scheme: dark;
+}
+
+.candidates-toggle {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-top: 12px;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.candidates-blurb {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 0;
+}
+
+.candidates-section .queue-sublist {
+  margin-bottom: 0;
 }
 
 .section-resort-summary {
@@ -7561,7 +7636,7 @@ a:where(.anime-to-anime-anilist-link):visited {
      col 1 and the group-level × button sits in col 2. When expanded,
      the items <ol> spans both columns underneath. */
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   align-items: stretch;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -7636,6 +7711,24 @@ a:where(.anime-to-anime-anilist-link):visited {
      placement so the × sits flush with the right edge of the row. */
   align-self: center;
   margin: 0 8px;
+  grid-column: 3;
+}
+
+.staged-panel-group-unplaced {
+  align-self: center;
+  grid-column: 2;
+  color: var(--text-muted);
+}
+
+.staged-panel-group-unplaced.is-active {
+  color: var(--accent, var(--text));
+  border-color: var(--accent, var(--border));
+}
+
+.staged-panel-kind.kind-unplaced {
+  background: transparent;
+  border: 1px dashed var(--border-strong, var(--border));
+  padding: 1px 5px;
 }
 
 .staged-panel-kind {

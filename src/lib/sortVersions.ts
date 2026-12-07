@@ -8,10 +8,12 @@ import {
   sameVersionContent,
   sortVersionItem,
   sortVersionLabel,
+  versionItemIds,
   versionItemRenamed,
   withSortVersionName,
 } from './sortVersionShape';
 import type { AutosaveBlob } from './storage';
+import { unplacedIdsOf } from './unplacedShape';
 import type { Item, ItemId, SortVersion, SortVersionItem } from './types';
 
 export {
@@ -25,21 +27,36 @@ export {
 
 type RankedBlob = Pick<AutosaveBlob, 'items' | 'progress'>;
 
-/** Version snapshot of an already-ranked item list (best→worst); null when empty. */
+/**
+ * Version snapshot of an already-ranked item list (best→worst) and the unplaced items;
+ * null when both are empty.
+ */
 export function snapshotFromRankedItems(
   ranked: readonly Item[],
   createdAt: string,
+  unplaced: readonly Item[] = [],
 ): SortVersion | null {
-  if (ranked.length === 0) return null;
+  if (ranked.length === 0 && unplaced.length === 0) return null;
   const items: Record<ItemId, SortVersionItem> = {};
-  for (const item of ranked) items[item.id] = sortVersionItem(item);
-  return { id: newSortVersionId(), createdAt, rankedIds: ranked.map((it) => it.id), items };
+  for (const item of [...ranked, ...unplaced]) items[item.id] = sortVersionItem(item);
+  return {
+    id: newSortVersionId(),
+    createdAt,
+    rankedIds: ranked.map((it) => it.id),
+    ...(unplaced.length > 0 ? { unplacedIds: unplaced.map((it) => it.id) } : {}),
+    items,
+  };
 }
 
-/** Completed ranking of a blob as a version snapshot; null when not done or empty. */
+/** Completed ranking and unplaced items of a blob as a version snapshot; null when not done or empty. */
 export function snapshotSortVersion(blob: RankedBlob, createdAt: string): SortVersion | null {
   if (!blob.progress.done) return null;
-  return snapshotFromRankedItems(extractCompletedRankingItems(blob as AutosaveBlob), createdAt);
+  const unplaced = unplacedIdsOf({ ...blob.progress, items: blob.items }).map((id) => blob.items[id]!);
+  return snapshotFromRankedItems(
+    extractCompletedRankingItems(blob as AutosaveBlob),
+    createdAt,
+    unplaced,
+  );
 }
 
 /**
@@ -134,6 +151,12 @@ export type SortVersionDiff = {
   moved: SortVersionMove[];
   /** In both, with a custom name added, changed or reset; in `next`'s order. */
   renamed: ItemId[];
+  /** Newly in `next`'s unplaced section (from the ranking or new), in its order; not in `removed`. */
+  unplaced: ItemId[];
+  /** Ranked in `next` after being unplaced in `prev`, in `next`'s order; not in `added`. */
+  placed: ItemId[];
+  /** Unplaced in `prev` and gone from `next` entirely; not in `removed`. */
+  unplacedRemoved: ItemId[];
 };
 
 /**
@@ -223,20 +246,29 @@ export function diffSortVersions(
   next: SortVersion,
   mode: SortVersionMovementMode = DEFAULT_SORT_VERSION_MOVEMENT_MODE,
 ): SortVersionDiff {
-  if (!prev) return { added: [], removed: [], moved: [], renamed: [] };
+  if (!prev) {
+    return { added: [], removed: [], moved: [], renamed: [], unplaced: [], placed: [], unplacedRemoved: [] };
+  }
   const prevRank = new Map(prev.rankedIds.map((id, i) => [id, i + 1]));
   const nextIds = new Set(next.rankedIds);
-  const added = next.rankedIds.filter((id) => !prevRank.has(id));
+  const nextUnplaced = new Set(next.unplacedIds);
+  const prevUnplaced = new Set(prev.unplacedIds);
+  const added = next.rankedIds.filter((id) => !prevRank.has(id) && !prevUnplaced.has(id));
+  const placed = next.rankedIds.filter((id) => !prevRank.has(id) && prevUnplaced.has(id));
+  const unplacedRemoved = (prev.unplacedIds ?? []).filter(
+    (id) => !nextIds.has(id) && !nextUnplaced.has(id),
+  );
   const moved =
     mode === 'raw' ? rawMoves(prevRank, next) : orderingMoves(prev, prevRank, next);
-  const removed = prev.rankedIds.filter((id) => !nextIds.has(id));
+  const removed = prev.rankedIds.filter((id) => !nextIds.has(id) && !nextUnplaced.has(id));
+  const unplaced = (next.unplacedIds ?? []).filter((id) => !prevUnplaced.has(id));
   moved.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.to - b.to);
-  const renamed = next.rankedIds.filter((id) => {
+  const renamed = versionItemIds(next).filter((id) => {
     const before = prev.items[id];
     const after = next.items[id];
     return before && after && versionItemRenamed(id, before, after);
   });
-  return { added, removed, moved, renamed };
+  return { added, removed, moved, renamed, unplaced, placed, unplacedRemoved };
 }
 
 /** e.g. "3 new, 1 removed, 1 renamed · Steins;Gate ↑4, Your Name ↓2". */
@@ -250,7 +282,12 @@ export function summarizeSortVersionDiff(
   const diff = diffSortVersions(prev, next, mode);
   const counts: string[] = [];
   if (diff.added.length) counts.push(`${diff.added.length} new`);
-  if (diff.removed.length) counts.push(`${diff.removed.length} removed`);
+  const removedCount = diff.removed.length + diff.unplacedRemoved.length;
+  if (removedCount) counts.push(`${removedCount} removed`);
+  if (diff.placed.length) counts.push(`${diff.placed.length} placed`);
+  if (diff.unplaced.length) {
+    counts.push(`${diff.unplaced.length} candidate${diff.unplaced.length === 1 ? '' : 's'}`);
+  }
   if (diff.renamed.length) counts.push(`${diff.renamed.length} renamed`);
   const moves = diff.moved
     .slice(0, maxMoves)
@@ -283,6 +320,14 @@ export function sortVersionChangeTooltip(
     ),
     ...diff.added.map((id) => `${label(next, id)} · new (#${nextRank.get(id)})`),
     ...diff.removed.map((id) => `${label(prev, id)} · removed (was #${prev.rankedIds.indexOf(id) + 1})`),
+    ...diff.unplaced.map((id) => {
+      const was = prev.rankedIds.indexOf(id);
+      return was >= 0
+        ? `${label(next, id)} · moved to candidates (was #${was + 1})`
+        : `${label(next, id)} · new candidate`;
+    }),
+    ...diff.placed.map((id) => `${label(next, id)} · placed from candidates (#${nextRank.get(id)})`),
+    ...diff.unplacedRemoved.map((id) => `${label(prev, id)} · removed (was a candidate)`),
     ...diff.renamed.map((id) => `${label(next, id)} · renamed (was "${label(prev, id)}")`),
   ];
   if (lines.length === 0) return summary;
@@ -290,7 +335,14 @@ export function sortVersionChangeTooltip(
   return `${summary}\n\n${lines.slice(0, limit).join('\n')}\n+${lines.length - limit} more`;
 }
 
-export type SortVersionCountKind = 'up' | 'down' | 'added' | 'removed' | 'renamed';
+export type SortVersionCountKind =
+  | 'up'
+  | 'down'
+  | 'added'
+  | 'removed'
+  | 'unplaced'
+  | 'placed'
+  | 'renamed';
 export type SortVersionCount = { kind: SortVersionCountKind; count: number };
 
 /** Non-zero change counts in display order; null for the first version. */
@@ -306,7 +358,9 @@ export function sortVersionDiffCounts(
     { kind: 'up', count: up },
     { kind: 'down', count: diff.moved.length - up },
     { kind: 'added', count: diff.added.length },
-    { kind: 'removed', count: diff.removed.length },
+    { kind: 'removed', count: diff.removed.length + diff.unplacedRemoved.length },
+    { kind: 'placed', count: diff.placed.length },
+    { kind: 'unplaced', count: diff.unplaced.length },
     { kind: 'renamed', count: diff.renamed.length },
   ];
   return counts.filter(({ count }) => count > 0);
@@ -318,6 +372,8 @@ export const SORT_VERSION_COUNT_WORDS: Readonly<Record<SortVersionCountKind, str
   down: 'down',
   added: 'new',
   removed: 'removed',
+  unplaced: 'candidate',
+  placed: 'placed',
   renamed: 'renamed',
 };
 
@@ -330,7 +386,13 @@ export function countSortVersionDiff(
   const counts = sortVersionDiffCounts(prev, next, mode);
   if (!counts) return 'First version';
   if (counts.length === 0) return 'No changes';
-  return counts.map(({ kind, count }) => `${count} ${SORT_VERSION_COUNT_WORDS[kind]}`).join(' · ');
+  return counts.map(({ kind, count }) => `${count} ${sortVersionCountWord(kind, count)}`).join(' · ');
+}
+
+/** `SORT_VERSION_COUNT_WORDS`, with "candidate" made plural; the other words are adjectives. */
+export function sortVersionCountWord(kind: SortVersionCountKind, count: number): string {
+  const word = SORT_VERSION_COUNT_WORDS[kind];
+  return kind === 'unplaced' && count !== 1 ? `${word}s` : word;
 }
 
 /** Versions carried by a source save plus its own current ranking, dated `createdAt`. */

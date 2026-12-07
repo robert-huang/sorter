@@ -36,6 +36,7 @@ import { sweepExpiredDisposableCache } from './disposableCacheDb';
 import { clearDisposableCachesUnderPressure } from './disposableCacheRegistry';
 import { backfillPinOrder, compactPinOrder, nextPinOrder } from './slotPinOrder';
 import './storageCleanupOwners';
+import { LATEST_SAVE_FILE_VERSION, newerSaveFileMessage } from './importFileKind';
 
 // ---------- keys ----------
 
@@ -128,9 +129,17 @@ function visibleItemCount(blob: Pick<AutosaveBlob, 'progress'>): number {
   return activeSortItemCount(blob.progress);
 }
 
+/** v5 when the blob has candidates anywhere, so builds that would drop them refuse the file. */
+export function saveFileVersion(blob: Pick<AutosaveBlob, 'progress' | 'versions'>): 4 | 5 {
+  const hasCandidates =
+    (blob.progress.unplacedIds?.length ?? 0) > 0 ||
+    (blob.versions ?? []).some((v) => (v.unplacedIds?.length ?? 0) > 0);
+  return hasCandidates ? 5 : 4;
+}
+
 function buildSaveFile(blob: AutosaveBlob): SaveFile {
   return {
-    version: 4,
+    version: saveFileVersion(blob),
     createdAt: new Date().toISOString(),
     items: blob.items,
     progress: blob.progress,
@@ -926,7 +935,8 @@ export function parseSlotBlobRaw(raw: string | null): AutosaveBlob | null {
       file.version !== 1 &&
       file.version !== 2 &&
       file.version !== 3 &&
-      file.version !== 4
+      file.version !== 4 &&
+      file.version !== 5
     ) {
       return null;
     }
@@ -2065,9 +2075,15 @@ function parseSaveFile(parsed: SaveFile): AutosaveBlob {
     parsed.version !== 1 &&
     parsed.version !== 2 &&
     parsed.version !== 3 &&
-    parsed.version !== 4
+    parsed.version !== 4 &&
+    parsed.version !== 5
   ) {
-    throw new Error(`Unsupported save file version: ${parsed.version}`);
+    const version = (parsed as { version: unknown }).version;
+    throw new Error(
+      typeof version === 'number' && Number.isInteger(version) && version > LATEST_SAVE_FILE_VERSION
+        ? newerSaveFileMessage(version)
+        : `Unsupported save file version: ${String(version)}`,
+    );
   }
   if (!parsed.items || !parsed.progress) {
     throw new Error('Save file is missing required fields.');

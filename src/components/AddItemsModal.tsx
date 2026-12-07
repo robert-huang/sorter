@@ -122,6 +122,8 @@ interface Props {
   onImportOrderedItemsAsNewOrders?: (imports: OrderedSlotImport[]) => void;
   /** Ordered imports only: saves with recorded versions import them, all checked by default. */
   pickSortVersions?: boolean;
+  /** Shows "Add as candidates"; when ticked, every tab adds through this instead. */
+  onAddAsUnplaced?: (items: Item[]) => void;
 }
 
 export function AddItemsModal({
@@ -142,10 +144,19 @@ export function AddItemsModal({
   onImportOrderedItems,
   onImportOrderedItemsAsNewOrders,
   pickSortVersions = false,
+  onAddAsUnplaced,
 }: Props) {
   const [tab, setTab] = useState<AddItemsModalTab>(
     () => initialTab ?? readLastAddItemsTab(),
   );
+  const [asUnplaced, setAsUnplaced] = useState(false);
+  const unplacedSink = asUnplaced ? onAddAsUnplaced : undefined;
+  const addOne = unplacedSink ? (item: Item) => unplacedSink([item]) : onAddOne;
+  const addMany = unplacedSink ?? onAddMany;
+  const addPreRanked = unplacedSink ?? onAddPreRanked;
+  const addSlotImports = unplacedSink
+    ? (batches: SlotResultsImportBatch[]) => unplacedSink(batches.flatMap((b) => b.items))
+    : onAddSlotImports;
 
   useEffect(() => {
     writeLastAddItemsTab(tab);
@@ -211,6 +222,22 @@ export function AddItemsModal({
           Results
         </button>
       </div>
+      {onAddAsUnplaced && (
+        <div className="checkbox-row add-items-unplaced-row">
+          <input
+            id="add-as-unplaced"
+            type="checkbox"
+            checked={asUnplaced}
+            onChange={(e) => setAsUnplaced(e.target.checked)}
+          />
+          <label htmlFor="add-as-unplaced">Add as candidates</label>
+          {asUnplaced && (
+            <span className="header-hint">
+              No comparisons; the items wait in Candidates until you place them.
+            </span>
+          )}
+        </div>
+      )}
 
       {tab === 'single' && (
         <SingleTab
@@ -219,7 +246,8 @@ export function AddItemsModal({
           engine={engine}
           dbSyncRevision={dbSyncRevision}
           onCancel={onCancel}
-          onAdd={onAddOne}
+          onAdd={addOne}
+          asUnplaced={!!unplacedSink}
         />
       )}
       {tab === 'multiple' && (
@@ -230,8 +258,8 @@ export function AddItemsModal({
           hiddenRestoreIds={hiddenRestoreIds}
           dbSyncRevision={dbSyncRevision}
           onCancel={onCancel}
-          onAddMany={onAddMany}
-          onAddPreRanked={onAddPreRanked}
+          onAddMany={addMany}
+          onAddPreRanked={addPreRanked}
         />
       )}
       {tab === 'anilist' && (
@@ -241,7 +269,7 @@ export function AddItemsModal({
           existingIds={existingIds}
           hiddenRestoreIds={hiddenRestoreIds}
           onAddItems={(items) => {
-            onAddMany(items);
+            addMany(items);
             onCancel();
           }}
         />
@@ -271,7 +299,7 @@ export function AddItemsModal({
             hiddenRestoreIds={hiddenRestoreIds}
             showPreRankedToggle={!forcePreRanked}
             showBrowserSortControls={showBrowserSaveSortControls}
-            onAddSlotImports={onAddSlotImports!}
+            onAddSlotImports={addSlotImports!}
             onComplete={onCancel}
           />
         )
@@ -299,6 +327,7 @@ function SingleTab({
   dbSyncRevision,
   onCancel,
   onAdd,
+  asUnplaced,
 }: {
   existingIds: Set<string>;
   hiddenRestoreIds: Set<string>;
@@ -306,6 +335,8 @@ function SingleTab({
   dbSyncRevision: number;
   onCancel: () => void;
   onAdd: (item: Item) => void;
+  /** The modal's "Add as candidates" hint replaces the engine hint. */
+  asUnplaced: boolean;
 }) {
   const [label, setLabel] = useState('');
   const [url, setUrl] = useState('');
@@ -353,11 +384,13 @@ function SingleTab({
 
   return (
     <form onSubmit={onSubmit}>
-      <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 0 }}>
-        {willRestore
-          ? 'This label matches a hidden item — adding will reinsert it into the sort.'
-          : hint}
-      </p>
+      {!asUnplaced && (
+        <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 0 }}>
+          {willRestore
+            ? 'This label matches a hidden item — adding will reinsert it into the sort.'
+            : hint}
+        </p>
+      )}
       <div className="form-row">
         <label htmlFor="add-label">Label *</label>
         <input

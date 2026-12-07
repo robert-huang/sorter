@@ -721,6 +721,39 @@ export function AnilistStartMode({
     });
   }, []);
 
+  const anchorIdRef = useRef<ItemId | null>(null);
+  const shiftPressRef = useRef(false);
+
+  /** Shift-click sets every enabled row between the anchor and `id` to the clicked row's new state. */
+  const toggleRow = useCallback(
+    (id: ItemId, shift: boolean) => {
+      const anchor = anchorIdRef.current;
+      anchorIdRef.current = id;
+      const from = anchor == null ? -1 : visibleItems.findIndex((it) => it.id === anchor);
+      const to = visibleItems.findIndex((it) => it.id === id);
+      if (!shift || from < 0 || to < 0 || from === to) {
+        toggleId(id);
+        return;
+      }
+      const [lo, hi] = from < to ? [from, to] : [to, from];
+      setSelectedIds((prev) => {
+        const select = !prev.has(id);
+        const next = new Set(prev);
+        for (const it of visibleItems.slice(lo, hi + 1)) {
+          const locked =
+            existingIds != null &&
+            existingIds.has(it.id) &&
+            hiddenRestoreIds?.has(it.id) !== true;
+          if (locked) continue;
+          if (select) next.add(it.id);
+          else next.delete(it.id);
+        }
+        return next;
+      });
+    },
+    [visibleItems, toggleId, existingIds, hiddenRestoreIds],
+  );
+
   const selectAllVisible = useCallback(() => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -1406,12 +1439,19 @@ export function AnilistStartMode({
                     .filter(Boolean)
                     .join(' ')}
                   key={it.id}
+                  onMouseDown={(e) => {
+                    shiftPressRef.current = e.shiftKey;
+                    if (e.shiftKey) e.preventDefault();
+                  }}
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     disabled={alreadyInSort}
-                    onChange={() => toggleId(it.id)}
+                    onChange={() => {
+                      toggleRow(it.id, shiftPressRef.current);
+                      shiftPressRef.current = false;
+                    }}
                   />
                   <ItemThumb
                     item={it}

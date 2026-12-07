@@ -172,6 +172,12 @@ interface SortProgressBase {
   totalComparisonsEverNeeded: number;
   /** Set while a finished ranking re-sorts one contiguous range in place; see `SectionResort`. */
   section?: SectionResort;
+  /**
+   * Items kept with the sort but not ranked yet, in the order they were added. Not
+   * hidden and not queued for comparisons. Absent when empty; read through
+   * `unplacedIdsOf`. (Not the pre-v4 `unplaced` merge field, now `toBeInserted`.)
+   */
+  unplacedIds?: ItemId[];
 }
 
 /**
@@ -415,17 +421,22 @@ export interface CommaInLabelWarning {
  *     blob outright, whereas additive optional fields are forward- and
  *     backward-compatible.
  *
- * Loaders accept any version 1–4 but the upgrade path is shape-driven
+ * Loaders accept any version 1–5 but the upgrade path is shape-driven
  * and minimal: missing fields default-fill rather than getting
  * translated from their legacy names. See `upgradeProgress` in
  * storage.ts for the per-version acceptable-loss summary. On the next
- * write the blob is persisted as v4.
+ * write the blob is persisted as v4, or v5 when it has candidates.
  *
  * `versions` is likewise optional and additive (stays on v4). Older v4 files stored a
  * whole snapshot per version item; `normalizeSortVersions` repairs those on read.
+ *
+ * v5: same shape as v4 plus `unplacedIds` (candidates) on progress and/or versions.
+ *     Written only when there are candidates (`saveFileVersion`); otherwise v4.
+ *     Unlike the additive fields above, v4 builds would load these files and drop
+ *     the candidates on their next save, so the bump makes them refuse instead.
  */
 export interface SaveFile {
-  version: 1 | 2 | 3 | 4;
+  version: 1 | 2 | 3 | 4 | 5;
   createdAt: string;
   items: Record<ItemId, Item>;
   progress: SortProgress;
@@ -455,6 +466,9 @@ export interface SortVersion {
   createdAt: string;
   /** Best→worst. */
   rankedIds: ItemId[];
+  /** The sort's unplaced items at the time, in order; absent when there were none. */
+  unplacedIds?: ItemId[];
+  /** Every ranked and unplaced id. */
   items: Record<ItemId, SortVersionItem>;
   /** Only ever on the newest version: updated in place instead of appended. */
   live?: true;

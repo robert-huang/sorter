@@ -11,6 +11,7 @@ import {
   worstCaseInsertCost,
 } from './binaryInsertion';
 import { sectionField } from './sectionResortShape';
+import { unplacedField } from './unplacedShape';
 import type {
   ConfirmationProgress,
   ConfirmationState,
@@ -265,6 +266,7 @@ export function snapshotProgress(
     hidden: state.hidden.slice(),
     totalComparisonsEverNeeded: state.totalComparisonsEverNeeded,
     ...sectionField(state.section),
+    ...unplacedField(state.unplacedIds),
   };
 }
 

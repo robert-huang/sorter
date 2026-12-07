@@ -11,8 +11,8 @@ import {
   sameVersionContent,
   snapshotFromRankedItems,
   snapshotSortVersion,
-  SORT_VERSION_COUNT_WORDS,
   sortVersionChangeTooltip,
+  sortVersionCountWord,
   sortVersionDiffCounts,
   withSortVersionName,
   DEFAULT_SORT_VERSION_MOVEMENT_MODE,
@@ -240,6 +240,8 @@ const VERSION_COUNT_SYMBOLS: Readonly<
   down: { symbol: "↓" },
   added: { badge: "NEW" },
   removed: { badge: "REMOVED" },
+  unplaced: { badge: "CANDIDATE" },
+  placed: { badge: "PLACED" },
   renamed: { badge: "RENAMED" },
 };
 
@@ -270,7 +272,7 @@ function VersionCounts({
         <span
           key={kind}
           className={`sort-version-count ${kind}`}
-          aria-label={`${count} ${SORT_VERSION_COUNT_WORDS[kind]}`}
+          aria-label={`${count} ${sortVersionCountWord(kind, count)}`}
         >
           {versionCountMark(kind)}
           {count}

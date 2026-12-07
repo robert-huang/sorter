@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { peekImportFileKind } from '../importFileKind';
+import { peekImportFileKind, peekNewerSaveFileVersion } from '../importFileKind';
 
 describe('peekImportFileKind', () => {
   it('detects a single-slot save file', () => {
@@ -34,5 +34,14 @@ describe('peekImportFileKind', () => {
   it('returns null for unrelated JSON', () => {
     expect(peekImportFileKind('{"foo":1}')).toBeNull();
     expect(peekImportFileKind('not json')).toBeNull();
+  });
+
+  it('accepts v5 and reports a newer save version separately', () => {
+    const save = (version: number) => JSON.stringify({ version, items: {}, progress: {} });
+    expect(peekImportFileKind(save(5))).toBe('single-slot');
+    expect(peekImportFileKind(save(6))).toBeNull();
+    expect(peekNewerSaveFileVersion(save(6))).toBe(6);
+    expect(peekNewerSaveFileVersion(save(5))).toBeNull();
+    expect(peekNewerSaveFileVersion('{"version":6}')).toBeNull();
   });
 });

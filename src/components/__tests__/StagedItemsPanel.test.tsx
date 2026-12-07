@@ -49,9 +49,24 @@ describe('buildSortInputFromStaged', () => {
     expect(buildSortInputFromStaged([])).toEqual({
       sublists: [],
       extras: [],
+      unplaced: [],
       uniqueCount: 0,
       sublistCount: 0,
     });
+  });
+
+  it('routes unplaced groups to unplaced, keeping first-occurrence dedup', () => {
+    const a = { id: 'a', label: 'A' };
+    const b = { id: 'b', label: 'B' };
+    const c = { id: 'c', label: 'C' };
+    const out = buildSortInputFromStaged([
+      { id: 'g1', kind: 'sublist', source: 'ranked', items: [a], unplaced: true },
+      { id: 'g2', kind: 'flat', source: 'flat', items: [a, b, c] },
+    ]);
+    expect(out.unplaced).toEqual([a]);
+    expect(out.extras).toEqual([b, c]);
+    expect(out.sublists).toEqual([]);
+    expect(out.uniqueCount).toBe(3);
   });
 
   it('promotes flat-group items to extras and sublist-group items to sublists', () => {

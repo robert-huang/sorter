@@ -128,14 +128,22 @@ export function versionItemRenamed(id: ItemId, a: SortVersionItem, b: SortVersio
   return versionItemOverride(id, a).label !== versionItemOverride(id, b).label;
 }
 
-/** Same ranking and the same user-chosen names, images and URLs. */
+/** Ranked ids, then unplaced ids: every id with an entry in `items`. */
+export function versionItemIds(v: Pick<SortVersion, 'rankedIds' | 'unplacedIds'>): ItemId[] {
+  return v.unplacedIds?.length ? [...v.rankedIds, ...v.unplacedIds] : v.rankedIds;
+}
+
+/** Same ranking, same unplaced list, and the same user-chosen names, images and URLs. */
 export function sameVersionContent(
-  a: Pick<SortVersion, 'rankedIds' | 'items'>,
-  b: Pick<SortVersion, 'rankedIds' | 'items'>,
+  a: Pick<SortVersion, 'rankedIds' | 'unplacedIds' | 'items'>,
+  b: Pick<SortVersion, 'rankedIds' | 'unplacedIds' | 'items'>,
 ): boolean {
   if (a.rankedIds.length !== b.rankedIds.length) return false;
-  return a.rankedIds.every((id, i) => {
-    if (id !== b.rankedIds[i]) return false;
+  const aIds = versionItemIds(a);
+  const bIds = versionItemIds(b);
+  if (aIds.length !== bIds.length) return false;
+  return aIds.every((id, i) => {
+    if (id !== bIds[i]) return false;
     const before = a.items[id];
     const after = b.items[id];
     if (!before || !after) return before === after;
@@ -195,11 +203,16 @@ function parseVersion(raw: unknown): ParsedVersion | null {
   const isEntry = (v: unknown): v is string =>
     typeof v === 'string' && (legacy ? isRecord(entries[v]) : !(v in entries) || isRecord(entries[v]));
   const ids = rankedIds.filter(isEntry);
-  if (ids.length === 0) return null;
+  const ranked = new Set(ids);
+  const unplaced = Array.isArray(raw.unplacedIds)
+    ? [...new Set(raw.unplacedIds.filter(isEntry))].filter((v) => !ranked.has(v))
+    : [];
+  if (ids.length === 0 && unplaced.length === 0) return null;
   return {
     id: typeof id === 'string' && id ? id : newSortVersionId(),
     createdAt,
     rankedIds: ids,
+    ...(unplaced.length > 0 ? { unplacedIds: unplaced } : {}),
     entries: entries as Record<ItemId, Record<string, unknown>>,
     legacy,
     ...(raw.live === true ? { live: true as const } : {}),
@@ -335,7 +348,7 @@ export function normalizeSortVersions(
   }
   const versions = parsed.map(({ entries, legacy, ...v }): SortVersion => {
     const items: Record<ItemId, SortVersionItem> = {};
-    for (const id of v.rankedIds) {
+    for (const id of versionItemIds(v)) {
       const base = liveItems[id] ?? table.get(id);
       const override = legacy ? legacyOverride(id, entries[id]!, base) : parseOverride(entries[id]);
       items[id] = resolveVersionItem(base, id, override);
@@ -356,7 +369,7 @@ export function storedSortVersions(
   const versionItems: Record<ItemId, Item> = {};
   const stored = versions.map(({ items, ...v }): StoredSortVersion => {
     const overrides: Record<ItemId, SortVersionOverride> = {};
-    for (const id of v.rankedIds) {
+    for (const id of versionItemIds(v)) {
       const item = items[id];
       if (!item) continue;
       // Defaults only (automatic name, AniList image): the overrides carry the rest,

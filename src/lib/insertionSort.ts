@@ -13,6 +13,7 @@ import {
   worstCaseInsertCost,
 } from './binaryInsertion';
 import { isItemInActiveRanking } from './sortPopulation';
+import { unplacedField } from './unplacedShape';
 import { shuffledCopy } from './shuffle';
 import type {
   InsertFrame,
@@ -260,6 +261,7 @@ export function snapshotProgress(state: InsertionState): InsertionProgress {
     activeRunAlternatingBounds: state.activeRunAlternatingBounds ?? false,
     activeRunUpperAnchorId: state.activeRunUpperAnchorId ?? null,
     activeRunSourceIds: state.activeRunSourceIds?.slice(),
+    ...unplacedField(state.unplacedIds),
   };
 }
 

@@ -12,6 +12,7 @@ import {
   type InsertResult,
 } from './binaryInsertion';
 import { sectionField } from './sectionResortShape';
+import { unplacedField } from './unplacedShape';
 import { shuffledCopy } from './shuffle';
 import { isItemInActiveRanking } from './sortPopulation';
 import type {
@@ -452,6 +453,7 @@ export function snapshotProgress(state: MergeState): MergeProgress {
     currentManualInsert: cloneManualInsert(state.currentManualInsert),
     currentAutoInsert: cloneAutoInsert(state.currentAutoInsert),
     ...sectionField(state.section),
+    ...unplacedField(state.unplacedIds),
   };
 }
 

@@ -93,6 +93,16 @@ The `dist/` folder is a normal static site. Upload it to GitHub Pages, Netlify, 
 
 Left-clicking an item's **Remove** action hides it while preserving its structural rank, so its Hidden items row offers **Restore** at the old position. Right-clicking the same Remove action also removes the rank slot, so the item moves to the hidden/unranked group and offers **Reinsert** for a fresh binary insertion. The Remove icon's tooltip explains both actions. Both paths remain undoable and persist with the slot.
 
+## Candidates
+
+Candidates are items kept with a sort but not ranked: they aren't compared, don't count in the ranking, and don't appear on the Bump Chart until placed.
+
+- **Add.** On START, click a staged group's dashed-clock toggle to stage it as `unplaced` (shift-click to set a range of groups). In the Add items modal, tick **Add as candidates**. On a finished sort, **Move to candidate list** on LIST or RESULT opens a picker of the ranking and Hidden items (filter by name, shift-click for a range), and each hidden row has a **Candidate** button.
+- **Where they show.** LIST has a collapsible **Candidate items (N)** section above Hidden items; RESULT has **N candidates for future placement**, styled like the hidden-items section.
+- **Place** ranks a candidate with insert comparisons (on a finished sort it asks first). **Remove** moves it to Hidden items, where it can be reinserted, dismissed or made a candidate again. Both are undoable.
+- **Versions** record candidates alongside the ranking. Version history counts **PLACED** (a candidate entered the ranking), **CANDIDATE** (an item became a candidate) and removed candidates, and an expanded version lists its candidates.
+- Saves with candidates are written as save-file **v5**; see [Save-file format & migration](#save-file-format--migration).
+
 ## CSV format
 
 ```
@@ -139,6 +149,7 @@ All four tabs feed one **Staged Items** panel. Each batch you add is a **staged 
 
 - **unranked** (`flat`) — every item becomes its own singleton sublist (competes from scratch). Scratch CSVs and **all AniList groups** stage this way.
 - **ranked** (`sublist`) — row order is preserved as an expressed ranking (pre-ranked CSVs, sort-result imports, or scratch with "already in ranking order").
+- **unplaced** — toggled with a group's dashed-clock button; its items start as [candidates](#candidates) and aren't compared.
 
 Empty state reads: *"Nothing staged yet. Add items from any tab above — clipboard, pre-ranked lists, AniList, and saved sort results all stack into one sort."* You can expand groups, edit labels/URLs, and soft-remove groups or items before starting.
 
@@ -570,13 +581,13 @@ A finished sort keeps a history of its rankings in the slot save (`versions`, ol
   - **Raw changes** counts every item whose rank number changed, including ones that only slid to make room.
   - The setting shapes the summaries and the ↑/↓ counts only. Expanded rankings always show each item's raw rank change; under **Moved items**, changes that are only make-room shifts are faded.
 - **Version history page** — right-click **Versions**, or gear → **Version history…** (finished sorts only). Stage other copies of the same sort (other slots, cloud saves, or dropped/picked JSON files), edit each version's date (shown as the day; click to expand to date and time), then apply. Staged sources bring their own nested versions too. The merge sorts everything by date (existing versions win date ties, compared to the second since a date can't be edited more finely), **drops any version whose ranking matches its direct predecessor**, assigns fresh ids, and freezes imported live versions (another save's live version is archived history here). Rows the merge would drop are badged **Duplicate** and faded before saving, as are versions you've marked for removal. **The newest version after saving becomes the sort's ranking** (undoable): importing a newer version or deleting **Current** restores that ranking, and items it lacks are hidden so they can be reinserted.
-- **Snapshots are self-contained** — each version stores its ranked ids plus each item's label/image/url at that time, so a version still renders after the item is edited or removed from the sort.
+- **Snapshots are self-contained** — each version stores its ranked ids, its candidate ids, plus each item's label/image/url at that time, so a version still renders after the item is edited or removed from the sort.
 - **Importing versions into Bump Chart** — a panel's **Sort results** importer lists a selected save's versions as a checklist, all checked by default. Each checked version becomes **its own timeline column** in date order (named `<slot> · <date>`, adding the time when two picks share a day): the first fills the clicked panel if it is empty and the rest are inserted right after it. On a completely blank chart, importing two or more versions from an earlier panel drops the empty Current order left after them, so the newest version becomes Current order; importing from Current order, or into a chart with anything staged, leaves every panel (including blanks) alone. Unchecking every version imports the save's current ranking instead. Other importers (sorter "+ Add items") always import the current ranking.
 - **Open in Bump Chart** — the button at the bottom left of the Version history page opens Tools → Bump Chart in the same tab, with every saved version of the sort staged as its own column, oldest first. If the chart already has orders, it asks whether to **Replace** them or **Add after** them (each version becomes a new trailing order); **Cancel** leaves the chart unchanged. The button is hidden while the page has unsaved changes.
 
 ### Keeping a history that includes candidates
 
-Versions record only the placed ranking. Hidden items, items waiting to be inserted, and extra candidate items are left out, so a sort's own history never shows the candidates that didn't make the final list. To keep that history, maintain a second slot whose versions are the **full list**: the placed items, then the candidates in the order you added them. AniList favourites hold that list, because new favourites are added at the end.
+Versions record the placed ranking and the sort's [candidates](#candidates); hidden items and items waiting to be inserted are left out. To track AniList favourites that aren't in your main sort, maintain a second slot whose versions are the **full list**: the placed items, then the candidates in the order you added them. AniList favourites hold that list, because new favourites are added at the end. The snapshot below records the whole list as ranked; use **Move to candidate list** on the new slot to split off the candidates before recording it.
 
 1. **Snapshot.** On START → Import from AniList, load your favourites (**Refresh** or **Use cached favourites**), select all, tick **Ranked**, stage them and start. The new slot is already finished and holds the full list.
 2. **Record.** On the candidate slot's Version history page, stage that slot, set the staged row's date to the snapshot date, and save. An unchanged list is badged **Duplicate** and skipped.
@@ -1182,8 +1193,9 @@ Save files (both the in-browser `localStorage` blob and downloaded JSON) are ver
 - **v2** — adds the `engine: 'merge' | 'insertion'` discriminator plus the merge engine's `unplaced / pendingPlacements / currentPlacement` fields (the original "Place" vocabulary). Current builds also persist `engine: 'confirmation'` on in-progress confirmation sorts (same v4 envelope).
 - **v3** — renames the placement fields to **insert** vocabulary (`pendingManualInserts / currentManualInsert`) and adds **`currentAutoInsert`** for the auto-insert frame.
 - **v4** — renames `unplaced → toBeInserted` on merge progress for vocabulary consistency with the rest of the Insert-flavored API.
+- **v5** — same shape as v4 plus `unplacedIds` ([candidates](#candidates)) on `progress` and/or on versions. Written only when a save has candidates; other saves stay v4. A v4-only build would load such a file and drop the candidates on its next save, so the bump makes older builds refuse it instead. Optional insertion run fields were added without a bump because a build that drops them only loses a speed-up. `versions` was also added without a bump, so a build from before version history drops the history on its next save; every build since reads it, so a bump now would only make those builds refuse files they handle correctly.
 
-Loaders accept any version 1–4. The upgrade path is deliberately minimal and shape-driven: missing fields default-fill rather than being translated from legacy names. The per-version acceptable losses are:
+Loaders accept any version 1–5. The upgrade path is deliberately minimal and shape-driven: missing fields default-fill rather than being translated from legacy names. The per-version acceptable losses are:
 
 - **v1 → current**: no exile/insert fields existed, so all defaults are zero/empty/null. No data lost.
 - **v2 → current**: `pendingPlacements` and `currentPlacement` are dropped on load; a save paused mid-Place silently loses its in-flight frame and any queued-to-be-Placed items.

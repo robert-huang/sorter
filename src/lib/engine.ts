@@ -17,6 +17,7 @@ import * as insertion from './insertionSort';
 import * as confirmation from './confirmationSort';
 import type { MergeOptions } from './queueMergeSort';
 import { cloneSection, frozenSectionIds, sectionField } from './sectionResortShape';
+import { unplacedField } from './unplacedShape';
 import { activeRankingIds } from './sortPopulation';
 import type {
   ConfirmationProgress,
@@ -197,6 +198,7 @@ export function cancelSectionResort(state: SortState): SortState {
     pendingManualInserts: [],
     currentManualInsert: null,
     currentAutoInsert: null,
+    ...unplacedField(state.unplacedIds),
     items: state.items,
   };
   return restored;
@@ -1292,6 +1294,7 @@ function finalizeEngineCompletion(state: SortState): SortState {
     currentManualInsert: null,
     currentAutoInsert: null,
     ...sectionField(completedState.section),
+    ...unplacedField(completedState.unplacedIds),
     items: completedState.items,
   };
   return mergeState;

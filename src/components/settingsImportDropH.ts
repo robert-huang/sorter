@@ -1,7 +1,9 @@
 import type { DragEvent } from 'react';
 import {
   type ImportFileKind,
+  newerSaveFileMessage,
   peekImportFileKind,
+  peekNewerSaveFileVersion,
 } from '../lib/importFileKind';
 
 export function dragEventHasFiles(e: DragEvent): boolean {
@@ -38,7 +40,8 @@ async function handleSettingsImportDrop(
   }
   const kind = peekImportFileKind(text);
   if (kind === null) {
-    onReject('Not a recognized sorter JSON file.');
+    const newer = peekNewerSaveFileVersion(text);
+    onReject(newer !== null ? newerSaveFileMessage(newer) : 'Not a recognized sorter JSON file.');
     return;
   }
   if (kind !== expectedKind) {

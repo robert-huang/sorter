@@ -38,17 +38,22 @@ export function VersionRanking({
   prev: SortVersion | null;
   mode?: SortVersionMovementMode;
 }) {
-  const { moves, movers, added, removed, renamed } = useMemo(() => {
-    const diff = diffSortVersions(prev, version, 'raw');
-    const counted = mode === 'raw' ? diff : diffSortVersions(prev, version, mode);
-    return {
-      moves: new Map(diff.moved.map((m) => [m.id, m.delta])),
-      movers: new Set(counted.moved.map((m) => m.id)),
-      added: new Set(diff.added),
-      removed: diff.removed,
-      renamed: new Set(diff.renamed),
-    };
-  }, [prev, version, mode]);
+  const { moves, movers, added, removed, renamed, placed, newCandidates, removedCandidates } =
+    useMemo(() => {
+      const diff = diffSortVersions(prev, version, 'raw');
+      const counted = mode === 'raw' ? diff : diffSortVersions(prev, version, mode);
+      return {
+        moves: new Map(diff.moved.map((m) => [m.id, m.delta])),
+        movers: new Set(counted.moved.map((m) => m.id)),
+        added: new Set(diff.added),
+        removed: diff.removed,
+        renamed: new Set(diff.renamed),
+        placed: new Set(diff.placed),
+        newCandidates: new Set(diff.unplaced),
+        removedCandidates: diff.unplacedRemoved,
+      };
+    }, [prev, version, mode]);
+  const candidates = version.unplacedIds ?? [];
   return (
     <>
     <ol className="sort-version-ranking">
@@ -68,6 +73,11 @@ export function VersionRanking({
                 {change}
               </span>
             )}
+            {placed.has(id) && (
+              <span className="sort-version-change new" title="Placed from candidates">
+                placed
+              </span>
+            )}
             {renamed.has(id) && (
               <span
                 className="sort-version-change renamed"
@@ -80,13 +90,38 @@ export function VersionRanking({
         );
       })}
     </ol>
-    {prev && removed.length > 0 && (
+    {candidates.length > 0 && (
+      <ul className="sort-version-candidates" aria-label="Candidates in this version">
+        {candidates.map((id) => {
+          const was = prev?.rankedIds.indexOf(id) ?? -1;
+          return (
+            <li key={id} className="sort-version-ranking-row">
+              <span className="rank-num">—</span>
+              <span className="sort-version-ranking-label">{version.items[id]?.label ?? id}</span>
+              {prev && newCandidates.has(id) && (
+                <span className="sort-version-change candidate">
+                  {was >= 0 ? `candidate (was #${was + 1})` : 'new candidate'}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    )}
+    {prev && (removed.length > 0 || removedCandidates.length > 0) && (
       <ul className="sort-version-removed" aria-label="Removed since previous version">
         {removed.map((id) => (
           <li key={id} className="sort-version-ranking-row">
             <span className="rank-num">{prev.rankedIds.indexOf(id) + 1}</span>
             <span className="sort-version-ranking-label">{prev.items[id]?.label ?? id}</span>
             <span className="sort-version-change removed">removed</span>
+          </li>
+        ))}
+        {removedCandidates.map((id) => (
+          <li key={id} className="sort-version-ranking-row">
+            <span className="rank-num">—</span>
+            <span className="sort-version-ranking-label">{prev.items[id]?.label ?? id}</span>
+            <span className="sort-version-change removed">removed candidate</span>
           </li>
         ))}
       </ul>

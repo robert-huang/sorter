@@ -50,6 +50,14 @@ import {
   seedFromSublists,
 } from './lib/queueMergeSort';
 import { seedInsertionFromSublists } from './lib/insertionSort';
+import {
+  addAsUnplaced,
+  hasRankableStartItems,
+  moveToUnplaced,
+  placeUnplaced,
+  hideUnplaced,
+  withStartUnplaced,
+} from './lib/unplaced';
 import { seedConfirmation } from './lib/confirmationSort';
 import {
   applyCompletedSortEdit,
@@ -1628,6 +1636,48 @@ export function App() {
     [state, pushUndo, engineOptions, requestCompletedSortEdit],
   );
 
+  const doMoveToUnplaced = useCallback(
+    (ids: readonly ItemId[]) => {
+      applyWithUndo((cur) =>
+        ids.reduce((acc, id) => moveToUnplaced(acc, id, engineOptions) ?? acc, cur),
+      );
+    },
+    [applyWithUndo, engineOptions],
+  );
+
+  const doPlaceUnplaced = useCallback(
+    (id: ItemId) => {
+      if (!state) return;
+      if (state.done) {
+        requestCompletedSortEdit({ kind: 'placeUnplaced', id });
+        return;
+      }
+      applyWithUndo((cur) => placeUnplaced(cur, id, engineOptions) ?? cur);
+    },
+    [state, applyWithUndo, engineOptions, requestCompletedSortEdit],
+  );
+
+  const doHideUnplaced = useCallback(
+    (id: ItemId) => {
+      applyWithUndo((cur) => hideUnplaced(cur, id) ?? cur);
+    },
+    [applyWithUndo],
+  );
+
+  const doAddAsUnplaced = useCallback(
+    (items: Item[]) => {
+      applyWithUndo((cur) => {
+        const next = addAsUnplaced(cur, items) ?? cur;
+        const before = new Set(cur.unplacedIds);
+        const added = new Set(next.unplacedIds?.filter((id) => !before.has(id)));
+        const skipped = [...new Set(items.map((it) => it.id))].filter((id) => !added.has(id));
+        reportAddItemsResult({ skipped, restored: [] });
+        return next;
+      });
+    },
+    [applyWithUndo, reportAddItemsResult],
+  );
+
   const doAddItemsList = useCallback(
     (items: Item[]) => {
       if (!state || items.length === 0) return;
@@ -2396,8 +2446,11 @@ export function App() {
   );
 
   const onStartPreranked = useCallback(
-    (args: { sublists: Item[][]; extras: Item[] }, initialTab?: TabId) => {
-      const next = seedFromSublists(args, engineOptions);
+    (args: { sublists: Item[][]; extras: Item[]; unplaced?: Item[] }, initialTab?: TabId) => {
+      const next = withStartUnplaced(
+        hasRankableStartItems(args) ? seedFromSublists(args, engineOptions) : seedAsDoneMerge([]),
+        args.unplaced,
+      );
       const session: SavedSession = { state: next, undoRing: [], versions: [] };
       adoptNewSession(session, autoNameFromBlob(buildBlob(next, [], [])), initialTab);
     },
@@ -2414,8 +2467,11 @@ export function App() {
    * mode toggle that lives in StartScreen.
    */
   const onStartInsertion = useCallback(
-    (args: { sublists: Item[][]; extras: Item[] }, initialTab?: TabId) => {
-      const { state: next } = seedInsertionFromSublists(args);
+    (args: { sublists: Item[][]; extras: Item[]; unplaced?: Item[] }, initialTab?: TabId) => {
+      const next = withStartUnplaced(
+        hasRankableStartItems(args) ? seedInsertionFromSublists(args).state : seedAsDoneMerge([]),
+        args.unplaced,
+      );
       const session: SavedSession = { state: next, undoRing: [], versions: [] };
       adoptNewSession(session, autoNameFromBlob(buildBlob(next, [], [])), initialTab);
     },
@@ -2429,8 +2485,8 @@ export function App() {
    * other completed sort.
    */
   const onStartAlreadySorted = useCallback(
-    (items: Item[], initialTab?: TabId) => {
-      const next = seedAsDoneMerge(items);
+    (items: Item[], initialTab?: TabId, unplaced?: Item[]) => {
+      const next = withStartUnplaced(seedAsDoneMerge(items), unplaced);
       const session: SavedSession = { state: next, undoRing: [], versions: [] };
       adoptNewSession(session, autoNameFromBlob(buildBlob(next, [], [])), initialTab);
     },
@@ -2438,8 +2494,8 @@ export function App() {
   );
 
   const onStartConfirmation = useCallback(
-    (items: Item[], initialTab?: TabId) => {
-      const next = seedConfirmation(items);
+    (items: Item[], initialTab?: TabId, unplaced?: Item[]) => {
+      const next = withStartUnplaced(seedConfirmation(items), unplaced);
       const session: SavedSession = { state: next, undoRing: [], versions: [] };
       adoptNewSession(session, autoNameFromBlob(buildBlob(next, [], [])), initialTab ?? 'rank');
     },
@@ -3001,6 +3057,10 @@ export function App() {
         onStartSectionResort={startSectionResort}
         onMoveFrozen={doMoveFrozen}
         onCancelSectionResort={doCancelSectionResort}
+        onMoveToUnplaced={doMoveToUnplaced}
+        onPlaceUnplaced={doPlaceUnplaced}
+        onHideUnplaced={doHideUnplaced}
+        onAddAsUnplaced={doAddAsUnplaced}
       />
       </>
     );
@@ -3049,6 +3109,10 @@ export function App() {
         onOpenVersionHistory={openVersionHistory}
         onStartSectionResort={startSectionResort}
         onCancelSectionResort={doCancelSectionResort}
+        onMoveToUnplaced={doMoveToUnplaced}
+        onPlaceUnplaced={doPlaceUnplaced}
+        onHideUnplaced={doHideUnplaced}
+        onAddAsUnplaced={doAddAsUnplaced}
       />
       </>
     );

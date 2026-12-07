@@ -159,7 +159,7 @@ interface Props {
   onResumeActive: () => void;
   onStartScratch: (items: Item[], initialTab?: TabId) => void;
   onStartPreranked: (
-    args: { sublists: Item[][]; extras: Item[] },
+    args: { sublists: Item[][]; extras: Item[]; unplaced?: Item[] },
     initialTab?: TabId,
   ) => void;
   /**
@@ -169,7 +169,7 @@ interface Props {
    * Chosen via the Start Sort split-button's "Insertion sort" option.
    */
   onStartInsertion: (
-    args: { sublists: Item[][]; extras: Item[] },
+    args: { sublists: Item[][]; extras: Item[]; unplaced?: Item[] },
     initialTab?: TabId,
   ) => void;
   /**
@@ -177,9 +177,9 @@ interface Props {
    * frozen `sorted[]` of an insertion-mode slot. The user can later
    * "+ Add items" on RESULT to binary-insert new items.
    */
-  onStartAlreadySorted: (items: Item[], initialTab?: TabId) => void;
+  onStartAlreadySorted: (items: Item[], initialTab?: TabId, unplaced?: Item[]) => void;
   /** Walk a pre-ranked list front-to-back, confirming or correcting order. */
-  onStartConfirmation: (items: Item[], initialTab?: TabId) => void;
+  onStartConfirmation: (items: Item[], initialTab?: TabId, unplaced?: Item[]) => void;
   /** True while a prior slot is loaded in memory — editing START should park it. */
   hasLoadedSession: boolean;
   /** Called on first meaningful START input while `hasLoadedSession` is true. */
@@ -310,13 +310,27 @@ export const StartScreen = forwardRef<StartScreenHandle, Props>(function StartSc
    * `buildSortInputFromStaged`, never reach the engine). Different
    * from `clearAllStaged` which is a hard delete with no undo.
    */
-  const toggleStagedGroupRemoval = useCallback((id: string) => {
-    setStaged((prev) =>
-      prev.map((g) =>
-        g.id === id ? { ...g, markedForRemoval: !g.markedForRemoval } : g,
-      ),
-    );
-  }, []);
+  const toggleStagedGroupRemoval = useCallback(
+    (id: string, rangeIds: readonly string[] = []) => {
+      setStaged((prev) => {
+        const mark = !prev.find((g) => g.id === id)?.markedForRemoval;
+        const ids = new Set([id, ...rangeIds]);
+        return prev.map((g) => (ids.has(g.id) ? { ...g, markedForRemoval: mark } : g));
+      });
+    },
+    [],
+  );
+
+  const toggleStagedGroupUnplaced = useCallback(
+    (id: string, rangeIds: readonly string[] = []) => {
+      setStaged((prev) => {
+        const unplaced = !prev.find((g) => g.id === id)?.unplaced;
+        const ids = new Set([id, ...rangeIds]);
+        return prev.map((g) => (ids.has(g.id) ? { ...g, unplaced } : g));
+      });
+    },
+    [],
+  );
 
   const clearAllStaged = useCallback(() => {
     setStaged([]);
@@ -337,14 +351,17 @@ export const StartScreen = forwardRef<StartScreenHandle, Props>(function StartSc
    * that defence cheap if a future caller forgets.
    */
   const toggleStagedItemRemoval = useCallback(
-    (groupId: string, itemId: ItemId) => {
+    (groupId: string, itemId: ItemId, _index?: number, rangeIds: readonly ItemId[] = []) => {
       setStaged((prev) =>
         prev.map((g) => {
           if (g.id !== groupId) return g;
           const cur = g.markedItemIds;
           const next = new Set(cur ?? []);
-          if (next.has(itemId)) next.delete(itemId);
-          else next.add(itemId);
+          const mark = !next.has(itemId);
+          for (const id of [itemId, ...rangeIds]) {
+            if (mark) next.add(id);
+            else next.delete(id);
+          }
           // Drop the field entirely when empty so the group's JSON
           // shape stays trim — no { markedItemIds: Set(0) } artifacts.
           if (next.size === 0) {
@@ -992,12 +1009,14 @@ export const StartScreen = forwardRef<StartScreenHandle, Props>(function StartSc
         onStartConfirmation(
           combinedSortInput.sublists[0],
           initialTab ?? 'rank',
+          combinedSortInput.unplaced,
         );
       } else if (startMode === 'insertion') {
         onStartInsertion(
           {
             sublists: combinedSortInput.sublists,
             extras: combinedSortInput.extras,
+            unplaced: combinedSortInput.unplaced,
           },
           initialTab,
         );
@@ -1006,6 +1025,7 @@ export const StartScreen = forwardRef<StartScreenHandle, Props>(function StartSc
           {
             sublists: combinedSortInput.sublists,
             extras: combinedSortInput.extras,
+            unplaced: combinedSortInput.unplaced,
           },
           initialTab,
         );
@@ -1076,7 +1096,7 @@ export const StartScreen = forwardRef<StartScreenHandle, Props>(function StartSc
           }
           if (tab === 'list' || tab === 'result') {
             if (combinedSortInput.uniqueCount < 1) return false;
-            onStartAlreadySorted(combinedSortInput.sublists[0], tab);
+            onStartAlreadySorted(combinedSortInput.sublists[0], tab, combinedSortInput.unplaced);
             clearDraftState();
             return true;
           }
@@ -1633,6 +1653,7 @@ export const StartScreen = forwardRef<StartScreenHandle, Props>(function StartSc
         staged={staged}
         pending={pendingGroupsForPanel}
         onToggleRemoveGroup={toggleStagedGroupRemoval}
+        onToggleUnplacedGroup={toggleStagedGroupUnplaced}
         onToggleRemoveItem={toggleStagedItemRemoval}
         onEditItem={openStagedEdit}
         onClearAll={clearAllStaged}

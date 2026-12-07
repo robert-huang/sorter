@@ -47,6 +47,16 @@ export function TrashIcon({ size = 16, ...rest }: IconProps) {
   );
 }
 
+/** Candidates: kept with the sort, not ranked yet. */
+export function UnplacedIcon({ size = 16, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps(size)} {...rest}>
+      <circle cx="12" cy="12" r="9" strokeDasharray="3.2 3" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+
 export function FloppyIcon({ size = 16, ...rest }: IconProps) {
   return (
     <svg {...baseProps(size)} {...rest}>

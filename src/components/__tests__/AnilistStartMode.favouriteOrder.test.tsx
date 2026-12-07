@@ -102,6 +102,23 @@ describe('AnilistStartMode favourite order', () => {
     expect(ranked).toBe(false);
   });
 
+  it('shift-click sets every row between the anchor and the clicked row', async () => {
+    act(() => root.render(<AnilistStartMode dbSyncRevision={0} onAddToStaged={vi.fn()} />));
+    await flush();
+    act(() => button(/Use cached favourites/).click());
+    await flush();
+    const rows = [...container.querySelectorAll('label.anilist-start-preview-row')];
+    const boxes = rows.map((r) => r.querySelector('input')!);
+    const start = boxes.map((b) => b.checked);
+    act(() => boxes[0]!.click());
+    act(() => {
+      rows[2]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, shiftKey: true }));
+      boxes[2]!.click();
+    });
+    const want = !start[2];
+    expect(boxes.map((b) => b.checked)).toEqual([want, want, want]);
+  });
+
   it('stages favourites unranked by default', async () => {
     const [, , ranked] = await stageCachedFavourites(false);
     expect(ranked).toBe(false);

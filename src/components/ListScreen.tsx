@@ -9,6 +9,9 @@ import {
 import { getPair, getRanking } from '../lib/engine';
 import { frozenSectionIds, sectionResortLabel } from '../lib/sectionResortShape';
 import { SectionResortModal } from './SectionResortModal';
+import { unplacedIdsOf } from '../lib/unplacedShape';
+import { CandidatesSection } from './CandidatesSection';
+import { MoveToUnplacedModal } from './MoveToUnplacedModal';
 import {
   getActivePendingId,
   getRemainingIds,
@@ -25,6 +28,7 @@ import type {
   ConfirmationState,
   InsertionState,
   Item,
+  ItemId,
   MergeState,
   SortState,
 } from '../lib/types';
@@ -34,6 +38,7 @@ import { EditItemModal, type EditItemSavePayload } from './EditItemModal';
 import { DetailButtonSlot } from './DetailButton';
 import { REMOVE_ITEM_TOOLTIP } from './ItemCard';
 import { RemoveGlyph } from './RemoveGlyph';
+import { UnplacedIcon } from './icons';
 import { ItemThumb } from './ItemThumb';
 import { reorderKeepingControlPosition } from './reorderScrollH';
 import {
@@ -220,6 +225,7 @@ function HiddenItemsSection({
   onReinsert,
   onRestoreHidden,
   onForget,
+  onMoveToCandidates,
 }: {
   /** Section re-sort: hidden ids outside the range offer both Restore (in place) and Reinsert (into the re-sort). */
   frozenIds: Set<string>;
@@ -236,6 +242,8 @@ function HiddenItemsSection({
   onReinsert: (id: string) => void;
   onRestoreHidden: (id: string) => void;
   onForget: (id: string) => void;
+  /** Finished sorts only: moves a hidden item to the candidates. */
+  onMoveToCandidates?: (id: string) => void;
 }) {
   const [open, setOpen] = useState(true);
   if (ids.length === 0) return null;
@@ -335,6 +343,14 @@ function HiddenItemsSection({
                     </span>
                     ) : (
                     <span className="actions">
+                      {canAct && onMoveToCandidates && (
+                        <LabeledIconButton
+                          glyph={<UnplacedIcon size={13} />}
+                          label="Candidate"
+                          onClick={() => onMoveToCandidates(id)}
+                          title="Keep with the sort as a candidate, unranked"
+                        />
+                      )}
                       {canAct && useRestore && (
                         <LabeledIconButton
                           glyph={<CircularArrowGlyph direction="counterclockwise" />}
@@ -375,7 +391,7 @@ function HiddenItemsSection({
                         title={
                           inRanking
                             ? 'Remove from the sort entirely'
-                            : 'Clear from hidden count'
+                            : 'Clear from hidden'
                         }
                       />
                     </span>
@@ -473,6 +489,13 @@ interface Props {
   onMoveFrozen?: (id: string, dir: -1 | 1) => void;
   /** Section re-sort: put the ranking back as it was before the re-sort. */
   onCancelSectionResort?: () => void;
+  /** Finished sorts: take ranked items out into the Candidates section (one undo step). */
+  onMoveToUnplaced?: (ids: ItemId[]) => void;
+  onPlaceUnplaced?: (id: ItemId) => void;
+  /** Moves a candidate to Hidden items. */
+  onHideUnplaced?: (id: ItemId) => void;
+  /** Finished sorts: add items as candidates, with no comparisons. */
+  onAddAsUnplaced?: (items: Item[]) => void;
 }
 
 /**
@@ -1259,6 +1282,10 @@ export function ListScreen(props: Props) {
   const rankingSlots = useMemo(() => rankingSlotIds(state), [state]);
   const activeRankingSlots = useMemo(() => activeRankingIds(state), [state]);
   const hiddenIds = useMemo(() => hiddenIdsInDisplayOrder(state), [state]);
+  const candidates = useMemo(
+    () => unplacedIdsOf(state).map((id) => items[id]!),
+    [state, items],
+  );
   const hiddenSet = useMemo(() => new Set(state.hidden), [state.hidden]);
   const frozenIds = useMemo(() => frozenSectionIds(state.section), [state.section]);
   const [frozenEditId, setFrozenEditId] = useState<string | null>(null);
@@ -1358,6 +1385,12 @@ export function ListScreen(props: Props) {
           otherIds={frozenOtherIds}
         />
       )}
+      <CandidatesSection
+        className="list-candidates"
+        items={candidates}
+        onPlace={props.onPlaceUnplaced}
+        onHide={props.onHideUnplaced}
+      />
       <HiddenItemsSection
         frozenIds={frozenIds}
         ids={hiddenIds}
@@ -1370,6 +1403,11 @@ export function ListScreen(props: Props) {
         onReinsert={props.onReinsertHidden}
         onRestoreHidden={props.onRestoreHidden}
         onForget={props.onForgetHidden}
+        onMoveToCandidates={
+          state.done && props.onMoveToUnplaced
+            ? (id) => props.onMoveToUnplaced!([id])
+            : undefined
+        }
       />
     </div>
   );
@@ -1397,9 +1435,12 @@ function MergeListView({
   onReturnToPending,
   onReorderInsertTarget,
   onStartSectionResort,
+  onMoveToUnplaced,
+  onAddAsUnplaced,
 }: Props & { state: MergeState }) {
   const [addOpen, setAddOpen] = useState(false);
   const [sectionOpen, setSectionOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const finalRanking = useMemo(
     () =>
       getRanking(state)
@@ -1612,7 +1653,31 @@ function MergeListView({
             Re-sort a section
           </button>
         )}
+        {state.done && onMoveToUnplaced && (
+          <button
+            className="btn"
+            onClick={() => setMoveOpen(true)}
+            disabled={finalRanking.length === 0}
+            title="Take items out of the ranking without removing them; place them again later"
+          >
+            Move to candidate list
+          </button>
+        )}
       </div>
+
+      {moveOpen && onMoveToUnplaced && (
+        <MoveToUnplacedModal
+          ranking={finalRanking}
+          hidden={hiddenIdsInDisplayOrder(state).flatMap((id) =>
+            state.items[id] ? [state.items[id]!] : [],
+          )}
+          onCancel={() => setMoveOpen(false)}
+          onMove={(ids) => {
+            setMoveOpen(false);
+            onMoveToUnplaced(ids);
+          }}
+        />
+      )}
 
       {sectionOpen && onStartSectionResort && (
         <SectionResortModal
@@ -1649,6 +1714,14 @@ function MergeListView({
             onAddSlotImports(batches);
             setAddOpen(false);
           }}
+          onAddAsUnplaced={
+            state.done && onAddAsUnplaced
+              ? (items) => {
+                  onAddAsUnplaced(items);
+                  setAddOpen(false);
+                }
+              : undefined
+          }
         />
       )}
 
