@@ -5,6 +5,8 @@ import { Modal } from './Modal';
 
 interface Props {
   ranking: Item[];
+  /** Unranked candidates; kept apart in a ranking link, sorted with the rest in a starting list. */
+  candidates?: readonly Item[];
   slotName?: string;
   onClose: () => void;
 }
@@ -35,7 +37,7 @@ const LONG_URL_WARN_BYTES = 50_000;
  * detects `#share=...` and pops a SharedImportModal offering to import
  * the ranking as a new slot.
  */
-export function ShareLinkModal({ ranking, slotName, onClose }: Props) {
+export function ShareLinkModal({ ranking, candidates = [], slotName, onClose }: Props) {
   // Default to 'ranking' since that's the legacy behavior — the user
   // got here from a button labeled "Share this ranking" on the RESULT
   // screen. Template mode is an opt-in flip.
@@ -45,8 +47,8 @@ export function ShareLinkModal({ ranking, slotName, onClose }: Props) {
   // a JSON.stringify + base64); the URL only grows by ~10 bytes for
   // the 'k:"template"' field anyway.
   const encoded = useMemo(
-    () => encodeShareLink(ranking, slotName, kind),
-    [ranking, slotName, kind],
+    () => encodeShareLink(ranking, slotName, kind, candidates),
+    [ranking, slotName, kind, candidates],
   );
   const url = useMemo(() => shareUrlFor(encoded), [encoded]);
   const [copied, setCopied] = useState(false);
@@ -126,7 +128,8 @@ export function ShareLinkModal({ ranking, slotName, onClose }: Props) {
             <strong>Final ranking</strong>
             <span style={{ color: 'var(--text-muted)' }}>
               {' '}&mdash; recipient gets the items in your sorted order as a
-              completed sort. Best when you want to show off the result.
+              completed sort{candidates.length > 0 && ', with your candidates kept unranked'}. Best
+              when you want to show off the result.
             </span>
           </span>
         </label>

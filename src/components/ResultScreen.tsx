@@ -97,7 +97,8 @@ interface Props {
 }
 
 
-function buildCsv(items: Item[]): string {
+/** Ranked rows, then candidate rows marked by a fourth `candidate` cell. */
+export function buildCsv(items: Item[], candidates: readonly Item[] = []): string {
   const escape = (v: string | undefined): string => {
     if (v === undefined) return '';
     if (/[",\n]/.test(v)) {
@@ -105,9 +106,22 @@ function buildCsv(items: Item[]): string {
     }
     return v;
   };
-  return items
-    .map((it) => `${escape(it.label)},${escape(it.url)},${escape(it.imageUrl)}`)
-    .join('\n');
+  const row = (it: Item): string => `${escape(it.label)},${escape(it.url)},${escape(it.imageUrl)}`;
+  return [...items.map(row), ...candidates.map((it) => `${row(it)},candidate`)].join('\n');
+}
+
+/** The ranking as a numbered Markdown list, then any candidates as a bulleted section. */
+export function buildMarkdown(items: Item[], candidates: readonly Item[] = []): string {
+  const ranked = items.map((it, i) => `${i + 1}. ${it.label}`).join('\n');
+  if (candidates.length === 0) return ranked;
+  return `${ranked}\n\n**Candidates**\n${candidates.map((it) => `- ${it.label}`).join('\n')}`;
+}
+
+/** One label per line, then any candidates under a "Candidates" line. */
+export function buildText(items: Item[], candidates: readonly Item[] = []): string {
+  const ranked = items.map((it) => it.label).join('\n');
+  if (candidates.length === 0) return ranked;
+  return `${ranked}\n\nCandidates\n${candidates.map((it) => it.label).join('\n')}`;
 }
 
 function downloadText(text: string, filename: string, mime: string): void {
@@ -224,9 +238,9 @@ export function ResultScreen({
     .filter(Boolean);
   const hiddenIds = state.hidden;
 
-  const md = ranking.map((it, i) => `${i + 1}. ${it.label}`).join('\n');
-  const txt = ranking.map((it) => it.label).join('\n');
-  const csv = buildCsv(ranking);
+  const md = buildMarkdown(ranking, unplaced);
+  const txt = buildText(ranking, unplaced);
+  const csv = buildCsv(ranking, unplaced);
 
   async function copy(value: string, label: 'csv' | 'md' | 'txt'): Promise<void> {
     try {
@@ -547,6 +561,7 @@ export function ResultScreen({
       {shareOpen && (
         <ShareLinkModal
           ranking={ranking}
+          candidates={unplaced}
           slotName={slotName}
           onClose={() => setShareOpen(false)}
         />

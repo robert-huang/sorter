@@ -604,6 +604,8 @@ Notes:
 On the RESULT tab of a completed sort, the **Share link** button generates a URL that encodes the final ranking in its hash fragment (`#share=<base64url-payload>`). Anyone who opens the link in any browser sees a preview overlay and can import the ranking as a new slot in their own browser.
 
 - **Encodes only the final ranking** — labels, URLs, and image URLs in rank order. Sort history, hidden items, undo ring, and engine state are intentionally NOT included. The recipient gets a frozen, done sort they can re-rank by hitting Start over.
+- **Candidates** travel with a **Final ranking** link in an optional `c` list and arrive as the recipient's candidates; builds that predate it ignore the list. A **Starting list** link adds them to the items the recipient sorts.
+- **Copy and CSV export** on RESULT list candidates after the ranking: Markdown and Text under a **Candidates** heading, and CSV as extra rows whose fourth cell is `candidate`.
 - **Nothing is sent to a server.** The hash fragment never leaves the user's browser unless they paste the URL somewhere else. The encoder runs entirely client-side; the decoder runs entirely client-side at boot.
 - **Size**: the modal shows the payload size in KB and warns above ~50 KB ("may fail to paste in some chat / mail apps") — at that point Download the JSON instead and share the file. Practical ceiling is browser-dependent but generally past 100 KB the hash will still work in URL bars, just not necessarily in every paste destination.
 - **Bad / hand-edited payloads** decode to null; the recipient sees a "share link was broken or unreadable" toast and the bad hash is cleared from the URL so a refresh doesn't keep re-prompting.

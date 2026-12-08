@@ -198,6 +198,43 @@ describe('encodeShareLink / decodeShareLink kind discriminator', () => {
   });
 });
 
+describe('encodeShareLink / decodeShareLink candidates', () => {
+  const candidates: Item[] = [
+    { id: 'd', label: 'Delta', url: 'https://example.com/d' },
+    { id: 'a', label: 'Alpha again' },
+  ];
+  const wire = (encoded: string) => {
+    const padded = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(padded + '='.repeat((4 - (padded.length % 4)) % 4))) as {
+      i: unknown[];
+      c?: unknown[];
+    };
+  };
+
+  it('keeps a ranking’s candidates apart, skipping any that are ranked', () => {
+    const encoded = encodeShareLink(items3, 'Top 3', 'ranking', candidates);
+    const decoded = decodeShareLink(encoded)!;
+    expect(decoded.items).toEqual(items3);
+    expect(decoded.candidates).toEqual([candidates[0]]);
+    expect(wire(encoded).c).toHaveLength(1);
+  });
+
+  it('adds candidates to a starting list’s items', () => {
+    const encoded = encodeShareLink(items3, 'List', 'template', candidates);
+    const decoded = decodeShareLink(encoded)!;
+    expect(decoded.items.map((it) => it.id)).toEqual(['a', 'b', 'c', 'd']);
+    expect(decoded.candidates).toEqual([]);
+    expect('c' in wire(encoded)).toBe(false);
+  });
+
+  it('omits c without candidates, and decodes a ranking of only candidates', () => {
+    expect('c' in wire(encodeShareLink(items3))).toBe(false);
+    const decoded = decodeShareLink(encodeShareLink([], 'Only', 'ranking', candidates))!;
+    expect(decoded.items).toEqual([]);
+    expect(decoded.candidates.map((it) => it.id)).toEqual(['d', 'a']);
+  });
+});
+
 describe('readShareParamFromHash', () => {
   it('extracts the share= value from a hash starting with #', () => {
     expect(readShareParamFromHash('#share=abc')).toBe('abc');

@@ -91,6 +91,8 @@ export function SharedImportModal({ payload, onImport, onDismiss }: Props) {
         <span style={{ color: 'var(--text-muted)' }}>
           {' '}&mdash; {payload.items.length} item
           {payload.items.length === 1 ? '' : 's'}
+          {payload.candidates.length > 0 &&
+            ` + ${payload.candidates.length} candidate${payload.candidates.length === 1 ? '' : 's'}`}
         </span>
       </div>
       {isTemplate ? (

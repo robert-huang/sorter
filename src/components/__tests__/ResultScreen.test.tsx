@@ -4,7 +4,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { initSort, seedAsDoneMerge } from '../../lib/queueMergeSort';
 import type { Item, SortState, SortVersion } from '../../lib/types';
 import { ConfirmSortConfirmModal } from '../ConfirmSortConfirmModal';
-import { ResultScreen } from '../ResultScreen';
+import { addAsUnplaced } from '../../lib/unplaced';
+import { buildCsv, buildMarkdown, buildText, ResultScreen } from '../ResultScreen';
 
 const A: Item = { id: 'a', label: 'A' };
 const B: Item = { id: 'b', label: 'B' };
@@ -121,6 +122,41 @@ describe('ResultScreen Confirm sort entry point', () => {
           value: undefined,
         });
       }
+    }
+  });
+});
+
+describe('ResultScreen exports', () => {
+  const C: Item = { id: 'c', label: 'C, the third', url: 'https://example.com/c' };
+
+  it('lists candidates after the ranking in every format', () => {
+    expect(buildMarkdown([A, B], [C])).toBe('1. A\n2. B\n\n**Candidates**\n- C, the third');
+    expect(buildText([A, B], [C])).toBe('A\nB\n\nCandidates\nC, the third');
+    expect(buildCsv([A, B], [C])).toBe('A,,\nB,,\n"C, the third",https://example.com/c,,candidate');
+  });
+
+  it('leaves the output unchanged without candidates', () => {
+    expect(buildMarkdown([A, B])).toBe('1. A\n2. B');
+    expect(buildText([A, B])).toBe('A\nB');
+    expect(buildCsv([A, B])).toBe('A,,\nB,,');
+  });
+
+  it("copies the sort's candidates", async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const state = addAsUnplaced(seedAsDoneMerge([A, B]), [C])!;
+      act(() => {
+        root.render(<ResultScreen {...resultProps(state)} />);
+      });
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('button[aria-label="Copy as Text"]')!.click();
+      });
+      expect(writeText).toHaveBeenCalledWith('A\nB\n\nCandidates\nC, the third');
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      else Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
     }
   });
 });

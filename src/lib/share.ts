@@ -26,12 +26,17 @@ const SHARE_VERSION = 1;
  *                   finished sort.
  *      'template' = candidate list, no rank; recipient starts a fresh
  *                   sort over these items.
+ *   c: optional candidates (same item shape), kept unranked beside a
+ *      'ranking'. Older builds ignore the field and import the ranking alone.
  */
+type SharedItemV1 = { i: string; l: string; u?: string; m?: string };
+
 interface SharedPayloadV1 {
   v: 1;
   n?: string;
-  i: Array<{ i: string; l: string; u?: string; m?: string }>;
+  i: SharedItemV1[];
   k?: SharedKind;
+  c?: SharedItemV1[];
 }
 
 /**
@@ -50,6 +55,8 @@ export interface SharedRanking {
   name: string;
   items: Item[];
   kind: SharedKind;
+  /** Unranked candidates of a 'ranking'; always empty for a 'template'. */
+  candidates: Item[];
 }
 
 /**
@@ -106,26 +113,31 @@ function fromBase64Url(s: string): string {
  * links produced by older builds remain byte-identical to ones
  * produced by this function. Only template payloads carry the `k`
  * field. Decoders default missing `k` to 'ranking'.
+ *
+ * `candidates` ride along as `c` on a 'ranking'; a 'template' has no rank
+ * to keep them out of, so they join its items for the recipient to sort.
  */
 export function encodeShareLink(
   items: Item[],
   name?: string,
   kind: SharedKind = 'ranking',
+  candidates: readonly Item[] = [],
 ): string {
+  const toWire = (it: Item): SharedItemV1 => {
+    const out: SharedItemV1 = { i: it.id, l: it.label };
+    if (it.url) out.u = it.url;
+    if (it.imageUrl) out.m = it.imageUrl;
+    return out;
+  };
+  const ranked = new Set(items.map((it) => it.id));
+  const extra = candidates.filter((it) => !ranked.has(it.id));
   const payload: SharedPayloadV1 = {
     v: SHARE_VERSION,
-    i: items.map((it) => {
-      const out: { i: string; l: string; u?: string; m?: string } = {
-        i: it.id,
-        l: it.label,
-      };
-      if (it.url) out.u = it.url;
-      if (it.imageUrl) out.m = it.imageUrl;
-      return out;
-    }),
+    i: (kind === 'template' ? [...items, ...extra] : items).map(toWire),
   };
   if (name) payload.n = name;
   if (kind !== 'ranking') payload.k = kind;
+  if (kind === 'ranking' && extra.length > 0) payload.c = extra.map(toWire);
   return toBase64Url(JSON.stringify(payload));
 }
 
@@ -167,14 +179,31 @@ export function decodeShareLink(encoded: string): SharedRanking | null {
   if (!parsed || typeof parsed !== 'object') return null;
   const p = parsed as Partial<SharedPayloadV1>;
   if (p.v !== SHARE_VERSION) return null;
-  if (!Array.isArray(p.i) || p.i.length === 0) return null;
+  if (!Array.isArray(p.i)) return null;
+  if (p.c !== undefined && !Array.isArray(p.c)) return null;
   // `k` is optional. Missing or unrecognized values default to
   // 'ranking' — that's both the original (pre-discriminator) behavior
   // and the safer fallback (recipient sees the items as a sort result
   // rather than starting a sort they didn't ask for).
   const kind: SharedKind = p.k === 'template' ? 'template' : 'ranking';
+  const items = decodeItems(p.i);
+  const decodedCandidates = kind === 'ranking' ? decodeItems(p.c ?? []) : [];
+  if (!items || !decodedCandidates) return null;
+  const ranked = new Set(items.map((it) => it.id));
+  const candidates = decodedCandidates.filter((it) => !ranked.has(it.id));
+  if (items.length === 0 && candidates.length === 0) return null;
+  return {
+    name: typeof p.n === 'string' && p.n.length > 0 ? p.n : 'Shared sort',
+    items,
+    kind,
+    candidates,
+  };
+}
+
+/** Wire items as `Item`s; null when any entry is malformed. */
+function decodeItems(entries: unknown[]): Item[] | null {
   const items: Item[] = [];
-  for (const entry of p.i) {
+  for (const entry of entries) {
     if (!entry || typeof entry !== 'object') return null;
     const e = entry as { i?: unknown; l?: unknown; u?: unknown; m?: unknown };
     if (typeof e.i !== 'string' || e.i.length === 0) return null;
@@ -186,11 +215,7 @@ export function decodeShareLink(encoded: string): SharedRanking | null {
     if (e.m) it.imageUrl = e.m;
     items.push(it);
   }
-  return {
-    name: typeof p.n === 'string' && p.n.length > 0 ? p.n : 'Shared sort',
-    items,
-    kind,
-  };
+  return items;
 }
 
 /**

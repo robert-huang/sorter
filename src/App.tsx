@@ -1741,7 +1741,7 @@ export function App() {
         const session: SavedSession = { state: next, undoRing: [], versions: [] };
         adoptNewSession(session, payload.name, 'rank');
       } else {
-        const next = seedAsDoneMerge(payload.items);
+        const next = withStartUnplaced(seedAsDoneMerge(payload.items), payload.candidates);
         const session: SavedSession = { state: next, undoRing: [], versions: [] };
         adoptNewSession(session, payload.name, 'result');
       }
