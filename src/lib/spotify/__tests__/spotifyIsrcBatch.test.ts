@@ -8,6 +8,7 @@ import { _setSpotifyTrackIsrcPersistenceForTesting } from '../spotifyPlaylistCac
 import {
   TRACK_ISRC_STORAGE_KEY,
   _clearTrackIsrcStoreForTesting,
+  clearTrackPlayability,
   getCachedTrackIsrc,
   getTrackPlayableSnapshot,
   hydrateTrackIsrcStore,
@@ -141,6 +142,19 @@ describe('fetchSpotifyIsrcByTrackIds', () => {
     expect(trackPersistence.snapshot()).toEqual([
       { trackId: 'cached-track', isrc: 'USRC111', playable: false },
     ]);
+  });
+
+  it('clears playability but keeps ISRCs', async () => {
+    await mergeTrackIsrcsIntoStore(
+      new Map([['cached-track', 'USRC111']]),
+      new Map([['cached-track', false]]),
+    );
+
+    await clearTrackPlayability();
+
+    expect(getTrackPlayableSnapshot().size).toBe(0);
+    expect(getCachedTrackIsrc('cached-track')).toBe('USRC111');
+    expect(trackPersistence.snapshot()).toEqual([{ trackId: 'cached-track', isrc: 'USRC111' }]);
   });
 
   it('keeps a relinked result under the requested id with its own ISRC', async () => {

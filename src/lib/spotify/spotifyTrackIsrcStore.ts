@@ -151,6 +151,23 @@ export function getTrackPlayableSnapshot(): ReadonlyMap<string, boolean> {
   return new Map(Object.entries(trackPlayableStore));
 }
 
+/**
+ * Forget market playability (it belongs to the signed-in account) but keep ISRCs.
+ * The next lookup refetches each track once.
+ */
+export async function clearTrackPlayability(): Promise<void> {
+  await hydrateTrackIsrcStore();
+  if (Object.keys(trackPlayableStore).length === 0) {
+    return;
+  }
+  trackPlayableStore = {};
+  refreshTrackIsrcDemand();
+  const store = getMemoryStore();
+  await putSpotifyTrackIsrcs(
+    Object.entries(store).map(([trackId, isrc]) => ({ trackId, isrc })),
+  );
+}
+
 /** True until both the ISRC and the market playability are cached. */
 export function isTrackLookupMissing(trackId: string): boolean {
   return !getMemoryStore()[trackId] || trackPlayableStore[trackId] === undefined;

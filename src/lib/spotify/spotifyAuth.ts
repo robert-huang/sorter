@@ -18,6 +18,7 @@ import {
   PLAYLIST_STORAGE_KEY,
 } from './spotifyPlaylist';
 import { stopPlaylistIsrcBackfill } from './spotifyPlaylistIsrcBackfill';
+import { clearTrackPlayability } from './spotifyTrackIsrcStore';
 
 const ENV = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env) ?? {};
 const SPOTIFY_CLIENT_ID: string = ENV.VITE_SPOTIFY_CLIENT_ID ?? '';
@@ -474,6 +475,9 @@ export function signOutSpotify(): void {
   stopPlaylistIsrcBackfill();
   void clearPlaylistCache().catch(() => {
     /* The next sign-in can retry clearing unavailable durable storage. */
+  });
+  void clearTrackPlayability().catch(() => {
+    /* Stale playability only colours dots until the next sign-out retries. */
   });
   try {
     localStorage.removeItem(SPOTIFY_AUTH_STORAGE_KEY);
