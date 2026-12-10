@@ -5,11 +5,9 @@ import {
   _clearSpotifyAuthForTesting,
   decodeSpotifyOAuthState,
   encodeSpotifyOAuthState,
-  ensureSpotifyAccountCountry,
   getStoredSpotifyAuth,
   isSpotifyOAuthCallbackMessage,
 } from '../spotifyAuth';
-import { spotifyApiFetch } from '../spotifyApi';
 
 vi.mock('../spotifyApi', () => ({
   clearSpotifyApiBans: vi.fn(),
@@ -40,29 +38,52 @@ describe('spotifyAuth helpers', () => {
     expect(isSpotifyOAuthCallbackMessage({ type: 'other' })).toBe(false);
   });
 
-  it('hydrates and stores the account country for legacy auth state', async () => {
+  it('keeps the saved country when a token refresh profile has none', async () => {
+    vi.stubEnv('VITE_SPOTIFY_CLIENT_ID', 'client');
+    vi.resetModules();
+    const auth = await import('../spotifyAuth');
+    const api = await import('../spotifyApi');
     localStorage.setItem(
-      SPOTIFY_AUTH_STORAGE_KEY,
+      auth.SPOTIFY_AUTH_STORAGE_KEY,
       JSON.stringify({
-        accessToken: 'token',
+        accessToken: 'old',
         refreshToken: 'refresh',
-        expiresAt: Date.now() + 60_000,
+        expiresAt: 0,
         displayName: 'Robert',
         spotifyUserId: 'user',
-        scope: SPOTIFY_SCOPES,
+        country: 'CA',
+        scope: auth.SPOTIFY_SCOPES,
       }),
     );
-    vi.mocked(spotifyApiFetch).mockResolvedValue({
+    const fetchMock = vi.fn(async () => ({
       ok: true,
-      json: async () => ({
-        id: 'user',
-        display_name: 'Robert',
-        country: 'ca',
-      }),
+      json: async () => ({ access_token: 'new', expires_in: 3600 }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.mocked(api.spotifyApiFetch).mockResolvedValue({
+      ok: true,
+      json: async () => ({}),
     } as Response);
 
-    await expect(ensureSpotifyAccountCountry('token')).resolves.toBe('CA');
-    expect(getStoredSpotifyAuth()?.country).toBe('CA');
+    const listener = vi.fn();
+    const unsubscribe = auth.subscribeSpotifyAuth(listener);
+
+    try {
+      await expect(auth.ensureSpotifyAccessToken()).resolves.toBe('new');
+      expect(auth.getStoredSpotifyAuth()).toMatchObject({
+        accessToken: 'new',
+        displayName: 'Robert',
+        spotifyUserId: 'user',
+        country: 'CA',
+      });
+      // The profile changed nothing, so only the new-token write notifies.
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+      auth._clearSpotifyAuthForTesting();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 
   it.each([

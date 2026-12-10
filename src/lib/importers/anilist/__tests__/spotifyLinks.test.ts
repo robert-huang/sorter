@@ -99,15 +99,34 @@ describe('spotifyLinks', () => {
     expect(picked?.url).toBe(
       'https://open.spotify.com/track/21ZIz2UxWyNqyo8IVRcpN8',
     );
-    expect(isSpotifyUnavailableInMarket(picked?.availableMarkets ?? undefined, 'TW')).toBe(
-      false,
-    );
   });
 
-  it('checks song availability against the Spotify account market', () => {
-    expect(isSpotifyUnavailableInMarket(['JP'], 'CA')).toBe(true);
-    expect(isSpotifyUnavailableInMarket(['CA', 'JP'], 'CA')).toBe(false);
-    expect(isSpotifyUnavailableInMarket(undefined, 'CA')).toBe(false);
+  it('marks a song unavailable only when Spotify reported every track unplayable', () => {
+    const row = {
+      spotifyTrackIds: ['AAAAAAAAAAAAAAAAAAAAAA'],
+      spotifyUrl: 'https://open.spotify.com/track/BBBBBBBBBBBBBBBBBBBBBQ',
+    };
+    const bothUnplayable = new Map([
+      ['AAAAAAAAAAAAAAAAAAAAAA', false],
+      ['BBBBBBBBBBBBBBBBBBBBBQ', false],
+    ]);
+    expect(isSpotifyUnavailableInMarket(row, bothUnplayable)).toBe(true);
+    expect(
+      isSpotifyUnavailableInMarket(
+        row,
+        new Map([
+          ['AAAAAAAAAAAAAAAAAAAAAA', false],
+          ['BBBBBBBBBBBBBBBBBBBBBQ', true],
+        ]),
+      ),
+    ).toBe(false);
+    expect(
+      isSpotifyUnavailableInMarket(row, new Map([['AAAAAAAAAAAAAAAAAAAAAA', false]])),
+    ).toBe(false);
+    expect(isSpotifyUnavailableInMarket({ spotifyTrackIds: [], spotifyUrl: null }, bothUnplayable)).toBe(
+      false,
+    );
+    expect(isSpotifyUnavailableInMarket(row, undefined)).toBe(false);
   });
 
   it('strips attribution metadata from selected spotify links', () => {

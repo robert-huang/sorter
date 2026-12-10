@@ -123,7 +123,7 @@ describe('collectNewPlaylistSongs', () => {
           show: { id: 1, title: 'A' },
           rows: [
             makeRow({ type: 'Insert', spotifyTrackIds: ['a-ins'] }),
-            makeRow({ spotifyTrackIds: ['a-op'], spotifyAvailableMarkets: ['JP'] }),
+            makeRow({ spotifyTrackIds: ['a-op'] }),
           ],
         },
         { show: { id: 2, title: 'Empty' }, rows: [makeRow({ spotifyTrackIds: [] })] },
@@ -135,7 +135,10 @@ describe('collectNewPlaylistSongs', () => {
           ],
         },
       ],
-      'CA',
+      new Map([
+        ['a-op', false],
+        ['b-ed', true],
+      ]),
     );
     expect(result.trackIds).toEqual(['a-op', 'a-ins', 'b-ed']);
     expect(result.showCount).toBe(2);

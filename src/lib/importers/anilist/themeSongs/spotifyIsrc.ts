@@ -8,12 +8,24 @@ import { ensureSpotifyAccessToken } from '../../../spotify/spotifyAuth';
 import {
   getCachedTrackIsrc,
   hydrateTrackIsrcStore,
+  isTrackLookupMissing,
   mergeTrackIsrcsIntoStore,
 } from '../../../spotify/spotifyTrackIsrcStore';
 
 type SpotifyTrackResponse = {
   id?: string;
   external_ids?: { isrc?: string | null };
+  /** Present because requests send `market=from_token`. */
+  is_playable?: boolean;
+  linked_from?: { id?: string } | null;
+};
+
+type SpotifyTrackLookup = {
+  /** The requested id, even when Spotify relinked it to another edition. */
+  id: string;
+  isrc: string | null;
+  /** Playable in the signed-in account's market. */
+  playable: boolean;
 };
 
 /** Parallel `GET /tracks/{id}` lookups (batch `?ids=` removed Feb 2026). */
@@ -31,11 +43,12 @@ export type SpotifyTrackIsrcProgressCallback = (
 async function fetchSpotifyTrackIsrc(
   trackId: string,
   token: string,
-): Promise<{ id: string; isrc: string } | null> {
+): Promise<SpotifyTrackLookup | null> {
   if (isSpotifyApiBanned('tracks')) {
     return null;
   }
-  const url = `https://api.spotify.com/v1/tracks/${encodeURIComponent(trackId)}`;
+  // `/me` no longer returns `country`, so let Spotify apply the account's market itself.
+  const url = `https://api.spotify.com/v1/tracks/${encodeURIComponent(trackId)}?market=from_token`;
   let res: Response;
   try {
     res = await spotifyApiFetch(url, token);
@@ -52,8 +65,13 @@ async function fetchSpotifyTrackIsrc(
   if (!track.id) {
     return null;
   }
-  const isrc = track.external_ids?.isrc;
-  return isrc ? { id: track.id, isrc } : null;
+  // A relinked response describes the substitute edition; keep the requested id's own ISRC.
+  const relinked = Boolean(track.linked_from?.id) && track.id !== trackId;
+  const isrc = relinked
+    ? (getCachedTrackIsrc(trackId) ?? track.external_ids?.isrc ?? null)
+    : (track.external_ids?.isrc ?? null);
+  // Treat a missing flag as playable so the track isn't refetched on every load.
+  return { id: trackId, isrc, playable: track.is_playable !== false };
 }
 
 async function mapWithConcurrency<T, R>(
@@ -101,17 +119,21 @@ export async function fetchSpotifyIsrcByTrackIds(
   }
 
   const out = new Map<string, string>();
+  const playableById = new Map<string, boolean>();
   for (const trackId of uniqueTrackIds) {
     const cached = getCachedTrackIsrc(trackId);
     if (cached) {
       out.set(trackId, cached);
     }
   }
-  onProgress?.({ completed: out.size, total: uniqueTrackIds.length });
+  const uncached = uniqueTrackIds.filter((trackId) => isTrackLookupMissing(trackId));
+  onProgress?.({
+    completed: uniqueTrackIds.length - uncached.length,
+    total: uniqueTrackIds.length,
+  });
 
-  const uncached = uniqueTrackIds.filter((trackId) => !getCachedTrackIsrc(trackId));
   if (uncached.length > 0 && !isSpotifyApiBanned('tracks')) {
-    let completed = out.size;
+    let completed = uniqueTrackIds.length - uncached.length;
     const rows = await mapWithConcurrency(
       uncached,
       TRACK_FETCH_CONCURRENCY,
@@ -125,13 +147,16 @@ export async function fetchSpotifyIsrcByTrackIds(
       },
     );
     for (const row of rows) {
-      if (row) {
+      if (row?.isrc) {
         out.set(row.id, row.isrc);
+      }
+      if (row) {
+        playableById.set(row.id, row.playable);
       }
     }
   }
 
-  await mergeTrackIsrcsIntoStore(out);
+  await mergeTrackIsrcsIntoStore(out, playableById);
   return out;
 }
 

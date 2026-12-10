@@ -3,13 +3,12 @@ import { mergeSpotifyTrackIdSources } from '../lib/importers/anilist/themeSongs/
 import type { MediaThemeSongRow } from '../lib/importers/anilist/themeSongs/types';
 import {
   ensureSpotifyAccessToken,
-  ensureSpotifyAccountCountry,
-  getStoredSpotifyAuth,
   subscribeSpotifyAuth,
 } from '../lib/spotify/spotifyAuth';
 import {
   ensureTrackIsrcsCached,
   getTrackIsrcStoreSnapshot,
+  getTrackPlayableSnapshot,
 } from '../lib/spotify/spotifyTrackIsrcStore';
 import type { SpotifyTrackIsrcProgress } from '../lib/importers/anilist/themeSongs/spotifyIsrc';
 import { useSpotifyApiBan } from './useSpotifyApiBannedUntil';
@@ -40,11 +39,12 @@ export type SpotifyTrackIsrcLookup = {
   lookup: ReadonlyMap<string, string>;
   ready: boolean;
   progress: SpotifyTrackIsrcProgress | null;
-  spotifyCountry: string | null;
+  /** Track id → playable in the signed-in account's market. */
+  trackPlayableById: ReadonlyMap<string, boolean>;
 };
 
 /**
- * Lazily fetches Spotify ISRCs for theme-song track IDs when signed in.
+ * Lazily fetches Spotify ISRCs and market playability for theme-song track IDs when signed in.
  * Used so playlist matching can bridge alternate catalog IDs via ISRC.
  */
 export function useSpotifyTrackIsrcLookup(
@@ -59,9 +59,7 @@ export function useSpotifyTrackIsrcLookup(
   const [lookup, setLookup] = useState(() => getTrackIsrcStoreSnapshot());
   const [ready, setReady] = useState(true);
   const [progress, setProgress] = useState<SpotifyTrackIsrcProgress | null>(null);
-  const [spotifyCountry, setSpotifyCountry] = useState(
-    () => getStoredSpotifyAuth()?.country ?? null,
-  );
+  const [trackPlayableById, setTrackPlayableById] = useState(() => getTrackPlayableSnapshot());
   const [authRevision, setAuthRevision] = useState(0);
 
   useEffect(
@@ -72,7 +70,7 @@ export function useSpotifyTrackIsrcLookup(
   useEffect(() => {
     if (trackIdsKey.length === 0) {
       setLookup(getTrackIsrcStoreSnapshot());
-      setSpotifyCountry(getStoredSpotifyAuth()?.country ?? null);
+      setTrackPlayableById(getTrackPlayableSnapshot());
       setReady(true);
       setProgress(null);
       return;
@@ -87,22 +85,18 @@ export function useSpotifyTrackIsrcLookup(
         return;
       }
       if (!token) {
-        setSpotifyCountry(null);
         setReady(true);
         setProgress(null);
         return;
       }
-      const [map, country] = await Promise.all([
-        ensureTrackIsrcsCached(trackIds, token, (nextProgress) => {
-          if (!cancelled) {
-            setProgress(nextProgress);
-          }
-        }),
-        ensureSpotifyAccountCountry(token),
-      ]);
+      const map = await ensureTrackIsrcsCached(trackIds, token, (nextProgress) => {
+        if (!cancelled) {
+          setProgress(nextProgress);
+        }
+      });
       if (!cancelled) {
         setLookup(map);
-        setSpotifyCountry(country);
+        setTrackPlayableById(getTrackPlayableSnapshot());
         setReady(true);
         setProgress(null);
       }
@@ -113,5 +107,5 @@ export function useSpotifyTrackIsrcLookup(
     };
   }, [authRevision, trackApiBan?.bannedUntil, trackIdsKey]);
 
-  return { lookup, ready, progress, spotifyCountry };
+  return { lookup, ready, progress, trackPlayableById };
 }

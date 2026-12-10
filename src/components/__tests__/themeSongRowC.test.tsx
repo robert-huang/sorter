@@ -28,14 +28,12 @@ afterEach(() => {
 async function renderDot(
   match: PlaylistMatchResult,
   marketUnavailable = false,
-  spotifyCountry?: string,
 ): Promise<void> {
   await act(async () => {
     root.render(
       <ThemeSongPlaylistDot
         match={match}
         marketUnavailable={marketUnavailable}
-        spotifyCountry={spotifyCountry}
       />,
     );
   });
@@ -113,12 +111,11 @@ describe('ThemeSongPlaylistDot', () => {
         },
       },
       true,
-      'CA',
     );
 
     const dot = container.querySelector('.is-market-unavailable');
     expect(dot?.getAttribute('title')).toBe(
-      'In your Spotify playlist at #17, but unavailable in your market (CA)',
+      'In your Spotify playlist at #17, but unavailable in your market',
     );
     expect(container.querySelector('.is-metadata')).toBeNull();
     expect(container.querySelector('.is-in')).toBeNull();
@@ -140,7 +137,6 @@ describe('ThemeSongPlaylistDot', () => {
         },
       },
       true,
-      'TW',
     );
 
     const dot = container.querySelector('.is-metadata');
@@ -211,13 +207,13 @@ describe('ThemeSongRowC', () => {
           row={row}
           playlistMatch={{ status: 'out', metadataMatch: null }}
           showPlaylistMatch={false}
-          spotifyCountry="CA"
+          trackPlayableById={new Map([['6V4ySJsF3NvRfr0XymF8NQ', false]])}
         />,
       );
     });
 
     expect(container.querySelector('.is-market-unavailable')?.getAttribute('title')).toBe(
-      'On Spotify, but unavailable in your market (CA)',
+      'On Spotify, but unavailable in your market',
     );
     expect(container.querySelector('.is-out')).toBeNull();
   });
@@ -277,15 +273,17 @@ describe('ThemeSongRowC playlist edits', () => {
   async function renderRow(
     match: PlaylistMatchResult,
     playlistEditor: ThemeSongPlaylistEditor,
-    spotifyCountry?: string,
+    unplayable = false,
   ): Promise<void> {
     await act(async () => {
       root.render(
         <ThemeSongRowC
-          row={{ ...row, spotifyAvailableMarkets: spotifyCountry ? ['JP'] : undefined }}
+          row={row}
           playlistMatch={match}
           showPlaylistMatch
-          spotifyCountry={spotifyCountry}
+          trackPlayableById={
+            unplayable ? new Map(row.spotifyTrackIds.map((id) => [id, false])) : undefined
+          }
           playlistEditor={playlistEditor}
         />,
       );
@@ -323,11 +321,11 @@ describe('ThemeSongRowC playlist edits', () => {
   });
 
   it('adds an orange song that is not on the playlist, but not one that already is', async () => {
-    await renderRow(OUT, editor(), 'CA');
+    await renderRow(OUT, editor(), true);
     expect(dot().classList).toContain('is-market-unavailable');
     expect(dot().classList).toContain('is-addable');
 
-    await renderRow(IN, editor(), 'CA');
+    await renderRow(IN, editor(), true);
     expect(dot().classList).toContain('is-market-unavailable');
     expect(dot().classList).not.toContain('is-addable');
     expect(dot().classList).not.toContain('is-removable');

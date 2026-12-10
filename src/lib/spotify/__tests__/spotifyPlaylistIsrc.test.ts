@@ -111,7 +111,10 @@ describe('listPlaylistTracksMissingIsrc', () => {
 
 describe('Spotify track ISRC demand', () => {
   it('retains the unresolved theme-track count while lookups are throttled', async () => {
-    await mergeTrackIsrcsIntoStore(new Map([['theme-cached', 'USRC001']]));
+    await mergeTrackIsrcsIntoStore(
+      new Map([['theme-cached', 'USRC001']]),
+      new Map([['theme-cached', true]]),
+    );
     setSpotifyApiBan(
       'tracks',
       Date.now() + 3 * 60 * 60 * 1000,

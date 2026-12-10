@@ -167,7 +167,7 @@ export function collectNewPlaylistSongs(
     show: { id: number; title: string };
     rows: readonly MediaThemeSongRow[];
   }>,
-  spotifyCountry?: string | null,
+  trackPlayableById?: ReadonlyMap<string, boolean>,
 ): NewPlaylistSongs {
   const seen = new Set<string>();
   const trackIds: string[] = [];
@@ -182,7 +182,7 @@ export function collectNewPlaylistSongs(
       }
       seen.add(id);
       trackIds.push(id);
-      const unavailable = isSpotifyUnavailableInMarket(row.spotifyAvailableMarkets, spotifyCountry);
+      const unavailable = isSpotifyUnavailableInMarket(row, trackPlayableById);
       if (unavailable) {
         unavailableCount += 1;
       }

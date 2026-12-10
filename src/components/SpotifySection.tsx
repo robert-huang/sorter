@@ -7,8 +7,7 @@ import {
   signInToSpotify,
   signOutSpotify,
   subscribeSpotifyAuth,
-} from '../lib/spotify/spotifyAuth';
-import { isSpotifyApiBanned } from '../lib/spotify/spotifyApi';
+} from '../lib/spotify/spotifyAuth';import { isSpotifyApiBanned } from '../lib/spotify/spotifyApi';
 import { useSpotifyApiBan } from '../hooks/useSpotifyApiBannedUntil';
 import { useThemeSongDisplayPreferences } from '../hooks/useThemeSongDisplayPreferences';
 import { useSpotifyLocalFileMatchPreference } from '../hooks/useSpotifyLocalFileMatchPreference';
@@ -204,7 +203,6 @@ export function SpotifySection() {
       setAuth(getStoredSpotifyAuth());
     });
   }, []);
-
   useEffect(() => {
     void hydrateSpotifyPlaylistCaches().catch((err: unknown) => {
       setError(err instanceof Error ? err.message : 'Failed to load Spotify playlist cache');

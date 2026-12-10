@@ -86,8 +86,6 @@ type SpotifyProfile = {
 };
 
 const listeners = new Set<() => void>();
-let profileHydrationPromise: Promise<string | null> | null = null;
-
 function emitChange(): void {
   for (const listener of listeners) {
     listener();
@@ -161,8 +159,13 @@ function hasRequiredScopes(scope: string | null | undefined): boolean {
 }
 
 function writeStoredAuth(auth: StoredSpotifyAuth): void {
+  const serialized = JSON.stringify(auth);
   try {
-    localStorage.setItem(SPOTIFY_AUTH_STORAGE_KEY, JSON.stringify(auth));
+    // Listeners restart Spotify lookups, so an unchanged write must not notify them.
+    if (localStorage.getItem(SPOTIFY_AUTH_STORAGE_KEY) === serialized) {
+      return;
+    }
+    localStorage.setItem(SPOTIFY_AUTH_STORAGE_KEY, serialized);
   } catch {
     /* ignore quota */
   }
@@ -298,54 +301,16 @@ async function persistTokensFromResponse(json: TokenResponse): Promise<StoredSpo
     const profileRes = await spotifyApiFetch(`${API_BASE}/me`, auth.accessToken);
     if (profileRes.ok) {
       const profile = (await profileRes.json()) as SpotifyProfile;
-      auth.displayName = profile.display_name ?? null;
-      auth.spotifyUserId = profile.id ?? null;
-      auth.country = profile.country?.toUpperCase() ?? null;
+      auth.displayName = profile.display_name ?? auth.displayName;
+      auth.spotifyUserId = profile.id ?? auth.spotifyUserId;
+      // Development Mode `/me` omits `country`; keep the one saved earlier.
+      auth.country = profile.country?.toUpperCase() ?? auth.country;
       writeStoredAuth(auth);
     }
   } catch {
     /* profile is optional */
   }
   return auth;
-}
-
-export async function ensureSpotifyAccountCountry(
-  accessToken?: string | null,
-): Promise<string | null> {
-  const existing = readStoredAuth();
-  if (existing?.country) {
-    return existing.country;
-  }
-  const token = accessToken ?? (await ensureSpotifyAccessToken());
-  if (!token) {
-    return null;
-  }
-  if (profileHydrationPromise) {
-    return profileHydrationPromise;
-  }
-  profileHydrationPromise = (async () => {
-    try {
-      const profileRes = await spotifyApiFetch(`${API_BASE}/me`, token);
-      if (!profileRes.ok) {
-        return null;
-      }
-      const profile = (await profileRes.json()) as SpotifyProfile;
-      const current = readStoredAuth();
-      if (!current || current.accessToken !== token) {
-        return profile.country?.toUpperCase() ?? null;
-      }
-      current.displayName = profile.display_name ?? current.displayName;
-      current.spotifyUserId = profile.id ?? current.spotifyUserId;
-      current.country = profile.country?.toUpperCase() ?? null;
-      writeStoredAuth(current);
-      return current.country;
-    } catch {
-      return null;
-    }
-  })().finally(() => {
-    profileHydrationPromise = null;
-  });
-  return profileHydrationPromise;
 }
 
 export async function ensureSpotifyAccessToken(now = Date.now()): Promise<string | null> {
@@ -506,7 +471,6 @@ export function signInToSpotify(): Promise<StoredSpotifyAuth> {
 }
 
 export function signOutSpotify(): void {
-  profileHydrationPromise = null;
   stopPlaylistIsrcBackfill();
   void clearPlaylistCache().catch(() => {
     /* The next sign-in can retry clearing unavailable durable storage. */
@@ -535,7 +499,6 @@ export function subscribeSpotifyAuth(listener: () => void): () => void {
 
 /** Test-only reset. */
 export function _clearSpotifyAuthForTesting(): void {
-  profileHydrationPromise = null;
   try {
     localStorage.removeItem(SPOTIFY_AUTH_STORAGE_KEY);
     sessionStorage.removeItem(OAUTH_PENDING_KEY);

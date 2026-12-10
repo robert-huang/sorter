@@ -104,14 +104,19 @@ export function pickSpotifyLink(links: readonly AniplaylistLink[]): string | nul
   return pickSpotifyLinkDetails(links)?.url ?? null;
 }
 
+/**
+ * True when Spotify reported every track for the row as unplayable in the account's market.
+ * Unchecked tracks count as available.
+ */
 export function isSpotifyUnavailableInMarket(
-  availableMarkets: readonly string[] | undefined,
-  spotifyCountry: string | null | undefined,
+  row: { spotifyTrackIds: readonly string[]; spotifyUrl: string | null | undefined },
+  trackPlayableById: ReadonlyMap<string, boolean> | undefined,
 ): boolean {
-  if (!availableMarkets || !spotifyCountry) {
+  if (!trackPlayableById || trackPlayableById.size === 0) {
     return false;
   }
-  return !availableMarkets.includes(spotifyCountry.toUpperCase());
+  const trackIds = mergeSpotifyTrackIdSources(row.spotifyTrackIds, row.spotifyUrl);
+  return trackIds.length > 0 && trackIds.every((id) => trackPlayableById.get(id) === false);
 }
 
 /** Theme-row track IDs plus any `/track/{id}` parsed from the display URL. */

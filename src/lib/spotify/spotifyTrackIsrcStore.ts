@@ -8,6 +8,7 @@ import {
   clearSpotifyTrackIsrcs,
   putSpotifyTrackIsrcs,
   readAllSpotifyTrackIsrcs,
+  type SpotifyTrackIsrcRecord,
 } from './spotifyPlaylistCacheDb';
 
 export const TRACK_ISRC_STORAGE_KEY = 'spotify:track-isrc:v1';
@@ -37,6 +38,8 @@ function readLegacyStore(): TrackIsrcStore {
 }
 
 let trackIsrcStore: TrackIsrcStore | null = null;
+/** Track id → `is_playable` in the signed-in account's market. */
+let trackPlayableStore: Record<string, boolean> = {};
 let trackIsrcHydration: Promise<void> | null = null;
 let demandedTrackIds: string[] = [];
 
@@ -65,7 +68,9 @@ function refreshTrackIsrcDemand(trackIds?: readonly string[]): void {
   const store = getMemoryStore();
   const next: SpotifyTrackIsrcDemand = {
     total: demandedTrackIds.length,
-    missing: demandedTrackIds.filter((trackId) => !store[trackId]).length,
+    missing: demandedTrackIds.filter(
+      (trackId) => !store[trackId] || trackPlayableStore[trackId] === undefined,
+    ).length,
   };
   if (
     next.total === trackIsrcDemand.total &&
@@ -109,11 +114,16 @@ export function hydrateTrackIsrcStore(): Promise<void> {
     const legacyStore = getMemoryStore();
     const durableRecords = await readAllSpotifyTrackIsrcs();
     const mergedStore: TrackIsrcStore = {};
+    const mergedPlayable: Record<string, boolean> = {};
     for (const record of durableRecords) {
       if (record.trackId && record.isrc) {
         mergedStore[record.trackId] = record.isrc;
+        if (typeof record.playable === 'boolean') {
+          mergedPlayable[record.trackId] = record.playable;
+        }
       }
     }
+    trackPlayableStore = { ...mergedPlayable, ...trackPlayableStore };
 
     const migrationRecords = Object.entries(legacyStore)
       .filter(([trackId, isrc]) => mergedStore[trackId] !== isrc)
@@ -137,18 +147,29 @@ export function getTrackIsrcStoreSnapshot(): ReadonlyMap<string, string> {
   return new Map(Object.entries(getMemoryStore()));
 }
 
+export function getTrackPlayableSnapshot(): ReadonlyMap<string, boolean> {
+  return new Map(Object.entries(trackPlayableStore));
+}
+
+/** True until both the ISRC and the market playability are cached. */
+export function isTrackLookupMissing(trackId: string): boolean {
+  return !getMemoryStore()[trackId] || trackPlayableStore[trackId] === undefined;
+}
+
 export async function mergeTrackIsrcsIntoStore(
   isrcById: ReadonlyMap<string, string>,
+  playableById: ReadonlyMap<string, boolean> = new Map(),
 ): Promise<void> {
   if (isrcById.size === 0) {
     return;
   }
   await hydrateTrackIsrcStore();
   const store = getMemoryStore();
-  const changedRecords: { trackId: string; isrc: string }[] = [];
+  const changedRecords: SpotifyTrackIsrcRecord[] = [];
   for (const [trackId, isrc] of isrcById) {
-    if (store[trackId] !== isrc) {
-      changedRecords.push({ trackId, isrc });
+    const playable = playableById.get(trackId) ?? trackPlayableStore[trackId];
+    if (store[trackId] !== isrc || playable !== trackPlayableStore[trackId]) {
+      changedRecords.push(playable === undefined ? { trackId, isrc } : { trackId, isrc, playable });
     }
   }
   if (changedRecords.length > 0) {
@@ -157,8 +178,11 @@ export async function mergeTrackIsrcsIntoStore(
     } catch {
       // Playlist rows still retain fetched ISRCs even if this reusable index cannot persist.
     }
-    for (const { trackId, isrc } of changedRecords) {
+    for (const { trackId, isrc, playable } of changedRecords) {
       store[trackId] = isrc;
+      if (playable !== undefined) {
+        trackPlayableStore[trackId] = playable;
+      }
     }
     refreshTrackIsrcDemand();
   }
@@ -213,10 +237,9 @@ export async function ensureTrackIsrcsCached(
   onProgress?: SpotifyTrackIsrcProgressCallback,
 ): Promise<ReadonlyMap<string, string>> {
   await hydrateTrackIsrcStore();
-  const store = getMemoryStore();
   const uniqueTrackIds = [...new Set(trackIds)];
   refreshTrackIsrcDemand(uniqueTrackIds);
-  const missing = uniqueTrackIds.filter((id) => !store[id]);
+  const missing = uniqueTrackIds.filter((id) => isTrackLookupMissing(id));
   const cachedCount = uniqueTrackIds.length - missing.length;
   onProgress?.({ completed: cachedCount, total: uniqueTrackIds.length });
   if (missing.length > 0 && !isSpotifyApiBanned('tracks')) {
@@ -244,6 +267,7 @@ export async function _clearTrackIsrcStoreForTesting(): Promise<void> {
     /* ignore */
   }
   trackIsrcStore = null;
+  trackPlayableStore = {};
   trackIsrcHydration = null;
   demandedTrackIds = [];
   trackIsrcDemand = { total: 0, missing: 0 };

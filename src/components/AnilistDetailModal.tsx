@@ -374,7 +374,7 @@ export function AnilistDetailModal({
   const {
     lookup: trackIsrcLookup,
     ready: trackIsrcLookupReady,
-    spotifyCountry,
+    trackPlayableById,
   } = useSpotifyTrackIsrcLookup(themeSongRows);
 
   const playlistMatchOptions = useMemo(
@@ -383,12 +383,12 @@ export function AnilistDetailModal({
       isrcLookupReady: trackIsrcLookupReady,
       localFileMatchMode,
       mediaId,
-      spotifyCountry,
+      trackPlayableById,
     }),
     [
       localFileMatchMode,
       mediaId,
-      spotifyCountry,
+      trackPlayableById,
       trackIsrcLookup,
       trackIsrcLookupReady,
     ],
@@ -1246,7 +1246,7 @@ export function AnilistDetailModal({
                                   playlistMatchOptions,
                                 )}
                                 showPlaylistMatch={playlistCache !== null}
-                                spotifyCountry={spotifyCountry}
+                                trackPlayableById={trackPlayableById}
                                 playlistEditor={playlistCache ? playlistEditor : null}
                                 onExclude={(songRow) => void onExcludeThemeSong(songRow)}
                               />

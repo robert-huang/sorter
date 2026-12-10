@@ -9,6 +9,7 @@ import {
   TRACK_ISRC_STORAGE_KEY,
   _clearTrackIsrcStoreForTesting,
   getCachedTrackIsrc,
+  getTrackPlayableSnapshot,
   hydrateTrackIsrcStore,
   mergeTrackIsrcsIntoStore,
 } from '../spotifyTrackIsrcStore';
@@ -54,7 +55,7 @@ describe('fetchSpotifyIsrcByTrackIds', () => {
 
     expect(spotifyApiFetch).toHaveBeenCalledTimes(2);
     expect(spotifyApiFetch).toHaveBeenCalledWith(
-      'https://api.spotify.com/v1/tracks/track-a',
+      'https://api.spotify.com/v1/tracks/track-a?market=from_token',
       'token',
     );
     expect(spotifyApiFetch).not.toHaveBeenCalledWith(
@@ -109,13 +110,55 @@ describe('fetchSpotifyIsrcByTrackIds', () => {
   });
 
   it('skips API calls for IDs already in the local store', async () => {
-    await mergeTrackIsrcsIntoStore(new Map([['cached-track', 'USRC111']]));
+    await mergeTrackIsrcsIntoStore(
+      new Map([['cached-track', 'USRC111']]),
+      new Map([['cached-track', true]]),
+    );
 
     const result = await fetchSpotifyIsrcByTrackIds(['cached-track', 'new-track'], 'token');
 
     expect(spotifyApiFetch).toHaveBeenCalledTimes(1);
     expect(result.get('cached-track')).toBe('USRC111');
     expect(result.get('new-track')).toBe('ISRC-new-track');
+  });
+
+  it('refetches a cached ISRC once to record market playability', async () => {
+    await mergeTrackIsrcsIntoStore(new Map([['cached-track', 'USRC111']]));
+    vi.mocked(spotifyApiFetch).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        id: 'cached-track',
+        external_ids: { isrc: 'USRC111' },
+        is_playable: false,
+      }),
+    } as Response);
+
+    await fetchSpotifyIsrcByTrackIds(['cached-track'], 'token');
+    await fetchSpotifyIsrcByTrackIds(['cached-track'], 'token');
+
+    expect(spotifyApiFetch).toHaveBeenCalledTimes(1);
+    expect(getTrackPlayableSnapshot().get('cached-track')).toBe(false);
+    expect(trackPersistence.snapshot()).toEqual([
+      { trackId: 'cached-track', isrc: 'USRC111', playable: false },
+    ]);
+  });
+
+  it('keeps a relinked result under the requested id with its own ISRC', async () => {
+    vi.mocked(spotifyApiFetch).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        id: 'substitute',
+        external_ids: { isrc: 'ISRC-substitute' },
+        is_playable: true,
+        linked_from: { id: 'original' },
+      }),
+    } as Response);
+
+    const result = await fetchSpotifyIsrcByTrackIds(['original'], 'token');
+
+    expect(result.get('original')).toBe('ISRC-substitute');
+    expect(result.has('substitute')).toBe(false);
+    expect(getTrackPlayableSnapshot().get('original')).toBe(true);
   });
 
   it('migrates the legacy localStorage ISRC map into durable storage', async () => {

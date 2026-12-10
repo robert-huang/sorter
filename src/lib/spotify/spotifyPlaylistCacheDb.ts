@@ -8,6 +8,8 @@ const TRACK_ISRC_STORE = 'trackIsrcs';
 export type SpotifyTrackIsrcRecord = {
   trackId: string;
   isrc: string;
+  /** `is_playable` for the signed-in account's market; missing on records saved before it was fetched. */
+  playable?: boolean;
 };
 
 export type SpotifyPlaylistCachePersistence = {

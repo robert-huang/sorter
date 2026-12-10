@@ -7,19 +7,21 @@ import {
   _clearSpotifyApiBanForTesting,
   setSpotifyApiBan,
 } from '../../lib/spotify/spotifyApi';
-import { ensureTrackIsrcsCached } from '../../lib/spotify/spotifyTrackIsrcStore';
+import {
+  ensureTrackIsrcsCached,
+  getTrackPlayableSnapshot,
+} from '../../lib/spotify/spotifyTrackIsrcStore';
 import { useSpotifyTrackIsrcLookup } from '../useSpotifyTrackIsrcLookup';
 
 vi.mock('../../lib/spotify/spotifyAuth', () => ({
   ensureSpotifyAccessToken: vi.fn(async () => null),
-  ensureSpotifyAccountCountry: vi.fn(async () => null),
-  getStoredSpotifyAuth: vi.fn(() => null),
   subscribeSpotifyAuth: vi.fn(() => () => undefined),
 }));
 
 vi.mock('../../lib/spotify/spotifyTrackIsrcStore', () => ({
   ensureTrackIsrcsCached: vi.fn(),
   getTrackIsrcStoreSnapshot: vi.fn(() => new Map()),
+  getTrackPlayableSnapshot: vi.fn(() => new Map()),
 }));
 
 function makeRow(trackIds: string[]): MediaThemeSongRow {
@@ -53,6 +55,29 @@ afterEach(() => {
 });
 
 describe('useSpotifyTrackIsrcLookup', () => {
+  it('returns market playability after the lookup', async () => {
+    vi.mocked(ensureSpotifyAccessToken).mockResolvedValue('token');
+    vi.mocked(ensureTrackIsrcsCached).mockResolvedValue(new Map());
+    vi.mocked(getTrackPlayableSnapshot)
+      .mockReturnValueOnce(new Map())
+      .mockReturnValue(new Map([['track-a', false]]));
+    let playable: ReadonlyMap<string, boolean> = new Map();
+    function Probe(): null {
+      playable = useSpotifyTrackIsrcLookup([makeRow(['track-a'])]).trackPlayableById;
+      return null;
+    }
+
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(<Probe />);
+    });
+
+    expect(playable.get('track-a')).toBe(false);
+  });
+
   it('does not loop when callers pass a fresh empty array each render', () => {
     function Probe(): null {
       useSpotifyTrackIsrcLookup([]);

@@ -489,7 +489,7 @@ function WeeklyCalendarThemeSongGroups({
                     showMatchOptions,
                   )}
                   showPlaylistMatch={showPlaylistMatch}
-                  spotifyCountry={playlistMatchOptions.spotifyCountry}
+                  trackPlayableById={playlistMatchOptions.trackPlayableById}
                   playlistEditor={showPlaylistMatch ? playlistEditor : null}
                 />
               ))}
@@ -601,7 +601,7 @@ function WeeklyCalendarThemeSongsPanel({
   }
   const newPlaylistSongs = collectNewPlaylistSongs(
     visibleCachedShows,
-    playlistMatchOptions.spotifyCountry,
+    playlistMatchOptions.trackPlayableById,
   );
   const createPlaylistDisabledReason = !spotifySignedIn
     ? 'Sign in to Spotify to create a playlist'
@@ -1205,7 +1205,7 @@ export function WeeklyCalendarPanel({
     lookup: trackIsrcLookup,
     ready: trackIsrcLookupReady,
     progress: trackIsrcLookupProgress,
-    spotifyCountry,
+    trackPlayableById,
   } = useSpotifyTrackIsrcLookup(allCachedThemeRows);
 
   const playlistMatchOptions = useMemo(
@@ -1213,9 +1213,9 @@ export function WeeklyCalendarPanel({
       trackIsrcById: trackIsrcLookup,
       isrcLookupReady: trackIsrcLookupReady,
       localFileMatchMode,
-      spotifyCountry,
+      trackPlayableById,
     }),
-    [localFileMatchMode, spotifyCountry, trackIsrcLookup, trackIsrcLookupReady],
+    [localFileMatchMode, trackPlayableById, trackIsrcLookup, trackIsrcLookupReady],
   );
 
   const chartShows = useMemo(() => {

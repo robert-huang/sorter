@@ -53,7 +53,7 @@ type Props = {
   row: MediaThemeSongRow;
   playlistMatch: PlaylistMatchResult;
   showPlaylistMatch: boolean;
-  spotifyCountry?: string | null;
+  trackPlayableById?: ReadonlyMap<string, boolean>;
   onExclude?: (row: MediaThemeSongRow) => void;
   mediaId?: number;
   animeTitle?: string;
@@ -64,13 +64,11 @@ type Props = {
 export function ThemeSongPlaylistDot({
   match,
   marketUnavailable = false,
-  spotifyCountry,
 }: {
   match: PlaylistMatchResult;
   marketUnavailable?: boolean;
-  spotifyCountry?: string | null;
 }) {
-  return themeSongPlaylistIndicator(match, marketUnavailable, spotifyCountry);
+  return themeSongPlaylistIndicator(match, marketUnavailable);
 }
 
 function metadataMatchTooltip(match: PlaylistMatchResult): string {
@@ -89,17 +87,13 @@ function metadataMatchTooltip(match: PlaylistMatchResult): string {
   return `${prefix}: \n\n${position}${track.title} — ${artists}`;
 }
 
-function marketUnavailableTooltip(
-  match: PlaylistMatchResult,
-  spotifyCountry: string | null | undefined,
-): string {
-  const market = spotifyCountry ? ` (${spotifyCountry})` : '';
+function marketUnavailableTooltip(match: PlaylistMatchResult): string {
   if (match.status === 'in') {
     const position = match.playlistPosition ?? match.metadataMatch?.track.playlistPosition;
     const playlistLocation = position ? ` at #${position}` : '';
-    return `In your Spotify playlist${playlistLocation}, but unavailable in your market${market}`;
+    return `In your Spotify playlist${playlistLocation}, but unavailable in your market`;
   }
-  return `On Spotify, but unavailable in your market${market}`;
+  return 'On Spotify, but unavailable in your market';
 }
 
 type PlaylistDotDescriptor = { modifier: string; tooltip: string };
@@ -107,13 +101,12 @@ type PlaylistDotDescriptor = { modifier: string; tooltip: string };
 function playlistDotDescriptor(
   match: PlaylistMatchResult,
   marketUnavailable: boolean,
-  spotifyCountry?: string | null,
 ): PlaylistDotDescriptor | null {
   const isLocalMetadataMatch = match.metadataMatch?.kind === 'local';
   if (marketUnavailable && !isLocalMetadataMatch) {
     return {
       modifier: 'is-market-unavailable',
-      tooltip: marketUnavailableTooltip(match, spotifyCountry),
+      tooltip: marketUnavailableTooltip(match),
     };
   }
   if (match.metadataMatch) {
@@ -136,9 +129,8 @@ function playlistDotDescriptor(
 function themeSongPlaylistIndicator(
   match: PlaylistMatchResult,
   marketUnavailable = false,
-  spotifyCountry?: string | null,
 ): ReactNode {
-  const dot = playlistDotDescriptor(match, marketUnavailable, spotifyCountry);
+  const dot = playlistDotDescriptor(match, marketUnavailable);
   if (!dot) {
     return null;
   }
@@ -247,20 +239,18 @@ function ThemeSongPlaylistDotSlot({
   match,
   show,
   marketUnavailable,
-  spotifyCountry,
   playlistEditor,
 }: {
   row: MediaThemeSongRow;
   match: PlaylistMatchResult;
   show: boolean;
   marketUnavailable: boolean;
-  spotifyCountry?: string | null;
   playlistEditor?: ThemeSongPlaylistEditor | null;
 }) {
   if (!show && !marketUnavailable) {
     return null;
   }
-  const dot = playlistDotDescriptor(match, marketUnavailable, spotifyCountry);
+  const dot = playlistDotDescriptor(match, marketUnavailable);
   const kind = playlistEditKind(match, playlistEditor);
   return (
     <div className="anilist-detail-theme-song-playlist-dot-slot">
@@ -346,7 +336,7 @@ export function ThemeSongRowC({
   row,
   playlistMatch,
   showPlaylistMatch,
-  spotifyCountry,
+  trackPlayableById,
   onExclude,
   mediaId,
   animeTitle,
@@ -414,10 +404,7 @@ export function ThemeSongRowC({
       <p className="anilist-detail-theme-song-preview-loading">Loading preview…</p>
     ) : null;
   const isInsert = row.type === 'Insert';
-  const marketUnavailable = isSpotifyUnavailableInMarket(
-    row.spotifyAvailableMarkets,
-    spotifyCountry,
-  );
+  const marketUnavailable = isSpotifyUnavailableInMarket(row, trackPlayableById);
   return (
     <li
       className={`anilist-detail-theme-song-item${isInsert ? ' is-insert' : ''}`}
@@ -429,9 +416,8 @@ export function ThemeSongRowC({
         row={row}
         playlistEditor={playlistEditor}
         match={playlistMatch}
-        show={showPlaylistMatch || spotifyCountry != null}
+        show={showPlaylistMatch}
         marketUnavailable={marketUnavailable}
-        spotifyCountry={spotifyCountry}
       />
       <div className="anilist-detail-theme-song-text">
         <ThemeSongBody

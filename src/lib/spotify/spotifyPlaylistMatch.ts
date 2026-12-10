@@ -34,8 +34,8 @@ export type PlaylistMatchOptions = {
   localFileMatchMode?: SpotifyLocalFileMatchMode;
   /** Scope used to invalidate only one show's cached row results. */
   mediaId?: number;
-  /** Spotify account market used for availability indicators. */
-  spotifyCountry?: string | null;
+  /** Track id → playable in the signed-in account's market, for availability indicators. */
+  trackPlayableById?: ReadonlyMap<string, boolean>;
 };
 
 type PlaylistIndex = {
