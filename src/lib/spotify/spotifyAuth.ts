@@ -20,7 +20,7 @@ import {
 import { stopPlaylistIsrcBackfill } from './spotifyPlaylistIsrcBackfill';
 import { clearTrackPlayability } from './spotifyTrackIsrcStore';
 
-const ENV = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env) ?? {};
+const ENV = import.meta.env as Record<string, string | undefined>;
 const SPOTIFY_CLIENT_ID: string = ENV.VITE_SPOTIFY_CLIENT_ID ?? '';
 const CALLBACK_URL_OVERRIDE: string = ENV.VITE_SPOTIFY_OAUTH_CALLBACK_URL ?? '';
 
