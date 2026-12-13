@@ -163,6 +163,7 @@ import {
 } from './components/CloudLibraryModal';
 import { CloudPushConflictModal } from './components/CloudPushConflictModal';
 import { CloudUnlinkConfirmModal } from './components/CloudUnlinkConfirmModal';
+import { CloudPullOverwriteConfirmModal } from './components/CloudPullOverwriteConfirmModal';
 import type { CloudMenuStatus } from './components/SettingsMenu';
 import {
   type AuthState as CloudAuthState,
@@ -182,7 +183,7 @@ import {
   signOut as cloudSignOut,
   subscribeAuthChange as cloudSubscribeAuthChange,
 } from './lib/cloud';
-import { shouldBulkPushCloudSlot } from './lib/cloudSync';
+import { hasUnpushedLocalChanges, shouldBulkPushCloudSlot } from './lib/cloudSync';
 import { GoogleDriveProvider } from './lib/cloud/googleDrive';
 import { InFlightTracker } from './lib/inFlightTracker';
 import { queueBumpChartHandoff } from './lib/bumpChartHandoff';
@@ -461,6 +462,14 @@ export function App() {
   // (cloudId set), so they can choose whether the Drive copy stays or
   // moves to Trash. The opt-IN direction never opens this modal; that
   // path is non-destructive (just sets the local flag).
+  const [cloudPullOverwritePending, setCloudPullOverwritePending] = useState<
+    {
+      changedSlotNames: string[];
+      unchangedCount: number;
+      onConfirmOverwrite: () => void;
+      onPullUnchangedOnly?: () => void;
+    } | null
+  >(null);
   const [cloudUnlinkPending, setCloudUnlinkPending] = useState<
     {
       slotName: string;
@@ -2001,7 +2010,7 @@ export function App() {
    * re-Push the truncated version: leaves the option open for another
    * device with more quota to pull the full version intact.
    */
-  const onCloudPullSlot = useCallback(
+  const pullCloudSlotNow = useCallback(
     (id: string) => {
       if (!autosaveOn) return;
       // Re-entrancy guard: see the matching comment on onCloudPushSlot.
@@ -2138,12 +2147,52 @@ export function App() {
    * in-memory state swapped to the pulled blob automatically by the
    * per-slot handler — no special-case here.
    */
+  const confirmCloudPull = useCallback(
+    (slots: readonly SlotMeta[], bulk: boolean) => {
+      if (!autosaveOn || slots.length === 0) return;
+      const changed = slots.filter(hasUnpushedLocalChanges);
+      const unchanged = slots.filter((slot) => !hasUnpushedLocalChanges(slot));
+      if (changed.length === 0) {
+        for (const slot of slots) pullCloudSlotNow(slot.id);
+        return;
+      }
+      setCloudPullOverwritePending({
+        changedSlotNames: changed.map((slot) => slot.name),
+        unchangedCount: unchanged.length,
+        onConfirmOverwrite: () => {
+          setCloudPullOverwritePending(null);
+          for (const slot of slots) pullCloudSlotNow(slot.id);
+        },
+        onPullUnchangedOnly: bulk
+          ? () => {
+              setCloudPullOverwritePending(null);
+              for (const slot of unchanged) pullCloudSlotNow(slot.id);
+            }
+          : undefined,
+      });
+    },
+    [autosaveOn, pullCloudSlotNow],
+  );
+
+  const onCloudPullSlot = useCallback(
+    (id: string) => {
+      // Save in-memory edits first so they count as local changes.
+      commitLiveVersion();
+      flushAutosave();
+      const slot = readManifest().slots.find((s) => s.id === id);
+      if (slot?.cloudId) confirmCloudPull([slot], false);
+    },
+    [commitLiveVersion, confirmCloudPull],
+  );
+
   const onCloudPullAllSlots = useCallback(() => {
-    const m = readManifest();
-    for (const slot of m.slots) {
-      if (slot.cloudOptIn && slot.cloudId) onCloudPullSlot(slot.id);
-    }
-  }, [onCloudPullSlot]);
+    commitLiveVersion();
+    flushAutosave();
+    confirmCloudPull(
+      readManifest().slots.filter((slot) => slot.cloudOptIn && slot.cloudId),
+      true,
+    );
+  }, [commitLiveVersion, confirmCloudPull]);
 
   // Derive the gear-menu's cloud tier from the live auth state. Pulled
   // out as a useMemo so SettingsMenu's prop identity is stable across
@@ -3464,6 +3513,15 @@ export function App() {
           activeSlotId={manifest.activeId}
           onSignedOut={() => setCloudAuth(cloudGetAuthState())}
           onFolderChanged={() => setCloudAuth(cloudGetAuthState())}
+        />
+      )}
+      {cloudPullOverwritePending && (
+        <CloudPullOverwriteConfirmModal
+          changedSlotNames={cloudPullOverwritePending.changedSlotNames}
+          unchangedCount={cloudPullOverwritePending.unchangedCount}
+          onCancel={() => setCloudPullOverwritePending(null)}
+          onConfirmOverwrite={cloudPullOverwritePending.onConfirmOverwrite}
+          onPullUnchangedOnly={cloudPullOverwritePending.onPullUnchangedOnly}
         />
       )}
       {cloudUnlinkPending && (

@@ -15,6 +15,13 @@ export function deriveCloudSyncState(slot: SlotMeta): CloudSyncState {
   return slot.updatedAt > slot.cloudPushedAt ? 'pending' : 'synced';
 }
 
+/** True when a Pull would overwrite local edits made since the last push or pull. */
+export function hasUnpushedLocalChanges(slot: SlotMeta): boolean {
+  if (!slot.cloudId) return false;
+  if (!slot.cloudPushedAt) return true;
+  return slot.updatedAt > slot.cloudPushedAt;
+}
+
 /** Bulk push only opted-in slots with local changes or no cloud copy yet. */
 export function shouldBulkPushCloudSlot(slot: SlotMeta): boolean {
   return deriveCloudSyncState(slot) === 'pending';

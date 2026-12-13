@@ -3,6 +3,7 @@ import type { CloudSlotMeta } from '../cloud';
 import type { SlotMeta } from '../types';
 import {
   deriveCloudSyncState,
+  hasUnpushedLocalChanges,
   isFullySyncedWithCloudListing,
   shouldBulkPushCloudSlot,
 } from '../cloudSync';
@@ -74,6 +75,31 @@ describe('shouldBulkPushCloudSlot', () => {
           cloudId: undefined,
           cloudPushedAt: undefined,
         }),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('hasUnpushedLocalChanges', () => {
+  it('is false for a synced slot or one without a cloud copy', () => {
+    expect(hasUnpushedLocalChanges(slot())).toBe(false);
+    expect(hasUnpushedLocalChanges(slot({ cloudId: undefined }))).toBe(false);
+  });
+
+  it('is true when edited after the last push or pull', () => {
+    expect(
+      hasUnpushedLocalChanges(slot({ updatedAt: '2024-06-02T00:00:00.000Z' })),
+    ).toBe(true);
+  });
+
+  it('is true when linked but never pushed or pulled', () => {
+    expect(hasUnpushedLocalChanges(slot({ cloudPushedAt: undefined }))).toBe(true);
+  });
+
+  it('ignores opt-in so opted-out linked slots still warn', () => {
+    expect(
+      hasUnpushedLocalChanges(
+        slot({ cloudOptIn: false, updatedAt: '2024-06-02T00:00:00.000Z' }),
       ),
     ).toBe(true);
   });
