@@ -227,13 +227,24 @@ export function scoreMalAniplaylistMatch(mal: ParsedMalTheme, hit: AniplaylistHi
   return score;
 }
 
+function artistGroups(hit: AniplaylistHit): string[][] {
+  return (hit.artists ?? [])
+    .map((artist) => (artist.names ?? []).map((name) => name.trim()).filter(Boolean))
+    .filter((names) => names.length > 0);
+}
+
+function fullestCredits(...groups: (string[][] | undefined)[]): string[][] | undefined {
+  return groups.reduce((best, next) => (next?.length ?? 0) > (best?.length ?? 0) ? next : best);
+}
+
 function hitToPartialRow(hit: AniplaylistHit, sortOrder: number): MediaThemeSongRow {
   const type = normalizeAniplaylistThemeType(hit.song_type, hit.song_key) ?? 'Opening';
   const spotifyLink = pickSpotifyLinkDetails(hit.links ?? []);
   const spotifyUrl = spotifyLink?.url ?? null;
   const trackIds = collectSpotifyTrackIds(hit.links ?? [], hit.other_link_ids, spotifyUrl);
   const primaryTitle = hit.titles[0] ?? hit.song_key;
-  const artist = hit.artists?.[0]?.names?.[0] ?? null;
+  const groups = artistGroups(hit);
+  const artist = groups[0]?.[0] ?? null;
   const resolvedUrl =
     spotifyUrl ??
     buildSpotifySearchUrl(primaryTitle, artist);
@@ -243,7 +254,8 @@ function hitToPartialRow(hit: AniplaylistHit, sortOrder: number): MediaThemeSong
     sortOrder,
     songKey: hit.song_key,
     aniTitles: hit.titles,
-    aniArtists: (hit.artists ?? []).flatMap((a) => a.names ?? []),
+    aniArtists: groups.flat(),
+    aniArtistGroups: groups,
     aniplaylistUrl: hit.short_link,
     displayTitle: primaryTitle,
     displayArtist: artist,
@@ -432,6 +444,7 @@ export function applyAniplaylistRecordingAliases(
     }
     return {
       ...row,
+      aniArtistGroups: fullestCredits(row.aniArtistGroups, ...matchingHits.map(artistGroups)),
       aniTitles: matchingHits.reduce(
         (aliases, hit) => mergeSharedAliases(aliases, hit.titles),
         row.aniTitles,
@@ -479,6 +492,7 @@ function mergeBorrowedSourceRows(
     ...aniplaylistRow,
     ...malRow,
     songKey: aniplaylistRow.songKey,
+    aniArtistGroups: fullestCredits(malRow.aniArtistGroups, aniplaylistRow.aniArtistGroups),
     aniTitles: mergeSharedAliases(malRow.aniTitles, aniplaylistRow.aniTitles),
     aniArtists: mergeSharedAliases(malRow.aniArtists, aniplaylistRow.aniArtists),
     aniplaylistUrl: malRow.aniplaylistUrl ?? aniplaylistRow.aniplaylistUrl,
@@ -557,6 +571,7 @@ function mergeSameRoleSpotifyRows(
     malEpisodes: primary.malEpisodes ?? duplicate.malEpisodes,
     aniTitles: mergeSharedAliases(primary.aniTitles, duplicate.aniTitles),
     aniArtists: mergeSharedAliases(primary.aniArtists, duplicate.aniArtists),
+    aniArtistGroups: fullestCredits(primary.aniArtistGroups, duplicate.aniArtistGroups),
     aniplaylistUrl: primary.aniplaylistUrl ?? duplicate.aniplaylistUrl,
     spotifyUrl,
     spotifyAvailableMarkets: mergeSharedAliases(
@@ -631,6 +646,7 @@ export function borrowSharedSpotifyMetadata(rows: MediaThemeSongRow[]): MediaThe
       ...row,
       aniTitles: mergeSharedAliases(row.aniTitles, donor.aniTitles),
       aniArtists: mergeSharedAliases(row.aniArtists, donor.aniArtists),
+      aniArtistGroups: fullestCredits(row.aniArtistGroups, donor.aniArtistGroups),
       aniplaylistUrl: row.aniplaylistUrl ?? donor.aniplaylistUrl,
       spotifyUrl:
         needsSpotifyMetadata ? (donor.spotifyUrl ?? row.spotifyUrl) : row.spotifyUrl,

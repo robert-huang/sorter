@@ -42,18 +42,18 @@ function comparableKey(s: string): string {
   return normalizeKey(s);
 }
 
-function stringsRoughlyMatch(a: string, b: string): boolean {
-  const na = comparableKey(a);
-  const nb = comparableKey(b);
-  if (!na || !nb) {
-    return false;
-  }
-  return na === nb || na.includes(nb) || nb.includes(na);
+function titleKey(title: string): string {
+  return comparableKey(title).replace(/["“”„‟]/g, "'");
 }
 
 /** Substring / equality match on a single title string pair. */
 export function titlesRoughlyMatch(a: string, b: string): boolean {
-  return stringsRoughlyMatch(a, b);
+  const na = titleKey(a);
+  const nb = titleKey(b);
+  if (!na || !nb) {
+    return false;
+  }
+  return na === nb || na.includes(nb) || nb.includes(na);
 }
 
 const CV_CREDIT_RE = /\(CV:\s*([^)]+)\)/i;
@@ -298,7 +298,7 @@ export function titlesRoughlyMatchAny(
 
 /** Exact title match after romanization fold — used to skip artist for cross-source pairs. */
 export function titlesMatchStrongly(a: string, b: string): boolean {
-  return comparableKey(a) === comparableKey(b);
+  return titleKey(a) === titleKey(b);
 }
 
 export function titlesMatchStronglyAny(
@@ -325,8 +325,8 @@ function titlesCloseEnoughForArtistPairing(
       if (titlesMatchStrongly(hitTitle, malTitle)) {
         return true;
       }
-      const nh = comparableKey(hitTitle);
-      const nm = comparableKey(malTitle);
+      const nh = titleKey(hitTitle);
+      const nm = titleKey(malTitle);
       if (!nh || !nm) {
         continue;
       }

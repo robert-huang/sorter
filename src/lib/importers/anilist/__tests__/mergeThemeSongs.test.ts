@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMalThemes } from '../themeSongs/malThemeParser';
+import { resolveThemeSongArtist } from '../themeSongs/themeSongDisplay';
 import {
   applyAniplaylistRecordingAliases,
   artistsRoughlyMatch,
@@ -46,6 +47,40 @@ describe('sortOrderFromAniplaylistSongKey', () => {
 });
 
 describe('mergeThemeSongs', () => {
+  const ending: AniplaylistHit = {
+    id: 1,
+    anime_id: 99,
+    score: 50,
+    titles: [`Don't Say "Lazy"`],
+    song_key: 'ED',
+    song_type: 'Ending',
+    artists: [
+      { names: ['Sakurakou K-ON Bu', '桜高軽音部'] },
+      { names: ['Ritsu Tainaka', '田井中律 (CV: 佐藤聡美)', '田井中律(CV:佐藤聡美)'] },
+      { names: ['Mio Akiyama', '秋山澪'] },
+    ],
+    links: [{ platform: 'spotify', link: 'https://open.spotify.com/track/2tlFYDs8Uql85FKK5kL7ha' }],
+    other_link_ids: ['77LQNv3wdUvN5sXG9v5H9u'],
+  };
+
+  it.each([`Don't Say "Lazy"`, `Don’t Say “Lazy”`])('merges %s without changing the MAL title', (title) => {
+    const mal = parseMalThemes([], [`"Don't say 'lazy'" by Sakurakou Keion-bu`]);
+    const rows = mergeThemeSongs(mal, [{ ...ending, titles: [title] }]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].displayTitle).toBe(`Don't say 'lazy'`);
+    expect(rows[0].spotifyTrackIds).toEqual(['2tlFYDs8Uql85FKK5kL7ha', '77LQNv3wdUvN5sXG9v5H9u']);
+    expect(resolveThemeSongArtist(rows[0], 'native')).toBe('桜高軽音部, 田井中律 (CV: 佐藤聡美), 秋山澪');
+  });
+
+  it('shows one alias per artist on an unmatched row, falling back per artist', () => {
+    const [row] = mergeThemeSongs([], [{
+      ...ending,
+      artists: [...ending.artists!, { names: ['Guest'] }],
+    }]);
+    expect(resolveThemeSongArtist(row, 'english')).toBe('Sakurakou K-ON Bu, Ritsu Tainaka, Mio Akiyama, Guest');
+    expect(resolveThemeSongArtist(row, 'native')).toBe('桜高軽音部, 田井中律 (CV: 佐藤聡美), 秋山澪, Guest');
+  });
+
   it('outer-joins mal-only and aniplaylist-only rows', () => {
     const mal = parseMalThemes(['"Only MAL" by Singer'], []);
     const aniHit: AniplaylistHit = {

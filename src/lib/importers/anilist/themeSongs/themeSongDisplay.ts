@@ -102,6 +102,18 @@ export function resolveThemeSongArtist(
   mode: ThemeSongNameDisplayMode,
 ): string | null {
   const base = row.displayArtist?.trim() || null;
+  if (row.aniArtistGroups && row.aniArtistGroups.length > 1) {
+    const credits = new Set<string>();
+    for (const aliases of row.aniArtistGroups) {
+      const names = aliases.filter((name) => !isCvCreditLine(name));
+      const preferred = mode === 'native'
+        ? pickBestNativeCandidate(names)
+        : names.find((name) => !containsCjkScript(name));
+      const credit = preferred ?? names[0] ?? aliases[0];
+      if (credit) credits.add(credit);
+    }
+    if (credits.size) return [...credits].join(', ');
+  }
   if (mode === 'english') {
     return base;
   }

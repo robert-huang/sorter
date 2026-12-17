@@ -16,6 +16,10 @@ const WRAPPING_QUOTE_RE = /^["'`\u2018\u2019\u201c\u201d]|["'`\u2018\u2019\u201c
 function stripWrappingQuotes(title: string): string {
   let out = title.trim();
   while (WRAPPING_QUOTE_RE.test(out)) {
+    // After removing the outer wrapper, keep a quoted final phrase (Don't say 'lazy').
+    if (/\S\s+(?:['‘][^'’]+['’]|["“][^"”]+["”])$/u.test(out)) {
+      break;
+    }
     out = out
       .replace(/^["'`\u2018\u2019\u201c\u201d]/, '')
       .replace(/["'`\u2018\u2019\u201c\u201d]$/, '')

@@ -346,7 +346,6 @@ export function ThemeSongRowC({
   const title = resolveThemeSongTitle(row, mode);
   const artist = resolveThemeSongArtist(row, mode);
   const englishTitle = resolveThemeSongTitle(row, 'english');
-  const englishArtist = resolveThemeSongArtist(row, 'english');
   const previewEnabled =
     mediaId != null && typeof animeTitle === 'string' && animeTitle.trim().length > 0;
   const preview = useThemeSongPreview({
@@ -355,7 +354,8 @@ export function ThemeSongRowC({
     animeTitle: animeTitle?.trim() ?? '',
     row,
     songTitle: englishTitle,
-    songArtist: englishArtist,
+    // Keep the original search credit even when the UI lists the entire cast.
+    songArtist: row.displayArtist?.trim() || null,
   });
   const previewFailed = preview.status === 'unavailable' || preview.status === 'error';
   const showFailureFlash = usePreviewFailureFlash(preview.status);

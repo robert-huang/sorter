@@ -18,6 +18,8 @@ export type MediaThemeSongRow = {
   songKey?: string;
   aniTitles?: string[];
   aniArtists?: string[];
+  /** One alias list per credited artist. Older caches only have flat matching aliases. */
+  aniArtistGroups?: string[][];
   aniplaylistUrl?: string;
 
   displayTitle: string;
