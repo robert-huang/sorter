@@ -65,6 +65,8 @@ interface Props {
    */
   autoInsertEnabled: boolean;
   onToggleAutoInsertEnabled: () => void;
+  binarySearchJitter: boolean;
+  onToggleBinarySearchJitter: () => void;
   historyBackGuard: boolean;
   onToggleHistoryBackGuard: () => void;
   /** How version history counts moves. */
@@ -184,6 +186,8 @@ export function SettingsMenu({
   onToggleShowEstimatedRemaining,
   autoInsertEnabled,
   onToggleAutoInsertEnabled,
+  binarySearchJitter,
+  onToggleBinarySearchJitter,
   historyBackGuard,
   onToggleHistoryBackGuard,
   versionMovementMode,
@@ -574,6 +578,17 @@ export function SettingsMenu({
                         onChange={onToggleAutoInsertEnabled}
                       />{' '}
                       Auto-insert skewed pairs
+                    </label>
+                    <label
+                      className="settings-item checkbox"
+                      title="Shift comparisons slightly from the midpoint to reduce repeated matchups. May require slightly more comparisons."
+                    >
+                      <input
+                        type="checkbox"
+                        checked={binarySearchJitter}
+                        onChange={onToggleBinarySearchJitter}
+                      />{' '}
+                      Binary search jitter
                     </label>
                     <div
                       className="filter-chip-range-row settings-option-chips"

@@ -64,6 +64,47 @@ const D: Item = { id: 'd', label: 'D' };
 const F: Item = { id: 'f', label: 'F' };
 const E: Item = { id: 'e', label: 'E' };
 
+describe('binary search jitter across engines', () => {
+  const ranked = Array.from({ length: 100 }, (_, i) => ({ id: String(i), label: String(i) }));
+  const options = { binarySearchJitter: true };
+
+  function start(mode: string): SortState {
+    if (mode === 'auto') return addItem(seedAsDoneMerge(ranked), X, options)!;
+    if (mode === 'manual') return returnToPending(seedAsDoneMerge([...ranked, X]), X.id, options);
+    if (mode === 'confirmation') {
+      let s: SortState = seedConfirmation([...ranked, X]);
+      for (let i = 1; i < ranked.length; i++) s = enginePickLeft(s, options);
+      expect(getPair(s)).toEqual({ leftId: '99', rightId: X.id });
+      return enginePickRight(s, options);
+    }
+    return seedInsertionFromSublists({ sublists: [ranked], extras: [X] }, options).state;
+  }
+
+  it.each(['insertion', 'auto', 'manual', 'confirmation'])(
+    'keeps the displayed %s probe through restore and uses it for the next pick',
+    (mode) => {
+      const initial = start(mode);
+      const pair = getPair(initial)!;
+      expect(pair.leftId).toBe(X.id);
+      expect(pair.rightId).not.toBe('49');
+      const saved = JSON.parse(JSON.stringify(snapshotProgress(initial)));
+      const toggled = pickVisualSide(initial, 'right', { binarySearchJitter: false });
+      expect(getPair(toggled)?.rightId).toBe(String((Number(pair.rightId) - 1) >> 1));
+      let state = normalizeLoadedState(restoreProgress(toggled, saved));
+      expect(getPair(state)).toEqual(pair);
+      const target = 63;
+      for (let i = 0; !state.done && i < 12; i++) {
+        expect(getCompareProgress(state, options).pct).toBeLessThan(100);
+        const probe = Number(getPair(state)!.rightId);
+        state = pickVisualSide(state, target <= probe ? 'right' : 'left', options);
+      }
+      const expected = ranked.map((item) => item.id);
+      expected.splice(target, 0, X.id);
+      expect(getRanking(state)).toEqual(expected);
+    },
+  );
+});
+
 describe('engine dispatch', () => {
   it.each([true, false])('preserves earned progress across merge additions (auto-insert: %s)', (autoInsertEnabled) => {
     const options = { autoInsertEnabled };

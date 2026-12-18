@@ -1,4 +1,5 @@
 import {
+  type InsertOptions,
   adoptInsertFrameResult,
   applyInsertPick,
   getInsertPair as getInsertPairPrimitive,
@@ -129,10 +130,8 @@ export function getPeekLeftOverflowCount(
 }
 
 /**
- * Worst-case comparisons remaining for the entire plan: the current
- * frame's remaining probes plus the per-item cost of every item still
- * waiting in `pending`. Matches the merge engine's monotonic invariant
- * (never undercounts, may overcount).
+ * Estimate the current frame and every pending item using exact bisection.
+ * Jitter can take more probes than this estimate.
  */
 export function comparisonsRemaining(state: InsertionState): number {
   if (state.done) return 0;
@@ -347,6 +346,8 @@ function initializeActiveRun(
 function startActiveRunInsert(
   progress: InsertionProgress,
   insertingId: ItemId,
+  hidden: ReadonlySet<ItemId>,
+  options?: InsertOptions,
 ): InsertResult {
   const lowerAnchor = progress.activeRunAnchor ?? null;
   const upperAnchorId = progress.activeRunUpperAnchorId ?? null;
@@ -355,10 +356,10 @@ function startActiveRunInsert(
       ? progress.sorted.indexOf(upperAnchorId)
       : -1;
   if (upperAnchorIndex < 0) {
-    return startRankAwareInsert(progress.sorted, insertingId, lowerAnchor);
+    return startRankAwareInsert(progress.sorted, insertingId, lowerAnchor, options, hidden);
   }
   const lo = lowerAnchor === null ? 0 : lowerAnchor + 1;
-  return startInsert(progress.sorted, insertingId, lo, upperAnchorIndex - 1);
+  return startInsert(progress.sorted, insertingId, lo, upperAnchorIndex - 1, options, hidden);
 }
 
 /**
@@ -414,7 +415,7 @@ function recordActiveRunLanding(
  *
  * Mutates the passed progress in place; caller owns the undo snapshot.
  */
-function drainPending(progress: InsertionProgress): void {
+function drainPending(progress: InsertionProgress, options?: InsertOptions): void {
   const hidden = new Set(progress.hidden);
   // Convention (matches merge engine's queue → current): when we install
   // a frame, the id is POPPED from pending — it's now "in flight", not
@@ -431,7 +432,7 @@ function drainPending(progress: InsertionProgress): void {
       initializeActiveRun(progress, runId);
       id = progress.pending[0];
     }
-    const res = startActiveRunInsert(progress, id);
+    const res = startActiveRunInsert(progress, id, hidden, options);
     progress.pending.shift();
     if (progress.pendingRunIds) progress.pendingRunIds.shift();
     const frame = adoptInsertFrameResult(res, progress.sorted, hidden, (position) => {
@@ -499,7 +500,7 @@ export function buildInsertionState(args: {
    * the surviving `pending`. Omit for flat / unranked inserts.
    */
   pendingRunIds?: number[];
-}): { state: InsertionState; skipped: ItemId[] } {
+}, options?: InsertOptions): { state: InsertionState; skipped: ItemId[] } {
   const { sortedItems, pendingItems, hidden = [], pendingRunIds } = args;
   const itemsDict: Record<ItemId, Item> = {};
   for (const it of sortedItems) itemsDict[it.id] = it;
@@ -534,7 +535,7 @@ export function buildInsertionState(args: {
     activeRunUpperAnchorId: null,
     activeRunSourceIds: undefined,
   };
-  drainPending(progress);
+  drainPending(progress, options);
   // Set the initial worst-case budget AFTER draining so zero-comparison
   // splices (empty sorted → first insert is free) are already accounted
   // for in the count. Matches initSort's pattern in queueMergeSort.ts.
@@ -555,7 +556,7 @@ export function seedAsSorted(items: Item[]): InsertionState {
  * Options for the from-scratch / pre-ranked insertion-mode START entry
  * points. Mirrors the merge engine's `shuffleAtStart` knob.
  */
-export interface InsertionSeedOptions {
+export interface InsertionSeedOptions extends InsertOptions {
   /**
    * Shuffle the unranked extras before queueing (default true) so paste
    * order doesn't dominate the first comparisons. Pre-ranked sublists
@@ -625,7 +626,7 @@ export function seedInsertionFromSublists(
     sortedItems: seed,
     pendingItems,
     pendingRunIds: hasMultiItemRun ? runIds : undefined,
-  });
+  }, options);
 }
 
 /**
@@ -651,6 +652,7 @@ export function initInsertionSort(
 function applyPick(
   state: InsertionState,
   side: 'left' | 'right',
+  options?: InsertOptions,
 ): InsertionState {
   if (!state.current) return state;
   const hidden = new Set(state.hidden);
@@ -659,19 +661,19 @@ function applyPick(
   if ('done' in visibleFrame) {
     // All probes hidden — splice insertingId at the implied position
     // without charging a comparison; caller already saw no pair.
-    return spliceInsertingAndDrain(state, visibleFrame.position);
+    return spliceInsertingAndDrain(state, visibleFrame.position, options);
   }
   const next = snapshotProgress(state);
   next.current = visibleFrame; // adopt the probe-skipped frame
   const picked = side === 'left' ? 'inserting' : 'sorted';
-  const r = applyInsertPick(visibleFrame, picked, state.sorted.length);
+  const r = applyInsertPick(visibleFrame, picked, state.sorted, options, hidden);
   next.comparisons += 1;
   let splicePosition: number | null = null;
   const frame = adoptInsertFrameResult(r, next.sorted, hidden, (position) => {
     splicePosition = position;
   });
   if (splicePosition !== null) {
-    return spliceInsertingAndDrain({ ...next, items: state.items }, splicePosition);
+    return spliceInsertingAndDrain({ ...next, items: state.items }, splicePosition, options);
   }
   next.current = frame;
   bumpTotalComparisons(next);
@@ -686,6 +688,7 @@ function applyPick(
 function spliceInsertingAndDrain(
   state: InsertionState,
   position: number,
+  options?: InsertOptions,
 ): InsertionState {
   if (!state.current) return state;
   const next = snapshotProgress(state);
@@ -702,16 +705,16 @@ function spliceInsertingAndDrain(
   // No pending.shift here — drainPending already shifted when it
   // installed the frame; the inserting id lived only on `current`.
   next.current = null;
-  drainPending(next);
+  drainPending(next, options);
   bumpTotalComparisons(next);
   return { ...next, items: state.items };
 }
 
-export function pickLeft(state: InsertionState): InsertionState {
-  return applyPick(state, 'left');
+export function pickLeft(state: InsertionState, options?: InsertOptions): InsertionState {
+  return applyPick(state, 'left', options);
 }
-export function pickRight(state: InsertionState): InsertionState {
-  return applyPick(state, 'right');
+export function pickRight(state: InsertionState, options?: InsertOptions): InsertionState {
+  return applyPick(state, 'right', options);
 }
 
 // ---------- freeze-relax mutations ----------
@@ -733,7 +736,7 @@ export function pickRight(state: InsertionState): InsertionState {
  *
  * Mutates progress in place; caller owns the undo snapshot.
  */
-function cancelAndRestartCurrentFrame(progress: InsertionProgress): void {
+function cancelAndRestartCurrentFrame(progress: InsertionProgress, options?: InsertOptions): void {
   if (progress.current === null) return;
   // Return the in-flight id to the FRONT of pending so drainPending
   // picks it up first when it installs the next frame.
@@ -751,7 +754,7 @@ function cancelAndRestartCurrentFrame(progress: InsertionProgress): void {
   progress.activeRunAlternatingBounds = false;
   progress.activeRunUpperAnchorId = null;
   progress.activeRunSourceIds = undefined;
-  drainPending(progress);
+  drainPending(progress, options);
 }
 
 /**
@@ -768,6 +771,7 @@ export function reorderInSorted(
   state: InsertionState,
   sortedIndex: number,
   direction: -1 | 1,
+  options?: InsertOptions,
 ): InsertionState {
   if (sortedIndex < 0 || sortedIndex >= state.sorted.length) return state;
   const target = sortedIndex + direction;
@@ -784,7 +788,7 @@ export function reorderInSorted(
     if (reorderDisturbsInsertFrame(next.current, sortedIndex, target)) {
       // The swap touched (or crossed) the active [lo, hi] window, so the
       // frame's bounds/probe are stale — throw away partial progress.
-      cancelAndRestartCurrentFrame(next);
+      cancelAndRestartCurrentFrame(next, options);
     } else {
       // Swap sat entirely in an already-decided region: the probe is still
       // valid, so keep the in-flight frame. Only relax run tightening — the
@@ -799,11 +803,11 @@ export function reorderInSorted(
   return { ...next, items: state.items };
 }
 
-function restartInFlightInsertFrame(progress: InsertionProgress): void {
+function restartInFlightInsertFrame(progress: InsertionProgress, options?: InsertOptions): void {
   if (!progress.current) return;
   const id = progress.current.insertingId;
   progress.current = null;
-  const res = startActiveRunInsert(progress, id);
+  const res = startActiveRunInsert(progress, id, new Set(progress.hidden), options);
   if ('done' in res) {
     progress.sorted = [
       ...progress.sorted.slice(0, res.position),
@@ -811,7 +815,7 @@ function restartInFlightInsertFrame(progress: InsertionProgress): void {
       ...progress.sorted.slice(res.position),
     ];
     recordActiveRunLanding(progress, id, res.position);
-    drainPending(progress);
+    drainPending(progress, options);
     return;
   }
   progress.current = res;
@@ -832,6 +836,7 @@ function restartInFlightInsertFrame(progress: InsertionProgress): void {
 export function returnToPending(
   state: InsertionState,
   id: ItemId,
+  options?: InsertOptions,
 ): InsertionState {
   const sortedIdx = state.sorted.indexOf(id);
   if (sortedIdx < 0) return state;
@@ -850,9 +855,9 @@ export function returnToPending(
   next.activeRunUpperAnchorId = null;
   if (next.done) next.done = false;
   if (hadInFlight) {
-    restartInFlightInsertFrame(next);
+    restartInFlightInsertFrame(next, options);
   } else {
-    drainPending(next);
+    drainPending(next, options);
   }
   bumpTotalComparisons(next);
   return { ...next, items: state.items };
@@ -898,6 +903,7 @@ function bumpTotalComparisons(progress: InsertionProgress): void {
 export function hideItem(
   state: InsertionState,
   id: ItemId,
+  options?: InsertOptions,
 ): InsertionState {
   if (!state.items[id]) return state;
   if (state.hidden.includes(id)) return state;
@@ -917,7 +923,7 @@ export function hideItem(
   // pending when it installed the frame, so we just drop `current`.
   if (next.current && next.current.insertingId === id) {
     next.current = null;
-    drainPending(next);
+    drainPending(next, options);
   } else {
     // If it was a pending item (waiting), remove it (and its run id, kept
     // parallel). Dropping a waiting item never invalidates the active
@@ -950,7 +956,7 @@ export function hideItem(
         // the active item without a comparison.
         recordActiveRunLanding(next, insertingId, skipped.position);
         next.current = null;
-        drainPending(next);
+        drainPending(next, options);
       } else {
         next.current = skipped;
       }
@@ -997,6 +1003,7 @@ export function dismissHidden(
 export function forgetHiddenItem(
   state: InsertionState,
   id: ItemId,
+  options?: InsertOptions,
 ): InsertionState {
   if (!state.hidden.includes(id)) return state;
   const inSorted = state.sorted.includes(id);
@@ -1023,14 +1030,14 @@ export function forgetHiddenItem(
   }
   if (next.current?.insertingId === id) {
     next.current = null;
-    drainPending(next);
+    drainPending(next, options);
   } else if (removedFromSortedDuringInsert) {
     // The frame indexes the pre-removal sorted array. Restart full-range
     // rather than retaining stale lo/hi/probe or endpoint anchors.
     next.activeRunId = null;
     next.activeRunAnchor = null;
     next.activeRunUpperAnchorId = null;
-    restartInFlightInsertFrame(next);
+    restartInFlightInsertFrame(next, options);
   }
   bumpTotalComparisons(next);
   return { ...next, items: state.items };
@@ -1045,6 +1052,7 @@ export function forgetHiddenItem(
 export function restoreHiddenItem(
   state: InsertionState,
   id: ItemId,
+  options?: InsertOptions,
 ): InsertionState {
   if (!state.hidden.includes(id)) return state;
   if (!state.items[id]) return dismissHidden(state, id);
@@ -1058,7 +1066,7 @@ export function restoreHiddenItem(
     next.pendingRunIds = [...next.pendingRunIds, freshRunId(next)];
   }
   if (next.done) next.done = false;
-  drainPending(next);
+  drainPending(next, options);
   bumpTotalComparisons(next);
   return { ...next, items: state.items };
 }
@@ -1083,6 +1091,7 @@ function mergeIncomingCatalogItem(state: InsertionState, item: Item): Item {
 export function addItem(
   state: InsertionState,
   item: Item,
+  options?: InsertOptions,
 ): InsertionState | null {
   if (state.hidden.includes(item.id)) {
     const merged = mergeIncomingCatalogItem(state, item);
@@ -1091,9 +1100,9 @@ export function addItem(
       items: { ...state.items, [merged.id]: merged },
     };
     if (withItems.sorted.includes(item.id) || withItems.pending.includes(item.id)) {
-      return returnToPending(unhideItem(withItems, item.id), item.id);
+      return returnToPending(unhideItem(withItems, item.id), item.id, options);
     }
-    return restoreHiddenItem(withItems, item.id);
+    return restoreHiddenItem(withItems, item.id, options);
   }
   if (isItemInActiveRanking(state, item.id)) return null;
   const merged = mergeIncomingCatalogItem(state, item);
@@ -1106,7 +1115,7 @@ export function addItem(
     next.pendingRunIds = [...next.pendingRunIds, freshRunId(next)];
   }
   if (next.done) next.done = false;
-  drainPending(next);
+  drainPending(next, options);
   // bumpTotalComparisons walks the projected plan; the newly-pushed id
   // contributes its own ⌈log2⌉ cost since pending now includes it.
   bumpTotalComparisons(next);
@@ -1125,6 +1134,7 @@ export function addItem(
 export function addItems(
   state: InsertionState,
   items: Item[],
+  options?: InsertOptions,
 ): { state: InsertionState; skipped: ItemId[]; restored: ItemId[] } {
   let cur: InsertionState = state;
   const skipped: ItemId[] = [];
@@ -1133,7 +1143,7 @@ export function addItems(
 
   for (const it of items) {
     if (cur.hidden.includes(it.id)) {
-      const added = addItem(cur, it);
+      const added = addItem(cur, it, options);
       if (added) {
         cur = added;
         restored.push(it.id);
@@ -1171,7 +1181,7 @@ export function addItems(
   }
   if (next.done) next.done = false;
   bumpTotalComparisons(next);
-  drainPending(next);
+  drainPending(next, options);
   const itemsDict = { ...cur.items };
   for (const it of survivors) {
     itemsDict[it.id] = mergeIncomingCatalogItem(

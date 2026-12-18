@@ -379,6 +379,9 @@ export function App() {
   const [autoInsertEnabled, setAutoInsertEnabledState] = useState(
     () => readSettings().autoInsertEnabled !== false,
   );
+  const [binarySearchJitter, setBinarySearchJitter] = useState(
+    () => readSettings().binarySearchJitter === true,
+  );
   const [historyBackGuard, setHistoryBackGuardState] = useState(
     () => !!readSettings().historyBackGuard,
   );
@@ -393,8 +396,8 @@ export function App() {
   // Memoized so identity changes only with the underlying flags —
   // useCallback dep arrays below depend on this.
   const engineOptions: EngineOptions = useMemo(
-    () => ({ autoInsertEnabled }),
-    [autoInsertEnabled],
+    () => ({ autoInsertEnabled, binarySearchJitter }),
+    [autoInsertEnabled, binarySearchJitter],
   );
   // Pending edit to a completed sort (add items, pre-ranked append, etc.).
   // Non-null while the modify-vs-new-slot confirm modal is shown.
@@ -757,6 +760,11 @@ export function App() {
       return next;
     });
   }, []);
+
+  const toggleBinarySearchJitter = useCallback(() => {
+    setBinarySearchJitter(!binarySearchJitter);
+    updateSettings({ binarySearchJitter: !binarySearchJitter });
+  }, [binarySearchJitter]);
 
   const changeVersionMovementMode = useCallback(
     (mode: SortVersionMovementMode) => {
@@ -1232,13 +1240,13 @@ export function App() {
     (indexA: number, indexB: number) => {
       setState((cur) => {
         if (!cur || cur.engine !== 'merge') return cur;
-        const next = finalizeCompletedState(reorderInsertTarget(cur, indexA, indexB));
+        const next = finalizeCompletedState(reorderInsertTarget(cur, indexA, indexB, engineOptions));
         if (next === cur) return cur;
         pushUndo(cur);
         return next;
       });
     },
-    [pushUndo],
+    [pushUndo, engineOptions],
   );
 
   const doBreak = useCallback(
@@ -1308,7 +1316,7 @@ export function App() {
             ? cur.current !== null
             : cur.phase === 'insert' && cur.insertFrame !== null;
         pushUndo(cur);
-        const next = engineReorderInSorted(cur, sortedIndex, dir);
+        const next = engineReorderInSorted(cur, sortedIndex, dir, engineOptions);
         if (hadFrame && next !== cur) {
           flashSkipped(
             'Restarted the current insert — its bounds were invalidated by the reorder.',
@@ -1317,7 +1325,7 @@ export function App() {
         return next;
       });
     },
-    [pushUndo, flashSkipped],
+    [pushUndo, flashSkipped, engineOptions],
   );
 
   const doReturnToPending = useCallback(
@@ -2535,13 +2543,13 @@ export function App() {
   const onStartInsertion = useCallback(
     (args: { sublists: Item[][]; extras: Item[]; unplaced?: Item[] }, initialTab?: TabId) => {
       const next = withStartUnplaced(
-        hasRankableStartItems(args) ? seedInsertionFromSublists(args).state : seedAsDoneMerge([]),
+        hasRankableStartItems(args) ? seedInsertionFromSublists(args, engineOptions).state : seedAsDoneMerge([]),
         args.unplaced,
       );
       const session: SavedSession = { state: next, undoRing: [], versions: [] };
       adoptNewSession(session, autoNameFromBlob(buildBlob(next, [], [])), initialTab);
     },
-    [adoptNewSession],
+    [adoptNewSession, engineOptions],
   );
 
   /**
@@ -3370,6 +3378,8 @@ export function App() {
         onToggleShowEstimatedRemaining={toggleShowEstimatedRemaining}
         autoInsertEnabled={autoInsertEnabled}
         onToggleAutoInsertEnabled={toggleAutoInsertEnabled}
+        binarySearchJitter={binarySearchJitter}
+        onToggleBinarySearchJitter={toggleBinarySearchJitter}
         historyBackGuard={historyBackGuard}
         onToggleHistoryBackGuard={toggleHistoryBackGuard}
         versionMovementMode={versionMovementMode}

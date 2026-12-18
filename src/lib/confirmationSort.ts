@@ -1,4 +1,5 @@
 import {
+  type InsertOptions,
   adoptInsertFrameResult,
   applyInsertPick,
   getInsertPair as getInsertPairPrimitive,
@@ -391,11 +392,11 @@ function spliceInsertAndResume(progress: ConfirmationProgress, position: number)
   advanceCandidate(progress);
 }
 
-function startInsertPhase(progress: ConfirmationProgress): void {
+function startInsertPhase(progress: ConfirmationProgress, options?: InsertOptions): void {
   const insertingId = progress.candidate;
   if (!insertingId) return;
   const hidden = new Set(progress.hidden);
-  const res = startInsert(progress.confirmed, insertingId);
+  const res = startInsert(progress.confirmed, insertingId, 0, progress.confirmed.length - 1, options, hidden);
   const frame = adoptInsertFrameResult(res, progress.confirmed, hidden, (position) => {
     spliceInsertAndResume(progress, position);
   });
@@ -413,6 +414,7 @@ function startInsertPhase(progress: ConfirmationProgress): void {
 function applyConfirmPick(
   state: ConfirmationState,
   side: 'left' | 'right',
+  options?: InsertOptions,
 ): ConfirmationState {
   if (state.phase !== 'confirm' || !state.candidate) return state;
   const next = snapshotProgress(state);
@@ -441,7 +443,7 @@ function applyConfirmPick(
       bumpTotalComparisons(next);
       return { ...next, items: state.items };
     }
-    startInsertPhase(next);
+    startInsertPhase(next, options);
     bumpTotalComparisons(next);
     return { ...next, items: state.items };
   }
@@ -451,6 +453,7 @@ function applyConfirmPick(
 function applyInsertPickSide(
   state: ConfirmationState,
   side: 'left' | 'right',
+  options?: InsertOptions,
 ): ConfirmationState {
   if (state.phase !== 'insert' || !state.insertFrame) return state;
   const hidden = new Set(state.hidden);
@@ -469,7 +472,7 @@ function applyInsertPickSide(
   const next = snapshotProgress(state);
   next.insertFrame = visibleFrame;
   const picked = side === 'left' ? 'inserting' : 'sorted';
-  const r = applyInsertPick(visibleFrame, picked, state.confirmed.length);
+  const r = applyInsertPick(visibleFrame, picked, state.confirmed, options, hidden);
   next.comparisons += 1;
   let splicePosition: number | null = null;
   const frame = adoptInsertFrameResult(r, next.confirmed, hidden, (position) => {
@@ -485,16 +488,16 @@ function applyInsertPickSide(
   return { ...next, items: state.items };
 }
 
-export function pickLeft(state: ConfirmationState): ConfirmationState {
-  if (state.phase === 'confirm') return applyConfirmPick(state, 'left');
+export function pickLeft(state: ConfirmationState, options?: InsertOptions): ConfirmationState {
+  if (state.phase === 'confirm') return applyConfirmPick(state, 'left', options);
   // Insert sub-phase: visual left is the probe (engine pair's rightId).
-  return applyInsertPickSide(state, 'right');
+  return applyInsertPickSide(state, 'right', options);
 }
 
-export function pickRight(state: ConfirmationState): ConfirmationState {
-  if (state.phase === 'confirm') return applyConfirmPick(state, 'right');
+export function pickRight(state: ConfirmationState, options?: InsertOptions): ConfirmationState {
+  if (state.phase === 'confirm') return applyConfirmPick(state, 'right', options);
   // Insert sub-phase: visual right is the inserting candidate (engine pair's leftId).
-  return applyInsertPickSide(state, 'left');
+  return applyInsertPickSide(state, 'left', options);
 }
 
 // ---------- list mutations ----------
@@ -503,6 +506,7 @@ export function reorderInConfirmed(
   state: ConfirmationState,
   confirmedIndex: number,
   direction: -1 | 1,
+  options?: InsertOptions,
 ): ConfirmationState {
   if (confirmedIndex < 0 || confirmedIndex >= state.confirmed.length) return state;
   const target = confirmedIndex + direction;
@@ -525,8 +529,8 @@ export function reorderInConfirmed(
     next.insertFrame = null;
     next.phase = 'confirm';
     next.candidate = insertingId;
-    const res = startInsert(next.confirmed, insertingId);
     const hidden = new Set(next.hidden);
+    const res = startInsert(next.confirmed, insertingId, 0, next.confirmed.length - 1, options, hidden);
     const frame = adoptInsertFrameResult(res, next.confirmed, hidden, (position) => {
       spliceInsertAndResume(next, position);
     });

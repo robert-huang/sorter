@@ -450,8 +450,8 @@ export function pickLeft(
 ): SortState {
   const next = byEngine<SortState>(state, {
     merge: (s) => merge.pickLeft(s, options),
-    insertion: (s) => insertion.pickLeft(s),
-    confirmation: (s) => confirmation.pickLeft(s),
+    insertion: (s) => insertion.pickLeft(s, options),
+    confirmation: (s) => confirmation.pickLeft(s, options),
   });
   return finalizeCompletedState(carrySection(state, next));
 }
@@ -462,8 +462,8 @@ export function pickRight(
 ): SortState {
   const next = byEngine<SortState>(state, {
     merge: (s) => merge.pickRight(s, options),
-    insertion: (s) => insertion.pickRight(s),
-    confirmation: (s) => confirmation.pickRight(s),
+    insertion: (s) => insertion.pickRight(s, options),
+    confirmation: (s) => confirmation.pickRight(s, options),
   });
   return finalizeCompletedState(carrySection(state, next));
 }
@@ -513,7 +513,7 @@ export function hideItem(
   if (isFrozenId(state, id)) return hideFrozenId(state, id);
   const next = byEngine<SortState>(state, {
     merge: (s) => merge.hideItem(s, id, options),
-    insertion: (s) => insertion.hideItem(s, id),
+    insertion: (s) => insertion.hideItem(s, id, options),
     confirmation: (s) => confirmation.hideItem(s, id),
   });
   return finalizeCompletedState(carrySection(state, next));
@@ -555,7 +555,7 @@ export function forgetHiddenItem(
   }
   const next = byEngine<SortState>(state, {
     merge: (s) => merge.forgetHiddenItem(s, id, options),
-    insertion: (s) => insertion.forgetHiddenItem(s, id),
+    insertion: (s) => insertion.forgetHiddenItem(s, id, options),
     confirmation: (s) => confirmation.forgetHiddenItem(s, id),
   });
   return settleSection(state, next);
@@ -595,7 +595,7 @@ export function restoreHiddenItem(
   if (isFrozenId(state, id)) return unhideFrozenId(state, id);
   const next = byEngine<SortState>(state, {
     merge: (s) => merge.restoreHiddenItem(s, id, options),
-    insertion: (s) => insertion.restoreHiddenItem(s, id),
+    insertion: (s) => insertion.restoreHiddenItem(s, id, options),
     confirmation: (s) => confirmation.restoreHiddenItem(s, id),
   });
   return settleSection(state, next);
@@ -947,7 +947,7 @@ export function addItem(
     state.engine === 'confirmation'
       ? confirmation.addItem(state, item)
       : state.engine === 'insertion'
-        ? insertion.addItem(state, item)
+        ? insertion.addItem(state, item, options)
         : merge.addItem(state, item, options);
   return next === null ? null : finishAddition(state, next, options);
 }
@@ -976,7 +976,7 @@ export function addItems(
     base.engine === 'confirmation'
       ? confirmation.addItems(base, routed.remaining)
       : base.engine === 'insertion'
-        ? insertion.addItems(base, routed.remaining)
+        ? insertion.addItems(base, routed.remaining, options)
         : merge.addItems(base, routed.remaining, options);
   return {
     state: finishAddition(base, result.state, options),
@@ -1015,15 +1015,16 @@ export function reorderInSorted(
   state: SortState,
   sortedIndex: number,
   direction: -1 | 1,
+  options?: EngineOptions,
 ): SortState {
   if (state.engine === 'confirmation') {
     return carrySection(
       state,
-      confirmation.reorderInConfirmed(state, sortedIndex, direction),
+      confirmation.reorderInConfirmed(state, sortedIndex, direction, options),
     );
   }
   if (state.engine !== 'insertion') return state;
-  return insertion.reorderInSorted(state, sortedIndex, direction);
+  return insertion.reorderInSorted(state, sortedIndex, direction, options);
 }
 
 /**
@@ -1044,8 +1045,8 @@ export function returnToPending(
     state.engine === 'confirmation'
       ? confirmation.returnCandidateToQueue(state, id)
       : state.engine === 'insertion'
-        ? insertion.returnToPending(state, id)
-        : merge.returnToPending(state, id);
+        ? insertion.returnToPending(state, id, options)
+        : merge.returnToPending(state, id, options);
   return settleSection(state, next);
 }
 
@@ -1082,9 +1083,9 @@ function reinsertHiddenItemInEngine(
     const inRanking =
       state.sorted.includes(id) || state.pending.includes(id);
     if (inRanking) {
-      return insertion.returnToPending(insertion.unhideItem(state, id), id);
+      return insertion.returnToPending(insertion.unhideItem(state, id), id, options);
     }
-    return insertion.restoreHiddenItem(state, id);
+    return insertion.restoreHiddenItem(state, id, options);
   }
   return merge.reinsertHiddenItem(state, id, options);
 }

@@ -2513,6 +2513,8 @@ export interface Settings {
    * merge on every pair.
    */
   autoInsertEnabled?: boolean;
+  /** Vary new binary insertion probes around the midpoint. Default off. */
+  binarySearchJitter?: boolean;
   /**
    * When true, intercept the browser Back button while work is at risk
    * (sort in progress, START draft, A2A round). Default off.

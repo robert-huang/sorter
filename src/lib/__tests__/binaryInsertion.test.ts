@@ -13,6 +13,48 @@ import {
 } from '../binaryInsertion';
 import type { InsertFrame, ItemId } from '../types';
 
+describe('binary search jitter', () => {
+  const sorted = Array.from({ length: 120 }, (_, i) => String(i));
+  const enabled = { binarySearchJitter: true };
+
+  it.each([1, 9, 10, 30, 99, 100])('uses the current %i-item window', (n) => {
+    const lo = 11;
+    const hi = lo + n - 1;
+    const mid = (lo + hi) >> 1;
+    const k = Math.floor(n / 10);
+    const probes = new Set<number>();
+    for (let i = 0; i < 200; i++) {
+      const id = `candidate-${i}`;
+      const frame = startInsert(sorted, id, lo, hi, enabled);
+      if ('done' in frame) throw new Error('Expected a probe');
+      probes.add(frame.probe);
+      expect(Math.abs(frame.probe - mid)).toBeLessThanOrEqual(k);
+      expect(startInsert(sorted, id, lo, hi, enabled)).toEqual(frame);
+      expect(startInsert(sorted, id, lo, hi)).toEqual({ ...frame, probe: mid });
+      if (frame.probe !== mid) {
+        const hidden = new Set([sorted[frame.probe]]);
+        expect(startInsert(sorted, id, lo, hi, enabled, hidden)).toEqual({ ...frame, probe: mid });
+      }
+    }
+    if (k) expect(probes.size).toBeGreaterThan(k);
+    else expect(probes.size).toBe(1);
+  });
+
+  it('finds every legal slot, including collapsed and constrained ranges', () => {
+    for (const [lo, hi] of [[0, -1], [0, 119], [15, 86]]) {
+      for (let pos = lo; pos <= hi + 1; pos++) {
+        let result = startInsert(sorted, `new-${pos}`, lo, hi, enabled);
+        while (!('done' in result)) {
+          const { probe, lo: l, hi: h } = result;
+          expect(Math.abs(probe - ((l + h) >> 1))).toBeLessThanOrEqual(Math.floor((h - l + 1) / 10));
+          result = applyInsertPick(result, pos <= probe ? 'inserting' : 'sorted', sorted, enabled);
+        }
+        expect(result.position).toBe(pos);
+      }
+    }
+  });
+});
+
 describe('reorderDisturbsInsertFrame', () => {
   // Active window [lo=3, hi=5]: indices 0-2 rank above, 6+ rank below.
   const frame: InsertFrame = { insertingId: 'x', lo: 3, hi: 5, probe: 4 };

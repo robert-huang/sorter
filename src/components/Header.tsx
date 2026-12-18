@@ -55,6 +55,8 @@ interface Props {
   /** Whether the merge engine may auto-insert skewed pairs. Default on. */
   autoInsertEnabled: boolean;
   onToggleAutoInsertEnabled: () => void;
+  binarySearchJitter: boolean;
+  onToggleBinarySearchJitter: () => void;
   historyBackGuard: boolean;
   onToggleHistoryBackGuard: () => void;
   versionMovementMode: SortVersionMovementMode;
@@ -128,6 +130,8 @@ export function Header({
   onToggleShowEstimatedRemaining,
   autoInsertEnabled,
   onToggleAutoInsertEnabled,
+  binarySearchJitter,
+  onToggleBinarySearchJitter,
   historyBackGuard,
   onToggleHistoryBackGuard,
   versionMovementMode,
@@ -383,6 +387,8 @@ export function Header({
             onToggleShowEstimatedRemaining={onToggleShowEstimatedRemaining}
             autoInsertEnabled={autoInsertEnabled}
             onToggleAutoInsertEnabled={onToggleAutoInsertEnabled}
+            binarySearchJitter={binarySearchJitter}
+            onToggleBinarySearchJitter={onToggleBinarySearchJitter}
             historyBackGuard={historyBackGuard}
             onToggleHistoryBackGuard={onToggleHistoryBackGuard}
             versionMovementMode={versionMovementMode}

@@ -20,6 +20,37 @@ export type InsertResult =
   | InsertFrame
   | { done: true; position: number };
 
+export interface InsertOptions {
+  binarySearchJitter?: boolean;
+}
+
+// Choose only when creating a frame. Reads and undo use the stored probe.
+function chooseProbe(
+  id: ItemId,
+  lo: number,
+  hi: number,
+  sorted: readonly ItemId[] | undefined,
+  options?: InsertOptions,
+  hidden?: ReadonlySet<ItemId>,
+): number {
+  const mid = (lo + hi) >> 1;
+  const k = Math.floor((hi - lo + 1) / 10);
+  if (!options?.binarySearchJitter || !k) return mid;
+
+  // FNV-1a plus an avalanche step to spread even sequential IDs over the band.
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193);
+  }
+  hash = Math.imul(hash ^ lo, 0x01000193) ^ hi;
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  const offset = ((hash ^ (hash >>> 16)) >>> 0) % (2 * k + 1);
+  const probe = mid - k + offset;
+  // Don't let jitter silently skip a visible midpoint via the hidden-item rule.
+  return sorted && hidden?.has(sorted[probe]) ? mid : probe;
+}
+
 /**
  * Begin inserting `insertingId` into `sorted` within `[lo, hi]` inclusive.
  *
@@ -31,6 +62,8 @@ export function startInsert(
   insertingId: ItemId,
   lo: number = 0,
   hi: number = sorted.length - 1,
+  options?: InsertOptions,
+  hidden?: ReadonlySet<ItemId>,
 ): InsertResult {
   if (lo > hi) {
     // Bounds collapsed before any probe — caller can splice at `lo`.
@@ -42,7 +75,7 @@ export function startInsert(
   if (clampedLo > clampedHi) {
     return { done: true, position: clampedLo };
   }
-  const probe = (clampedLo + clampedHi) >> 1;
+  const probe = chooseProbe(insertingId, clampedLo, clampedHi, sorted, options, hidden);
   return {
     insertingId,
     lo: clampedLo,
@@ -68,9 +101,11 @@ export function startRankAwareInsert(
   sorted: ReadonlyArray<ItemId>,
   insertingId: ItemId,
   anchor: number | null,
+  options?: InsertOptions,
+  hidden?: ReadonlySet<ItemId>,
 ): InsertResult {
   const lo = anchor === null ? 0 : anchor + 1;
-  return startInsert(sorted, insertingId, lo, sorted.length - 1);
+  return startInsert(sorted, insertingId, lo, sorted.length - 1, options, hidden);
 }
 
 /**
@@ -80,8 +115,12 @@ export function startRankAwareInsert(
 export function applyInsertPick(
   frame: InsertFrame,
   picked: 'inserting' | 'sorted',
-  sortedLength?: number,
+  target?: readonly ItemId[] | number,
+  options?: InsertOptions,
+  hidden?: ReadonlySet<ItemId>,
 ): InsertResult {
+  const sorted = typeof target === 'number' ? undefined : target;
+  const sortedLength = typeof target === 'number' ? target : target?.length;
   let { lo, hi } = frame;
   const { probe } = frame;
   if (picked === 'inserting') {
@@ -100,7 +139,7 @@ export function applyInsertPick(
     insertingId: frame.insertingId,
     lo,
     hi,
-    probe: (lo + hi) >> 1,
+    probe: chooseProbe(frame.insertingId, lo, hi, sorted, options, hidden),
   };
 }
 
@@ -266,8 +305,8 @@ export function countInsertPeekRightOverflow(
 }
 
 /**
- * Worst-case comparisons remaining from this frame, including the next
- * probe. Used by progress-bar denominators. `⌈log2(hi - lo + 2)⌉`.
+ * Estimate remaining comparisons including the next probe. This is the
+ * exact-bisection worst case, even when the stored probe is off center.
  */
 export function insertComparisonsRemaining(frame: InsertFrame): number {
   const range = frame.hi - frame.lo + 1; // number of candidate slots after probe collapses
@@ -276,7 +315,8 @@ export function insertComparisonsRemaining(frame: InsertFrame): number {
 }
 
 /**
- * Worst-case comparisons to binary-insert ONE item into a `sortedLen`-long
+ * Worst-case for exact bisection; an estimate with jitter enabled.
+ * Comparisons to binary-insert ONE item into a `sortedLen`-long
  * list with the given bounds. Used at plan-time to seed
  * `totalComparisonsEverNeeded` and at addItem-time to bump it. With
  * default bounds (full range), this is `⌈log2(sortedLen + 1)⌉`.

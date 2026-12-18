@@ -1,4 +1,5 @@
 import {
+  type InsertOptions,
   adoptInsertFrameResult,
   applyInsertPick,
   getInsertPair,
@@ -31,7 +32,7 @@ import type {
  * per-call arg (rather than on the state) means undo never accidentally
  * reverts a user's toggle.
  */
-export interface MergeOptions {
+export interface MergeOptions extends InsertOptions {
   /**
    * When true (default), `advance()` may install an auto-insert frame
    * instead of a normal merge frame when the popped pair is skewed
@@ -66,6 +67,7 @@ const DEFAULT_OPTIONS: Required<Omit<MergeOptions, 'random'>> & {
   random: () => number;
 } = {
   autoInsertEnabled: true,
+  binarySearchJitter: false,
   shuffleAtStart: true,
   random: Math.random,
 };
@@ -74,6 +76,7 @@ function resolveOptions(opts?: MergeOptions): Required<Omit<MergeOptions, 'rando
   random: () => number;
 } {
   return {
+    binarySearchJitter: opts?.binarySearchJitter ?? DEFAULT_OPTIONS.binarySearchJitter,
     autoInsertEnabled: opts?.autoInsertEnabled ?? DEFAULT_OPTIONS.autoInsertEnabled,
     shuffleAtStart: opts?.shuffleAtStart ?? DEFAULT_OPTIONS.shuffleAtStart,
     random: opts?.random ?? DEFAULT_OPTIONS.random,
@@ -100,7 +103,8 @@ function resolveOptions(opts?: MergeOptions): Required<Omit<MergeOptions, 'rando
  * May return false (i.e. defer to merge) in some borderline cases where
  * rank-aware bounds would actually make auto-insert win — that's a
  * worthwhile tradeoff because the merge cost formula is exact while the
- * insert cost is a worst-case upper bound.
+ * insert cost is a worst-case upper bound for exact bisection. Jitter
+ * deliberately does not influence this strategy decision.
  */
 export function shouldAutoInsert(visibleA: number, visibleB: number): boolean {
   const K = Math.min(visibleA, visibleB);
@@ -328,13 +332,10 @@ export function mergesRemaining(state: MergeState): number {
  * Auto-insert future cost (for pairs not yet popped) is folded into the
  * per-pair walk in `comparisonsRemainingFromProgress` — for each pair,
  * choose `min(mergeCost, autoInsertCost)` only when auto-insert is
- * enabled (Phase 2 will pass settings through; for now this only kicks
- * in when an auto-insert frame is already live).
+ * enabled and the heuristic selects it.
  *
- * Exact upper bound (never undercounts). Actual comparisons made may be
- * fewer when merges auto-complete early or when rank-aware bounds tighten
- * an auto-insert beyond the worst case — the progress bar takes the diff,
- * which manifests as the bar jumping forward.
+ * Early merge completion and rank-aware bounds can reduce the actual cost.
+ * Jitter can increase it beyond the exact-bisection estimate.
  */
 export function comparisonsRemaining(
   state: MergeState,
@@ -387,8 +388,7 @@ function comparisonsRemainingFromProgress(
       if (opts.autoInsertEnabled && shouldAutoInsert(a, b)) {
         const K = Math.min(a, b);
         const N = Math.max(a, b);
-        // Rank-blind worst-case auto-insert forecast — matches the
-        // installAutoInsert path's actual upper bound. Actual count
+        // Rank-blind auto-insert forecast assuming exact bisection. Actual count
         // ticks lower as rank-aware bounds tighten each subsequent
         // insert (visible as the progress bar jumping forward).
         const autoInsertCost = K * Math.ceil(Math.log2(N + K));
@@ -546,7 +546,7 @@ function advance(
       // Drain queued manual inserts into the sole remaining sublist before
       // declaring done — e.g. a probe pulled into `toBeInserted` mid-auto-insert.
       if (!progress.currentManualInsert) {
-        drainManualInserts(progress, hidden);
+        drainManualInserts(progress, hidden, opts);
       }
       if (
         progress.pendingManualInserts.length === 0 &&
@@ -662,16 +662,18 @@ function alternateEndpoints(ids: readonly ItemId[]): ItemId[] {
 function startAutoInsertSearch(
   ai: AutoInsertFrame,
   insertingId: ItemId,
+  hidden: ReadonlySet<ItemId>,
+  opts: Required<MergeOptions>,
 ): InsertResult {
   const upperIndex =
     ai.upperAnchorId != null && ai.upperAnchorId !== insertingId
       ? ai.target.indexOf(ai.upperAnchorId)
       : -1;
   if (upperIndex < 0) {
-    return startRankAwareInsert(ai.target, insertingId, ai.lastInsertedPosition);
+    return startRankAwareInsert(ai.target, insertingId, ai.lastInsertedPosition, opts, hidden);
   }
   const lo = ai.lastInsertedPosition === null ? 0 : ai.lastInsertedPosition + 1;
-  return startInsert(ai.target, insertingId, lo, upperIndex - 1);
+  return startInsert(ai.target, insertingId, lo, upperIndex - 1, opts, hidden);
 }
 
 /**
@@ -738,7 +740,7 @@ function flushIfMergeComplete(
   // Visible portion → back of queue; hidden ids stay in `hidden[]`.
   exileAndPush(progress, merged.concat(left, right), hidden);
   progress.current = null;
-  drainManualInserts(progress, hidden);
+  drainManualInserts(progress, hidden, opts);
   if (!progress.currentManualInsert) {
     advance(progress, hidden, opts);
   }
@@ -869,6 +871,7 @@ function chooseManualInsertTarget(
 function drainManualInserts(
   progress: MergeProgress,
   hidden: ReadonlySet<ItemId>,
+  opts: Required<MergeOptions>,
 ): void {
   if (progress.currentManualInsert) return;
   while (progress.pendingManualInserts.length > 0) {
@@ -886,7 +889,7 @@ function drainManualInserts(
       // either Forget it or wait for a merge to produce a sublist.
       return;
     }
-    const res = startInsert(target.sublist, insertingId, target.lo, target.hi);
+    const res = startInsert(target.sublist, insertingId, target.lo, target.hi, opts, hidden);
     progress.pendingManualInserts.shift();
     if ('done' in res) {
       // Zero-comparison case: bounds collapsed.
@@ -1122,7 +1125,7 @@ function resolveManualInsertAt(
   }
   next.toBeInserted = next.toBeInserted.filter((x) => x !== mi.insertingId);
   next.currentManualInsert = null;
-  drainManualInserts(next, hidden);
+  drainManualInserts(next, hidden, opts);
   if (!next.currentManualInsert) advance(next, hidden, opts);
 }
 
@@ -1173,7 +1176,7 @@ function applyManualInsertPick(
   // Convention pinned by getInsertPair: leftId = insertingId, rightId
   // = sorted[probe]. So picking left = 'inserting', picking right = 'sorted'.
   const picked = side === 'left' ? 'inserting' : 'sorted';
-  const res = applyInsertPick(visible, picked, target.length);
+  const res = applyInsertPick(visible, picked, target, opts, hidden);
   next.comparisons += 1;
   const frame = adoptInsertFrameResult(res, target, hidden, (position) => {
     resolveManualInsertAt(next, position, hidden, opts);
@@ -1210,7 +1213,7 @@ function applyAutoInsertPick(
   }
   ai.frame = visible; // adopt the probe-skipped frame
   const picked = side === 'left' ? 'inserting' : 'sorted';
-  const res = applyInsertPick(visible, picked, ai.target.length);
+  const res = applyInsertPick(visible, picked, ai.target, opts, hidden);
   next.comparisons += 1;
   const frame = adoptInsertFrameResult(res, ai.target, hidden, (position) => {
     resolveAutoInsertAt(next, position, hidden, opts);
@@ -1246,7 +1249,7 @@ function drainAutoInsert(
     // Rank-aware bounds (lower = lastInsertedPosition, upper = the
     // worst-side anchor in alternating mode). Valid because the source
     // sublist is in rank order — see startRankAwareInsert / drainPending.
-    const res = startAutoInsertSearch(ai, id);
+    const res = startAutoInsertSearch(ai, id, hidden, opts);
     ai.pendingInserts.shift();
     const frame = adoptInsertFrameResult(res, ai.target, hidden, (position) => {
       ai.target = [
@@ -1339,7 +1342,7 @@ function evictSourceIdFromAutoInsert(
   if (!ai.frame) return;
 
   const insertingId = ai.frame.insertingId;
-  const res = startInsert(ai.target, insertingId);
+  const res = startInsert(ai.target, insertingId, 0, ai.target.length - 1, opts, hidden);
   if ('done' in res) {
     resolveAutoInsertAt(progress, res.position, hidden, opts);
     return;
@@ -1398,7 +1401,7 @@ export function hideItem(
   // the next queued manual insert (or resume the merge) so the sort keeps
   // progressing instead of stalling on a null pair.
   if (cancelledManualInsert) {
-    drainManualInserts(next, hiddenSet);
+    drainManualInserts(next, hiddenSet, opts);
     if (!next.currentManualInsert) advance(next, hiddenSet, opts);
   }
   // Hiding a target/probe item can collapse the active insert frame's
@@ -1518,7 +1521,7 @@ export function forgetHiddenItem(
 
   const hiddenSet = new Set(next.hidden);
   if (next.current) flushIfMergeComplete(next, hiddenSet, opts);
-  drainManualInserts(next, hiddenSet);
+  drainManualInserts(next, hiddenSet, opts);
   if (
     !next.currentManualInsert &&
     next.current === null &&
@@ -1719,7 +1722,7 @@ export function reconcileInFlightInsertFrames(
   }
 
   if (!changed) return state;
-  drainManualInserts(progress, hidden);
+  drainManualInserts(progress, hidden, opts);
   if (
     !progress.currentManualInsert &&
     !progress.currentAutoInsert &&
@@ -1761,7 +1764,7 @@ export function reconcileStaleManualInserts(
   if (!changed) return state;
 
   const hidden = new Set(progress.hidden);
-  drainManualInserts(progress, hidden);
+  drainManualInserts(progress, hidden, opts);
   if (
     !progress.currentManualInsert &&
     !progress.currentAutoInsert &&
@@ -1824,7 +1827,7 @@ export function returnToPending(
     if (sub.length > 0) {
       // Pulling a row out of the live manual-insert target invalidates
       // lo/hi/probe — restart the in-flight insert on the shortened sublist.
-      const res = startInsert(sub, inFlightInsertingId);
+      const res = startInsert(sub, inFlightInsertingId, 0, sub.length - 1, opts, hidden);
       if ('done' in res) {
         resolveManualInsertAt(progress, res.position, hidden, opts);
       } else {
@@ -1866,7 +1869,7 @@ export function manualInsert(
     next.currentAutoInsert === null
   ) {
     const hidden = new Set(next.hidden);
-    drainManualInserts(next, hidden);
+    drainManualInserts(next, hidden, opts);
     if (!next.currentManualInsert) advance(next, hidden, opts);
   }
   bumpTotalComparisons(next, opts);
@@ -1897,7 +1900,7 @@ export function forgetItem(
   if (next.currentManualInsert && next.currentManualInsert.insertingId === id) {
     next.currentManualInsert = null;
     const hidden = new Set(next.hidden);
-    drainManualInserts(next, hidden);
+    drainManualInserts(next, hidden, opts);
     if (!next.currentManualInsert) advance(next, hidden, opts);
   }
   // Re-check done.
@@ -2111,7 +2114,7 @@ function pullHiddenForPreRankedBatch(
     const hidden = new Set(next.hidden);
     if (wasManualInsertTarget && inFlightInsertingId) {
       if (sub.length > 0) {
-        const res = startInsert(sub, inFlightInsertingId);
+        const res = startInsert(sub, inFlightInsertingId, 0, sub.length - 1, opts, hidden);
         if ('done' in res) {
           resolveManualInsertAt(next, res.position, hidden, opts);
         } else {
@@ -2383,7 +2386,7 @@ export function reorderInsertTarget(
     [sub[indexA], sub[indexB]] = [sub[indexB], sub[indexA]];
     next.queue[mi.targetQueueIndex] = sub;
     if (!mi.frame || reorderDisturbsInsertFrame(mi.frame, indexA, indexB)) {
-      const res = startInsert(sub, mi.insertingId);
+      const res = startInsert(sub, mi.insertingId, 0, sub.length - 1, opts, new Set(next.hidden));
       if ('done' in res) return state;
       mi.frame = res;
     }
@@ -2395,7 +2398,7 @@ export function reorderInsertTarget(
     [arr[indexA], arr[indexB]] = [arr[indexB], arr[indexA]];
     ai.target = arr;
     if (reorderDisturbsInsertFrame(frame, indexA, indexB)) {
-      const res = startInsert(arr, frame.insertingId);
+      const res = startInsert(arr, frame.insertingId, 0, arr.length - 1, opts, new Set(next.hidden));
       if ('done' in res) return state;
       ai.frame = res;
     }

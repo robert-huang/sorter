@@ -86,7 +86,8 @@ export interface MergeFrame {
  * Binary-insertion primitive frame. Shared between the insertion engine
  * (in `insertionSort.ts`) and the deferred manual-insert mini-sessions on the
  * merge engine (in `queueMergeSort.ts`). lo/hi are inclusive bounds into
- * the target `sorted[]` array; probe = `(lo+hi) >> 1`.
+ * the target `sorted[]` array. Persist the actual probe, which may differ
+ * from the midpoint when binary search jitter is enabled.
  */
 export interface InsertFrame {
   insertingId: ItemId;

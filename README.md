@@ -500,16 +500,25 @@ The header shows **`Comparison #N`** where N is the click you're about to make (
 
 ### Progress bar
 
-The bar is driven by **comparisons remaining** (worst-case), not merges:
+Merge and insertion estimate **comparisons remaining** using exact bisection, even when binary search jitter is on:
 
 - **Merge engine** — for each upcoming pair of visible sizes `a` and `b`, the per-pair cost is **`min(merge, auto-insert)`** when auto-insert is enabled (and just merge cost when off): merge = `a + b − 1`; auto-insert worst case = `K · ⌈log₂(N + K)⌉` with `K = min(a, b)`, `N = max(a, b)`. We simulate forward through the FIFO queue (plus the in-flight `current` / `currentAutoInsert` / `currentManualInsert` frames) to compute the worst-case total remaining.
-- **Confirmation engine** — simulates the remaining queue with pessimistic confirm/insert costs per item (`comparisonsRemaining` in `confirmationSort.ts`). The header's `M left` suffix uses the exact optimistic item count instead.
-- This is an **upper bound**: the bar is conservative and never under-promises. Actual merges often finish early when one side is exhausted (one pick auto-appends the entire other side's remainder), and rank-aware bound tightening on auto-insert frames trims their cost below the rank-blind formula above. When that happens the bar visibly **jumps forward**.
-- The denominator is a running maximum (`totalComparisonsEverNeeded`) so adding items / pre-ranked sublists / breaking sublists apart mid-sort can only push the bar back, not erase progress retroactively.
+- **Insertion engine** — sum `⌈log₂(n + 1)⌉` for the current window and each pending item's projected window. Known rank bounds can reduce the estimate.
+- **Confirmation engine** — each item requiring a decision gets an equal share of the bar. Corrections split that share between the rejection and the estimated insertion work.
+- Merges can finish early, and known ranks can narrow search windows. Both can make the bar jump forward. Jitter can also make an insertion take longer than estimated.
+- Adding items mid-sort retains completed work and recalculates the remaining estimate. Adding items to a completed slot starts a new round at 0%.
+
+### "Binary search jitter" toggle
+
+Gear menu → Slots → Sort options. **Off by default.** Turn this on to compare new items against a wider variety of ranked items. Each comparison can shift from the midpoint by up to 10% of the remaining search window in either direction: up to 10 places for 100 items, 3 for 30, and no shift below 10. The midpoint is still possible.
+
+This applies to insertion sort, manual and automatic inserts during merges, and corrections during confirmation. It does not change ordinary merges or confirmation checks. The setting is local to the browser and affects only new comparisons. Undo and reload preserve the pair on screen.
+
+The comparison estimate and auto-insert decision still assume exact bisection. With jitter, a search can take more comparisons than estimated, and the count may stay the same after a pick.
 
 ### "Show estimated comparisons left" toggle
 
-Gear menu → Slots tab → sort options → checkbox. (The sort options — this toggle, **Auto-insert skewed pairs** and **Movement summary** — collapse by clicking the divider above them; collapsed, they leave a `•••` row, and the state is remembered.) When on, the stat reads `Comparison #N · ~M left` where `M` is `comparisonsRemaining(state)`. Off by default — the bar is usually enough.
+Gear menu → Slots tab → sort options → checkbox. (The sort options collapse by clicking the divider above them; collapsed, they leave a `•••` row, and the state is remembered.) When on, the stat reads `Comparison #N · ~M left` where `M` is `comparisonsRemaining(state)`. Off by default — the bar is usually enough.
 
 ## Theme
 
