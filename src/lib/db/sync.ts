@@ -18,7 +18,7 @@ import { REMOTE_SCHEMA_NEWER } from './merge';
 
 export { REMOTE_SCHEMA_NEWER };
 import {
-  clearPendingChanges,
+  getPendingChanges,
   getSourceSyncMeta,
   newToken,
   patchSourceSyncMeta,
@@ -123,7 +123,23 @@ async function assertRemoteSchemaNotNewer(
   }
 }
 
+const pushes = new Map<string, Promise<PushResult>>();
+
 export async function pushDbToDrive(sourceId: string): Promise<PushResult> {
+  // Manual and automatic uploads must not acknowledge the same pending count twice.
+  const prior = pushes.get(sourceId);
+  const push = prior
+    ? prior.catch(() => undefined).then(() => pushSnapshot(sourceId))
+    : pushSnapshot(sourceId);
+  pushes.set(sourceId, push);
+  try {
+    return await push;
+  } finally {
+    if (pushes.get(sourceId) === push) pushes.delete(sourceId);
+  }
+}
+
+async function pushSnapshot(sourceId: string): Promise<PushResult> {
   getSourceSyncMeta(sourceId);
   const { storageMode } = await openSourceDb(sourceId);
 
@@ -176,6 +192,8 @@ export async function pushDbToDrive(sourceId: string): Promise<PushResult> {
     }
   }
 
+  // Count before export: a write racing the snapshot may still need a push.
+  const pendingAtExport = getPendingChanges(sourceId);
   const localBytes = await exportBytes(sourceId);
   // Saved before uploading so an interrupted push can still recognise its upload.
   const uploadId = newToken();
@@ -204,15 +222,11 @@ export async function pushDbToDrive(sourceId: string): Promise<PushResult> {
   patchSourceSyncMeta(sourceId, {
     remoteFileId: upload.id,
     remoteEtag: upload.newEtag,
+    pendingChanges: Math.max(0, getPendingChanges(sourceId) - pendingAtExport),
     lastPushAt: now,
     hasLocalDb: true,
     driftDetected: false,
   });
-  // Successful push absorbs every ad-hoc write that was accumulated
-  // via bumpPendingChanges (Phase D per-entry refresh). Reset here
-  // rather than at every call site so the contract is "push ==
-  // pending-changes is zero again", not negotiated per-caller.
-  clearPendingChanges(sourceId);
 
   return {
     remoteFileId: upload.id,

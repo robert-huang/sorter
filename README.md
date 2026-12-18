@@ -275,11 +275,13 @@ When cloud backup is connected, each source row offers manual **Push** / **Pull*
 
 > Full **list/favourites imports auto-push** the DB when cloud is ready. Incremental edits (detail-panel cast/staff/filmography expansions, media relation fetches) bump a pending-changes counter and need a manual Push.
 
+Changes made during an upload stay pending. When merging databases, a newer full AniList refresh removes missing entries for that user and list type, even when the refreshed list is empty. Individual edits newer than that refresh survive.
+
 ### Media relations cache (Tools + Anime-to-Anime)
 
 `Media.relations` edges for franchise walks, adaptation scans, and Anime-to-Anime hops live in SQLite:
 
-- **`media_relation`** — shared outbound edges (`from_media_id`, `to_media_id`, `relation_type`). Drive sync **unions** edges from both sides (`INSERT OR IGNORE`) so devices keep the superset.
+- **`media_relation`** — Drive sync takes the outbound relations from the newer refresh of each title, including an empty set. If neither copy has a freshness marker, it combines both sets.
 - **`media_relations_expansion`** — per-seed freshness marker (`media_id`, `fetched_at`). Drive sync uses **newest `fetched_at` wins** per seed. A marker with zero edges is valid (“this seed was checked and has no relations”).
 - **TTL** — Tools and A2A skip AniList when the marker is younger than 90 days unless you force refresh (right-click Trace/Compare, modal ↻, or Compare with force).
 - **Session memo** — in-tab dedup only; durable cache is SQLite. Legacy `tools:relations:v2:*` localStorage entries are migrated once per session on first relation fetch, then deleted.
@@ -511,6 +513,8 @@ Sun/moon button in the toolbar toggles light ↔ dark mode. The choice is persis
 
 ## Save slots
 
+Each tab autosaves to the slot loaded in that tab. Opening a different slot in another tab does not redirect those saves.
+
 The app keeps up to **30 named save slots** in your browser. One slot is **active** at a time — it's the one getting the live autosave and undo ring. Other slots are frozen snapshots you can resume any time from the gear menu.
 
 ### How slots work
@@ -614,6 +618,8 @@ On the RESULT tab of a completed sort, the **Share link** button generates a URL
 - **Bad / hand-edited payloads** decode to null; the recipient sees a "share link was broken or unreadable" toast and the bad hash is cleared from the URL so a refresh doesn't keep re-prompting.
 
 ## Anime to Anime — gameplay
+
+Only the first filmography selection counts while a voice credit is loading. Leaving the staff page cancels the pending hop. If a filmography refresh fails, the previous credits and refresh date stay together.
 
 A side game (separate page; see [how to open it](#anime-to-anime-separate-page)) where you connect a **Start** anime to a **Goal** anime by hopping through the AniList graph in your local cache: *"Connect start → goal through voice actors and optional production staff."* You first import some lists on the main Sorter (START → AniList) to populate the cache.
 
@@ -959,6 +965,8 @@ Results use the seasonal-scores-style column chart (weekday columns, score color
 
 #### Editing the Spotify playlist
 
+Background ISRC lookups update the tracks still in the playlist, preserving additions, removals and ordering.
+
 Theme-song dots can edit the selected playlist, in both the Weekly Calendar and media detail modals. Editing needs the `playlist-modify-private` / `playlist-modify-public` scopes, so a sign-in saved without them (including any from before they were added) is dropped and you're shown as signed out until you sign in again. The selected playlist and its cache are kept. A 403 means you need to sign in again or pick a playlist you can edit.
 
 - **Add a song** — right-click a red dot, or an orange (market-unavailable) dot whose song isn't on the playlist. The dot spins, then turns green. On failure it shows ✕ for 2 seconds, then returns to its previous colour with the error kept in the tooltip. Blue dots aren't addable, so adds follow **Match Local Files**: in **Local** mode a song that's on the playlist as a local file stays blue and isn't added.
@@ -969,6 +977,8 @@ Theme-song dots can edit the selected playlist, in both the Weekly Calendar and 
 Edits update the cached playlist positions locally, so dots and badges update without refetching the playlist.
 
 #### Spotify theme-song metadata matching
+
+AniSongDB supplementation keeps a band's own recording separate from a collaboration with another performer. A shared band credit alone does not transfer Spotify IDs or ISRCs between them.
 
 The cache preserves the title and every artist string returned by Spotify's playlist endpoint; local filesystem paths and extra file tags are not exposed by that API. If Spotify returns no title, the file cannot form a metadata-match candidate because the app has no filesystem filename fallback. Metadata matching otherwise builds conservative candidates:
 
@@ -1030,6 +1040,8 @@ After each run an **N entries updated** list shows every changed entry by title 
 On success the local `media_list_entry` row is patched and the seasonal-scores session cache for that user is busted so the next chart run reflects the change. Incremental DB edits bump the pending-changes counter — manual Push if cloud backup is enabled.
 
 ## Cloud backup (optional, opt-in per slot)
+
+A slot Push marks only the uploaded version as synced. Edits made during the upload stay pending. Pull saves the ranking and its cloud details together, and skips replacement if the slot changed during download.
 
 Slot-level Push / Pull to a Google Drive folder of your choosing. The whole feature is opt-in — both at sign-in time and per-slot — and the app never touches files you didn't explicitly grant access to.
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as client from '../lib/db/client';
+import { useFilmographyHop } from './useFilmographyHop';
 import { ANILIST_SOURCE_ID } from '../lib/importers/anilist/anilistSource';
 import { makeAnilistImportContext } from '../lib/importers/anilist/context';
 import { ensureMediaRelations } from '../lib/importers/anilist/ensureGraph';
@@ -693,8 +694,11 @@ export function AnimeToAnimeApp() {
   // but not their ids, so resolve the VA group at the target media to capture
   // character ids for the arrow's middle-click. Falls back to a plain hop if
   // the lookup misses or the row is a production credit.
+  const claimHop = useFilmographyHop(phase === 'play' && current?.kind === 'staff' ? current : null);
   const onHopToAnimeFromFilmography = useCallback(
     async (row: AnimeFilmographyRow) => {
+      const stillCurrent = claimHop();
+      if (!stillCurrent) return;
       const viaLabel = viaLabelFromFilmography(row);
       let viaCharacters: PathHopCharacter[] | undefined;
       if (row.creditKind === 'voice' && current?.kind === 'staff') {
@@ -709,9 +713,9 @@ export function AnimeToAnimeApp() {
           // Best-effort: still hop without the character link on lookup failure.
         }
       }
-      onHopToAnime(row.media, viaLabel, viaCharacters);
+      if (stillCurrent()) onHopToAnime(row.media, viaLabel, viaCharacters);
     },
-    [current, onHopToAnime],
+    [claimHop, current, onHopToAnime],
   );
 
   const endpointsSwapDisabled = !startMedia || !goalMedia;

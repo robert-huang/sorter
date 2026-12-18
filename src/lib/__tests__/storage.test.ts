@@ -21,6 +21,7 @@ import {
   getLastAutosaveError,
   importAllSlots,
   initializeSorterStorage,
+  refreshSorterStorageFromIndexedDb,
   isAtCapAndAllPinned,
   loadSaveFromFile,
   migrateLegacyIfNeeded,
@@ -36,7 +37,6 @@ import {
   setCloudId,
   setCloudOptIn,
   setCloudPushed,
-  setCloudPulled,
   scheduleAutosave,
   persistCanonicalBlobOnLoad,
   setActiveSlot,
@@ -49,6 +49,7 @@ import {
   updateSlotMeta,
 } from '../storage';
 import {
+  ACTIVE_SORTER_SLOT_KEY,
   SORTER_MANIFEST_BACKUP_KEY,
   SORTER_SLOT_STORE,
   STATE_METADATA_STORE,
@@ -604,7 +605,7 @@ describe('scheduleAutosave', () => {
     // Pull that resolves while a large local autosave is still in flight.
     scheduleAutosave(makeBlob(20));
     const pulledBlob = makeBlob(7);
-    expect(replaceSlotBlob(slot.id, pulledBlob)).toBe(true);
+    expect(await replaceSlotBlob(slot.id, pulledBlob)).toBe(true);
     expect(readSlotBlob(slot.id)).toEqual(pulledBlob);
 
     await flushStateStorageWrites();
@@ -2013,7 +2014,7 @@ describe('per-slot cloud Pull metadata', () => {
     expect(deriveCloudSyncState(adopted!)).toBe('synced');
   });
 
-  it('replaceSlotBlob + setCloudPulled reads as synced (incl. Drive clock skew)', () => {
+  it('commits a pulled blob and sync metadata together (incl. Drive clock skew)', async () => {
     const slot = mintSlot(makeBlob(0), 'A');
     setCloudOptIn(slot.id, true);
     setCloudPushed(slot.id, {
@@ -2024,13 +2025,13 @@ describe('per-slot cloud Pull metadata', () => {
     });
 
     const driveFuture = '2099-06-01T12:00:00.000Z';
-    expect(replaceSlotBlob(slot.id, makeBlob(9))).toBe(true);
-    setCloudPulled(slot.id, {
+    expect(await replaceSlotBlob(slot.id, makeBlob(9), {
       cloudId: 'drive-1',
       cloudEtag: '2',
       cloudUpdatedAt: driveFuture,
       displayName: 'Remote name',
-    });
+    })).toBe(true);
+    await refreshSorterStorageFromIndexedDb();
 
     const adopted = readManifest().slots.find((s) => s.id === slot.id);
     expect(adopted?.updatedAt).toBe(driveFuture);
@@ -2040,6 +2041,49 @@ describe('per-slot cloud Pull metadata', () => {
 });
 
 describe('multitab slot blob helpers', () => {
+  it('does not redirect pending or subsequent saves to another tab’s active slot', async () => {
+    const a = mintSlot(makeBlob(1), 'A');
+    const b = mintSlot(makeBlob(2), 'B');
+    setActiveSlot(a.id);
+    await flushStateStorageWrites();
+    scheduleAutosave(makeBlob(3));
+    localStorage.setItem(ACTIVE_SORTER_SLOT_KEY, b.id);
+    await refreshSorterStorageFromIndexedDb();
+    await flushAutosave();
+    expect(readSlotBlob(a.id)?.progress.comparisons).toBe(3);
+    saveNow(makeBlob(4));
+    await flushAutosave();
+    await refreshSorterStorageFromIndexedDb();
+    expect(readSlotBlob(a.id)?.progress.comparisons).toBe(4);
+    expect(readSlotBlob(b.id)?.progress.comparisons).toBe(2);
+  });
+
+  it('keeps both old slot bytes and metadata after a failed pull transaction', async () => {
+    const slot = mintSlot(makeBlob(2), 'Original');
+    setCloudId(slot.id, 'drive');
+    await flushStateStorageWrites();
+    _setStateStorageCommitErrorsForTesting([quotaError()]);
+    expect(await replaceSlotBlob(slot.id, makeBlob(9), {
+      cloudId: 'drive', cloudEtag: 'new', cloudUpdatedAt: slot.updatedAt, displayName: 'Remote',
+    })).toBe(false);
+    expect(readSlotBlob(slot.id)?.progress.comparisons).toBe(2);
+    await refreshSorterStorageFromIndexedDb();
+    expect(readSlotBlob(slot.id)?.progress.comparisons).toBe(2);
+    expect(readManifest().slots[0].name).toBe('Original');
+    expect(readManifest().slots[0].cloudEtag).toBeUndefined();
+  });
+
+  it('keeps edits after an upload snapshot pending even within the same millisecond', async () => {
+    const slot = mintSlot(makeBlob(1), 'A');
+    setCloudOptIn(slot.id, true);
+    saveNow(makeBlob(2));
+    setCloudPushed(slot.id, {
+      cloudId: 'drive', cloudEtag: '1', cloudUpdatedAt: slot.updatedAt, cloudPushedAt: slot.updatedAt,
+    });
+    await flushAutosave();
+    expect(deriveCloudSyncState(readManifest().slots[0])).toBe('pending');
+  });
+
   it('saveNow publishes a sorter revision after the durable write', async () => {
     const meta = mintSlot(makeBlob(0), 'writer test');
     setActiveSlot(meta.id);

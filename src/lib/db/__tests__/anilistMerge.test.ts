@@ -24,6 +24,44 @@ function exportAndClose(
 }
 
 describe('pullMerge — anilist media relations', () => {
+  it.each([true, false])('respects empty refreshes and newer individual edits (remote newer: %s)', async (remoteNewer) => {
+    ensureAnilistSourceRegistered();
+    const sqlite = await getTestSqlite();
+    const old = await openTestAnilistDb();
+    const fresh = await openTestAnilistDb();
+    for (const db of [old, fresh]) {
+      seedMediaRow(db, 50);
+      seedMediaRow(db, 51);
+      db.exec(`INSERT INTO anilist_user (id, name, fetched_at, updated_at)
+        VALUES (1, 'one', 0, 0), (2, 'two', 0, 0)`);
+    }
+    old.exec(`
+      INSERT INTO media_relation VALUES (50, 51, 'SEQUEL');
+      INSERT INTO media_relations_expansion (media_id, fetched_at) VALUES (50, 10);
+      INSERT INTO media_list_entry (anilist_user_id, media_id, status, fetched_at, updated_at)
+        VALUES (1, 50, 'COMPLETED', 10, 10), (1, 51, 'COMPLETED', 30, 30), (2, 50, 'COMPLETED', 10, 10);
+    `);
+    fresh.exec(`
+      INSERT INTO media_relations_expansion (media_id, fetched_at) VALUES (50, 20);
+      INSERT INTO _meta (key, value) VALUES ('last_full_refresh:1:ANIME', '20');
+    `);
+    const older = exportAndClose(sqlite, old);
+    const newer = exportAndClose(sqlite, fresh);
+    const merge = (a: Uint8Array, b: Uint8Array) => pullMerge(sqlite, a, anilistSourceDescriptor.id, b);
+    const result = remoteNewer ? merge(older, newer) : merge(newer, older);
+    for (const bytes of [result, merge(result, older)]) {
+      const db = openDbFromBytes(sqlite, bytes);
+      try {
+        expect(db.selectObjects('SELECT * FROM media_relation')).toEqual([]);
+        expect(db.selectObjects('SELECT anilist_user_id, media_id FROM media_list_entry ORDER BY 1')).toEqual([
+          { anilist_user_id: 1, media_id: 51 }, { anilist_user_id: 2, media_id: 50 },
+        ]);
+      } finally {
+        db.close();
+      }
+    }
+  });
+
   it('unions disjoint relation edges from local and remote', async () => {
     ensureAnilistSourceRegistered();
     const sqlite3 = await getTestSqlite();

@@ -105,7 +105,6 @@ import {
   renameSlot,
   replaceSlotBlob,
   setCloudOptIn,
-  setCloudPulled,
   setCloudPushed,
   updateSlotMeta,
   deriveAdoptedCloudSlotTimestamps,
@@ -1897,7 +1896,7 @@ export function App() {
       // matching `pushingIds` state drives the spinner glyph + the
       // `disabled` attribute on the button so the user sees that
       // their click registered but is in progress.
-      if (!pushTrackerRef.current.tryAcquire(id)) return;
+      if (pullTrackerRef.current.has(id) || !pushTrackerRef.current.tryAcquire(id)) return;
       setPushingIds(pushTrackerRef.current.snapshot());
       // Flush any pending autosave to disk first so we're pushing
       // the freshest local bytes.
@@ -1938,11 +1937,16 @@ export function App() {
         try {
           const localOpts = withExpectedEtag ? opts : { ...opts, expectedEtag: undefined };
           const result = await cloudPushSlot(slot!.cloudId ?? null, blob!, localOpts);
+          const current = readManifest().slots.find((entry) => entry.id === id);
+          if (!current || current.cloudId !== slot!.cloudId || current.cloudEtag !== slot!.cloudEtag) {
+            return false;
+          }
           const wasDriveSideRecovery = slot!.cloudId !== null && result.cloudId !== slot!.cloudId;
           setCloudPushed(id, {
             cloudId: result.cloudId,
             cloudEtag: result.etag,
-            cloudPushedAt: new Date().toISOString(),
+            // Only the captured revision reached Drive, not edits made in flight.
+            cloudPushedAt: slot!.updatedAt,
             cloudUpdatedAt: result.updatedAt,
           });
           setManifest(readManifest());
@@ -2018,7 +2022,7 @@ export function App() {
       // download intention), but a misfire on a flaky network shouldn't
       // be able to start a second pull while the first is still
       // resolving and clobber the first's manifest write.
-      if (!pullTrackerRef.current.tryAcquire(id)) return;
+      if (pushTrackerRef.current.has(id) || !pullTrackerRef.current.tryAcquire(id)) return;
       setPullingIds(pullTrackerRef.current.snapshot());
       function releasePullGate(): void {
         pullTrackerRef.current.release(id);
@@ -2039,11 +2043,25 @@ export function App() {
       void (async () => {
         try {
           const result = await cloudPullSlot(cloudId);
+          await flushAutosave();
+          const current = readManifest().slots.find((entry) => entry.id === id);
+          if (current?.cloudId !== cloudId || current.updatedAt !== slot.updatedAt ||
+              current.cloudEtag !== slot.cloudEtag) {
+            flashSkipped(`Skipped pulling ${slot.name}: it changed during download.`);
+            return;
+          }
+          const beforePull = stateRef.current;
+          const patch = {
+            cloudId,
+            cloudEtag: result.etag,
+            cloudUpdatedAt: result.updatedAt,
+            displayName: result.displayName,
+          };
           void repairCloudSlotMetadata(cloudId, result, result.blob, result.updatedAt).catch(
             () => undefined,
           );
           let strippedUndo = false;
-          let wrote = replaceSlotBlob(id, result.blob);
+          let wrote = await replaceSlotBlob(id, result.blob, patch);
           if (!wrote && result.blob.undoRing.length > 0) {
             // Quota recovery: strip the undo ring and retry. Also
             // mutate the in-memory `result.blob` so the session-
@@ -2052,7 +2070,7 @@ export function App() {
             // briefly carry the full undo ring, then get contradicted
             // by the next read of disk).
             result.blob.undoRing = [];
-            wrote = replaceSlotBlob(id, result.blob);
+            wrote = await replaceSlotBlob(id, result.blob, patch);
             strippedUndo = wrote;
           }
           if (!wrote) {
@@ -2066,12 +2084,6 @@ export function App() {
               `Pulled ${slot.name} but had to drop its undo history to fit local storage.`,
             );
           }
-          setCloudPulled(id, {
-            cloudId,
-            cloudEtag: result.etag,
-            cloudUpdatedAt: result.updatedAt,
-            displayName: result.displayName,
-          });
           const refreshed = readManifest();
           setManifest(refreshed);
           // If this tab has the pulled slot in memory, swap to the pulled
@@ -2079,6 +2091,11 @@ export function App() {
           // which tracks the last global writer and can point at another
           // tab's slot while we still autosave here.
           if (loadedSlotIdRef.current === id) {
+            if (stateRef.current !== beforePull && stateRef.current) {
+              scheduleAutosave(buildBlob(stateRef.current, undoRingRef.current, versionsRef.current));
+              flashSkipped(`Kept edits made while pulling ${slot.name}.`);
+              return;
+            }
             discardPendingAutosave();
             const session = loadSlotSession(id);
             if (session) {

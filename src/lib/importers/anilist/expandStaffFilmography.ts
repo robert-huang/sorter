@@ -6,7 +6,6 @@
 
 import {
   type AnilistImportContext,
-  execBatchInChunks,
   type SqlBindable,
 } from './context';
 import {
@@ -231,7 +230,9 @@ export async function persistStaffFilmographyExpansion(
   });
 
   emitProgress(ctx.onProgress, { kind: 'writing', statements: stmts.length });
-  await execBatchInChunks(ctx.db, stmts);
+  // One transaction: a failed refresh must leave both the old edges and
+  // their freshness marker intact, even for filmographies over 500 rows.
+  await ctx.db.execBatch(stmts);
 
   if (fullMediaById.size === 0 && ctx.onDirtyIncrement) {
     await ctx.onDirtyIncrement();

@@ -80,13 +80,6 @@ export function stopPlaylistIsrcBackfill(): void {
   }
 }
 
-function patchPlaylistCacheTracks(
-  playlistId: string,
-  tracks: ReturnType<typeof applyTrackIsrcStoreToPlaylistTracks>,
-): Promise<boolean> {
-  return updatePlaylistCacheTracks(playlistId, tracks);
-}
-
 /**
  * Fill missing playlist-track ISRCs in the background from the existing cache.
  * Applies the local track-ISRC store first, then batches Spotify API lookups.
@@ -138,17 +131,12 @@ async function runPlaylistIsrcBackfill(
     hydrateSpotifyPlaylistCaches(),
     hydrateTrackIsrcStore(),
   ]);
+  if (token !== runToken || !(await updatePlaylistCacheTracks(playlistId, applyTrackIsrcStoreToPlaylistTracks))) {
+    return;
+  }
   const cache = getPlaylistCache(playlistId);
-  if (!cache) {
-    return;
-  }
-
-  let tracks = applyTrackIsrcStoreToPlaylistTracks(cache.tracks);
-  if (!(await patchPlaylistCacheTracks(playlistId, tracks))) {
-    return;
-  }
-
-  let missing = listPlaylistTracksMissingIsrc(tracks);
+  if (!cache || token !== runToken) return;
+  let missing = listPlaylistTracksMissingIsrc(cache.tracks);
   const initialMissing = missing.length;
   if (initialMissing === 0) {
     setState({ status: 'idle', playlistId: null, total: 0, completed: 0 });
@@ -181,8 +169,7 @@ async function runPlaylistIsrcBackfill(
       return;
     }
 
-    tracks = applyIsrcMapToPlaylistTracks(tracks, fetched);
-    if (!(await patchPlaylistCacheTracks(playlistId, tracks))) {
+    if (!(await updatePlaylistCacheTracks(playlistId, (tracks) => applyIsrcMapToPlaylistTracks(tracks, fetched)))) {
       setState({ status: 'idle', playlistId: null, total: 0, completed: 0 });
       return;
     }
@@ -190,7 +177,7 @@ async function runPlaylistIsrcBackfill(
     // A track can legitimately return no ISRC. Advance past attempted tracks so
     // one unresolved item cannot monopolize every subsequent batch.
     pending = pending.slice(batch.length);
-    missing = listPlaylistTracksMissingIsrc(tracks);
+    missing = missing.filter((id) => !fetched.has(id));
     setState({
       status: 'running',
       playlistId,

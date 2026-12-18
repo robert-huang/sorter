@@ -143,6 +143,28 @@ describe('expandStaffFilmography', () => {
     vi.restoreAllMocks();
   });
 
+  it('rolls back a large replacement when the final marker fails', async () => {
+    const db = await freshAnilistDb();
+    try {
+      const response = makeFilmographyResponse();
+      const ctx: AnilistImportContext = {
+        db: makeDbAdapter(db), executeQuery: vi.fn().mockResolvedValue(response), now: () => NOW,
+      };
+      await expandStaffFilmography(ctx, VA_STAFF_ID);
+      db.exec(`CREATE TRIGGER reject_marker BEFORE INSERT ON staff_filmography_expansion
+        BEGIN SELECT RAISE(ABORT, 'marker failure'); END`);
+      const connection = response.Staff!.characterMedia!;
+      const edge = connection.edges[0]!;
+      connection.edges = Array.from({ length: 501 }, (_, i) => ({
+        ...edge, node: { ...edge.node!, id: 2000 + i },
+      }));
+      await expect(expandStaffFilmography(ctx, VA_STAFF_ID)).rejects.toThrow(/marker failure/);
+      expect(db.selectObjects('SELECT media_id FROM character_voice_actor')).toEqual([{ media_id: 1001 }]);
+    } finally {
+      db.close();
+    }
+  });
+
   it('advances both connections together without restarting at page one', async () => {
     const db = await freshAnilistDb();
     const executeQuery = vi.fn().mockImplementation(

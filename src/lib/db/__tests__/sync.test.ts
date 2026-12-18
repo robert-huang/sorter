@@ -102,6 +102,7 @@ import {
 import { ensureTestSourceRegistered } from '../testSource';
 import {
   _clearDbSyncManifestForTesting,
+  bumpPendingChanges,
   getSourceSyncMeta,
   patchSourceSyncMeta,
 } from '../syncManifest';
@@ -160,6 +161,18 @@ afterEach(() => {
 });
 
 describe('pushDbToDrive', () => {
+  it('only acknowledges pending writes present before the exported snapshot', async () => {
+    findSourceDbFile.mockResolvedValue(null);
+    await seedThing('x', 'one', 10);
+    bumpPendingChanges(TEST_SOURCE_ID);
+    uploadSourceDb.mockImplementationOnce(async () => {
+      bumpPendingChanges(TEST_SOURCE_ID);
+      return { id: 'file-1', newEtag: 'etag-1' };
+    });
+    await pushDbToDrive(TEST_SOURCE_ID);
+    expect(getSourceSyncMeta(TEST_SOURCE_ID).pendingChanges).toBe(1);
+  });
+
   it('first-time push succeeds and stores etag', async () => {
     findSourceDbFile.mockResolvedValue(null);
     uploadSourceDb.mockResolvedValue({ id: 'file-1', newEtag: 'etag-1' });

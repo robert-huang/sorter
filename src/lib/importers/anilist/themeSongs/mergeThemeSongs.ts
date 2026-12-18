@@ -417,9 +417,14 @@ export function sameRecording(a: MediaThemeSongRow, b: MediaThemeSongRow): boole
   if (!themeSongTitleVariants(b).some((title) => keys.has(recordingKey(title)))) return false;
   for (const [source, target] of [[a, b], [b, a]]) {
     const group = source.anisongdb;
-    if (group?.isGroup && groupCreditMatches(
+    if (!group?.isGroup) continue;
+    if (groupCreditMatches(
       [group.artist ?? '', ...group.artistGroups.flat()], target.displayArtist, target,
     )) return true;
+    if ((target.aniArtistGroups?.length ?? 0) > 1) return false;
+    if (!target.aniArtistGroups?.length && target.displayArtist && source.displayArtist) {
+      return samePerformerCredits(source.displayArtist, target.displayArtist);
+    }
   }
   const left = performerGroups(a);
   const right = performerGroups(b);

@@ -75,6 +75,32 @@ export function buildAnilistFavouriteUrl(
   return `${ANILIST_SITE_ORIGIN}/${ANILIST_ENTITY_PATH[type]}/${id}`;
 }
 
+// Both schemas are temporary copies. Prune stale rows in each direction
+// before merging timestamps, while we still know which snapshot owns each set.
+function pruneSupersededRows(side: 'main' | 'remote', other: 'main' | 'remote'): string {
+  return `
+    DELETE FROM ${side}.media_relation AS edge
+    WHERE EXISTS (
+      SELECT 1 FROM ${other}.media_relations_expansion newer
+      LEFT JOIN ${side}.media_relations_expansion older ON older.media_id = newer.media_id
+      WHERE newer.media_id = edge.from_media_id
+        AND (older.media_id IS NULL OR newer.fetched_at > older.fetched_at)
+    );
+    DELETE FROM ${side}.media_list_entry AS entry
+    WHERE EXISTS (
+      SELECT 1 FROM ${side}.media m
+      JOIN ${other}._meta stamp ON stamp.key IN (
+        'last_full_refresh:' || entry.anilist_user_id || ':' || m.type,
+        'merged_list_refresh:' || entry.anilist_user_id || ':' || m.type
+      )
+      WHERE m.id = entry.media_id AND CAST(stamp.value AS INTEGER) > entry.updated_at
+    ) AND NOT EXISTS (
+      SELECT 1 FROM ${other}.media_list_entry present
+      WHERE present.anilist_user_id = entry.anilist_user_id AND present.media_id = entry.media_id
+    );
+  `;
+}
+
 /**
  * AniList source descriptor — migrations + the row-level merge spec consumed
  * by `src/lib/db/merge.ts`.
@@ -138,6 +164,17 @@ export const anilistSourceDescriptor: SourceDescriptor = {
     { version: 14, sql: migration014 },
   ],
   merge: {
+    // Carry deletion evidence forward without claiming that local-only
+    // custom lists were refreshed on this device.
+    prepareSql: `
+      ${pruneSupersededRows('main', 'remote')}
+      ${pruneSupersededRows('remote', 'main')}
+      INSERT INTO main._meta (key, value)
+      SELECT replace(key, 'last_full_refresh:', 'merged_list_refresh:'), value
+      FROM remote._meta WHERE key GLOB 'last_full_refresh:*' OR key GLOB 'merged_list_refresh:*'
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+        WHERE CAST(excluded.value AS INTEGER) > CAST(_meta.value AS INTEGER);
+    `,
     metadataTables: [
       { name: 'anilist_user', pk: ['id'], timestampCol: 'fetched_at' },
       { name: 'media', pk: ['id'], timestampCol: 'fetched_at' },

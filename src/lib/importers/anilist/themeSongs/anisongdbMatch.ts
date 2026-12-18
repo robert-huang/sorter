@@ -161,6 +161,18 @@ export function groupCreditMatches(aliases: string[], artist: string | null, row
   const names = new Set(aliases.map(groupKey).filter(Boolean));
   // MAL puts the group before the cast list, or expands an acronym in parentheses.
   const credit = artist?.normalize('NFKC').replace(/\s*\[[^\]]*\]$/, '').trim();
+  const groups = row.aniArtistGroups ?? [];
+  if (groups.length > 1) {
+    // AniPlaylist can list both names of a band and then its cast. A
+    // separately credited collaborator is not another alias for the band.
+    const performers = groups.filter((group) => !group.some((name) => /\bCV\s*[:：]/i.test(name)));
+    return performers.length > 0 && performers.every((group) =>
+      group.some((name) => names.has(groupKey(name))),
+    );
+  }
+  if (credit && /[,、&×]|\b(?:feat|ft|and|x)\b/i.test(credit)) {
+    return names.has(groupKey(credit));
+  }
   const parts = /^(.*?)\s*\(([^()]*)\)$/.exec(credit ?? '');
   return [credit, parts?.[1], parts?.[2], ...(row.aniArtists ?? [])].some(
     (credit) => credit && names.has(groupKey(credit)),

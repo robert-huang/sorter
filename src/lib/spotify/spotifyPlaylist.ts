@@ -529,33 +529,38 @@ export async function _writePlaylistCacheForTesting(
   return writePlaylistCache(cache);
 }
 
+// Serialize read-modify-write operations, including background ISRC patches.
+const playlistEdits = new Map<string, Promise<boolean>>();
+
 /** Rewrite a cached playlist after a local edit; false when it isn't cached. */
 export async function editPlaylistCache(
   playlistId: string,
   edit: (cache: SpotifyPlaylistCache) => SpotifyPlaylistCache,
 ): Promise<boolean> {
-  await hydrateSpotifyPlaylistCaches();
-  const cache = getPlaylistCache(playlistId);
-  if (!cache) {
-    return false;
+  const previous = playlistEdits.get(playlistId);
+  const write = (async () => {
+    if (previous) await previous.catch(() => false);
+    await hydrateSpotifyPlaylistCaches();
+    const cache = getPlaylistCache(playlistId);
+    if (!cache) return false;
+    await writePlaylistCache(edit(cache));
+    return true;
+  })();
+  playlistEdits.set(playlistId, write);
+  try {
+    return await write;
+  } finally {
+    if (playlistEdits.get(playlistId) === write) playlistEdits.delete(playlistId);
   }
-  await writePlaylistCache(edit(cache));
-  return true;
 }
 
 /** Patch playlist track rows in cache (e.g. background ISRC backfill). */
 export async function updatePlaylistCacheTracks(
   playlistId: string,
-  tracks: CachedPlaylistTrack[],
+  patch: (tracks: CachedPlaylistTrack[]) => CachedPlaylistTrack[],
 ): Promise<boolean> {
-  await hydrateSpotifyPlaylistCaches();
-  const cache = getPlaylistCache(playlistId);
-  if (!cache) {
-    return false;
-  }
   try {
-    await writePlaylistCache({ ...cache, tracks });
-    return true;
+    return await editPlaylistCache(playlistId, (cache) => ({ ...cache, tracks: patch(cache.tracks) }));
   } catch {
     return false;
   }

@@ -390,7 +390,7 @@ function sorterManifestChanges(
   return changes;
 }
 
-export async function initializeSorterStorage(): Promise<void> {
+export async function initializeSorterStorage(refresh = false): Promise<void> {
   if (sorterStorageInitialized) return;
   await initializeStateStorage();
 
@@ -578,13 +578,21 @@ export async function initializeSorterStorage(): Promise<void> {
     manifestCache.activeId = null;
     localStorage.removeItem(ACTIVE_SORTER_SLOT_KEY);
   }
-  currentActiveId = manifestCache.activeId;
+  // The shared active id is only a boot hint. A storage event from another
+  // tab must never redirect this tab's pending or future autosaves.
+  if (!refresh) {
+    currentActiveId = manifestCache.activeId;
+  } else if (currentActiveId && !knownIds.has(currentActiveId)) {
+    cancelPendingAutosave();
+    currentActiveId = null;
+  }
   sorterStorageInitialized = true;
 }
 
 export async function refreshSorterStorageFromIndexedDb(): Promise<SlotsManifest> {
+  await flushStateStorageWrites();
   sorterStorageInitialized = false;
-  await initializeSorterStorage();
+  await initializeSorterStorage(true);
   return readManifest();
 }
 
@@ -1026,13 +1034,13 @@ export function deleteSlot(id: string): SlotsManifest {
   // If we're deleting the active slot, drop any pending autosave for it.
   if (currentActiveId === id) {
     cancelPendingAutosave();
+    currentActiveId = null;
   }
   const previous = readManifest();
   const m = readManifest();
   m.slots = m.slots.filter((s) => s.id !== id);
   if (m.activeId === id) {
     m.activeId = null;
-    currentActiveId = null;
   }
   manifestCache = m;
   if (m.activeId) {
@@ -1061,7 +1069,7 @@ export function renameSlot(id: string, name: string): SlotsManifest {
   m.slots = m.slots.map((s) => {
     if (s.id !== id) return s;
     changed = true;
-    return { ...s, name: trimmed, updatedAt: new Date().toISOString() };
+    return { ...s, name: trimmed, updatedAt: nextEditTime(s) };
   });
   if (changed) writeManifest(m);
   return m;
@@ -1152,21 +1160,20 @@ export function setCloudPushed(
  * (we just downloaded an authoritative copy). See `SlotMeta.cloudPushedAt`
  * docs in `types.ts`.
  */
-export function setCloudPulled(
-  id: string,
-  patch: {
-    cloudId: string;
-    cloudEtag: string;
-    cloudUpdatedAt: string;
-    displayName: string;
-  },
-): SlotsManifest {
+type CloudPullPatch = {
+  cloudId: string;
+  cloudEtag: string;
+  cloudUpdatedAt: string;
+  displayName: string;
+};
+
+function pulledSlotFields(patch: CloudPullPatch) {
   const { displayName, cloudUpdatedAt, ...cloudPatch } = patch;
   const ts = deriveAdoptedCloudSlotTimestamps(
     cloudUpdatedAt,
     new Date().toISOString(),
   );
-  return updateSlotMeta(id, {
+  return {
     ...cloudPatch,
     name: displayName,
     cloudUpdatedAt: ts.cloudUpdatedAt,
@@ -1174,7 +1181,11 @@ export function setCloudPulled(
     // Align with library adopt: recency follows Drive's modified time and
     // updatedAt must stay <= cloudPushedAt (see deriveCloudSyncState).
     updatedAt: ts.updatedAt,
-  });
+  };
+}
+
+export function setCloudPulled(id: string, patch: CloudPullPatch): SlotsManifest {
+  return updateSlotMeta(id, pulledSlotFields(patch));
 }
 
 /**
@@ -1186,9 +1197,8 @@ export function setCloudPulled(
  * `comparisons`, `done`) so the slot list shows correct counts
  * immediately.
  *
- * Cancels any pending autosave for the affected slot before writing
- * to avoid the autosave's old blob clobbering the pulled one when its
- * timer fires.
+ * Commit the slot and its sync metadata together after prior writes.
+ * Do not publish the pulled contents until the transaction succeeds.
  *
  * Returns false on quota failure (caller surfaces a toast); true on
  * success. Does NOT fire `notifyAfterWrite` — the post-write seam is
@@ -1196,46 +1206,54 @@ export function setCloudPulled(
  * autosave (the cloud-sync subscriber would otherwise immediately
  * re-Push what we just Pulled).
  */
-export function replaceSlotBlob(id: string, blob: AutosaveBlob): boolean {
-  if (currentActiveId === id) {
-    cancelPendingAutosave();
-  }
-  if (!tryWriteSlotBlobAfterCachePurge(id, blob)) return false;
-  supersedeSlotAutosaves(id);
-  const previous = readManifest();
-  const manifest = readManifest();
-  manifest.slots = manifest.slots.map((slot) =>
-    slot.id === id
-      ? {
-          ...slot,
-          updatedAt: new Date().toISOString(),
-          totalItems: visibleItemCount(blob),
-          comparisons: blob.progress.comparisons,
-          done: blob.progress.done,
-          versionCount: blob.versions?.length ?? 0,
-        }
-      : slot,
-  );
-  manifestCache = manifest;
-  void queueStateWrite(
-    [
-      {
-        type: 'put',
-        store: SORTER_SLOT_STORE,
-        key: id,
-        value: buildSaveFile(blob),
-      },
-      ...sorterManifestChanges(manifest, previous),
-    ],
-    id,
-  );
-  // Re-sync the in-memory autosave bookkeeping so the next
-  // `scheduleAutosave` doesn't immediately force-write because it
-  // sees a huge `comparisons - comparisonsAtLastFlush` delta.
-  if (currentActiveId === id) {
-    resetAutosaveBookkeeping(blob.progress.comparisons);
-  }
-  return true;
+export function replaceSlotBlob(
+  id: string,
+  blob: AutosaveBlob,
+  cloud?: CloudPullPatch,
+): Promise<boolean> {
+  const expected = readSlotBlob(id);
+  const expectedSlot = manifestCache.slots.find((entry) => entry.id === id);
+  const priorPending = currentActiveId === id ? pendingBlob : null;
+  const write = stateWriteQueue.then(async () => {
+    const previous = readManifest();
+    const slot = manifestCache.slots.find((entry) => entry.id === id);
+    if (!slot || slot !== expectedSlot || readSlotBlob(id) !== expected || (cloud && slot.cloudId !== cloud.cloudId)) {
+      throw new Error('Slot changed during pull. Try again.');
+    }
+    const replacement = {
+      ...slot,
+      ...(cloud ? pulledSlotFields(cloud) : { updatedAt: new Date().toISOString() }),
+      totalItems: visibleItemCount(blob),
+      comparisons: blob.progress.comparisons,
+      done: blob.progress.done,
+      versionCount: blob.versions?.length ?? 0,
+    };
+    const replace = (entry: SlotMeta) => entry.id === id ? replacement : entry;
+    const manifest = { ...previous, slots: previous.slots.map(replace) };
+    try {
+      await commitStateChanges(sorterSlotAndManifestChanges(id, blob, manifest, previous), {
+        scope: 'sorter', id,
+      });
+    } catch (error) {
+      if (isQuotaStorageError(error) && readSlotBlob(id) === expected && manifestCache.slots.includes(slot)) {
+        return false;
+      }
+      throw error;
+    }
+    if (readSlotBlob(id) !== expected || !manifestCache.slots.includes(slot)) {
+      throw new Error('Slot changed during pull. Local changes retained.');
+    }
+    supersedeSlotAutosaves(id);
+    slotBlobCache.set(id, blob);
+    slotsWithNonCanonicalVersions.delete(id);
+    manifestCache = { ...manifestCache, slots: manifestCache.slots.map(replace) };
+    if (currentActiveId === id && pendingBlob === priorPending) {
+      resetAutosaveBookkeeping(blob.progress.comparisons);
+    }
+    return true;
+  });
+  stateWriteQueue = write.then(() => undefined, () => undefined);
+  return write;
 }
 
 /**
@@ -1769,6 +1787,11 @@ function queueAutosavePersistence(
  */
 const QUOTA_RECOVERY_UNDO_KEEP = 5;
 
+function nextEditTime(slot: SlotMeta): string {
+  const last = Math.max(Date.parse(slot.updatedAt) || 0, Date.parse(slot.cloudPushedAt ?? '') || 0);
+  return new Date(Math.max(Date.now(), last + 1)).toISOString();
+}
+
 /**
  * Commit a successful write's side effects: bump the slot's meta,
  * reset the in-flight bookkeeping, and clear any prior quota error.
@@ -1778,14 +1801,13 @@ const QUOTA_RECOVERY_UNDO_KEEP = 5;
 function commitWriteSuccess(blob: AutosaveBlob, recovery?: AutosaveRecovery): void {
   if (currentActiveId === null) return;
   const writtenId = currentActiveId;
-  const now = new Date().toISOString();
   const previous = readManifest();
   const manifest = readManifest();
   manifest.slots = manifest.slots.map((slot) =>
     slot.id === writtenId
       ? {
           ...slot,
-          updatedAt: now,
+          updatedAt: nextEditTime(slot),
           totalItems: visibleItemCount(blob),
           comparisons: blob.progress.comparisons,
           done: blob.progress.done,

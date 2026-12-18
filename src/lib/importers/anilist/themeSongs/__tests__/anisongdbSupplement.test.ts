@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { anisongdbRows, supplementThemeSongs } from '../anisongdbSupplement';
 import { themeSongRowKey } from '../themeSongRowKey';
+import { borrowSharedSpotifyMetadata } from '../mergeThemeSongs';
 import { dedupeThemeStrings } from '../tenraiApi';
 import { resolveAnisongdbPreviewFromAnimeHits } from '../anisongdbMatch';
 import type { MediaThemeSongRow, ThemeSongType } from '../types';
@@ -25,6 +26,21 @@ function base(displayTitle: string, type: ThemeSongType = 'Insert', displayArtis
 }
 
 describe('per-role AniSongDB supplementation', () => {
+  it('does not collapse a collaboration into a band recording or share its Spotify metadata', () => {
+    const collaboration = {
+      ...base('Song', 'Opening', 'Band A & Singer B'),
+      aniArtists: ['Band A', 'Singer B'], aniArtistGroups: [['Band A'], ['Singer B']],
+      spotifyTrackIds: ['track'], spotifyIsrc: 'collaboration',
+    };
+    const songs = source(1, [[1, 'Opening', 'Song', 'Band A'], [2, 'Ending', 'Song', 'Band A']]);
+    const rows = borrowSharedSpotifyMetadata(supplementThemeSongs([collaboration], songs));
+    expect(rows).toHaveLength(3);
+    for (const row of rows.filter((r) => r.anisongdb)) {
+      expect(row.spotifyTrackIds).toEqual([]);
+      expect(row.spotifyIsrc).toBeNull();
+    }
+  });
+
   it('keeps version labels during upstream deduplication and rejects unrelated slot previews', () => {
     const titles = ['Cagayake! GIRLS', 'Cagayake! GIRLS (5-nin Ver.)'];
     const themes = titles.map((title) => `"${title}" by ${htt}`);

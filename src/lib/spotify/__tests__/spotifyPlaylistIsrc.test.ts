@@ -10,6 +10,7 @@ import { setSpotifyApiBan } from '../spotifyApi';
 import {
   _clearSpotifyPlaylistForTesting,
   _writePlaylistCacheForTesting,
+  editPlaylistCache,
   getPlaylistCache,
   type CachedPlaylistTrack,
 } from '../spotifyPlaylist';
@@ -74,6 +75,23 @@ afterEach(async () => {
   _resetPlaylistIsrcBackfillForTesting();
   localStorage.clear();
   vi.clearAllMocks();
+});
+
+it('merges a late backfill into current membership without undoing additions or removals', async () => {
+  const track = (id: string) => ({ id, isrc: null, linkedFromIds: [] });
+  await writePlaylistCacheForTest('music', [track('keep'), track('removed')]);
+  vi.mocked(fetchSpotifyIsrcByTrackIds).mockImplementationOnce(async () => {
+    await editPlaylistCache('music', (cache) => ({
+      ...cache, tracks: [track('added'), track('keep')],
+    }));
+    return new Map([['keep', 'ISRC1'], ['removed', 'ISRC2']]);
+  });
+  startPlaylistIsrcBackfill('music');
+  await vi.waitFor(() => {
+    expect(getPlaylistCache('music')?.tracks).toEqual([
+      track('added'), { ...track('keep'), isrc: 'ISRC1' },
+    ]);
+  });
 });
 
 describe('applyTrackIsrcStoreToPlaylistTracks', () => {

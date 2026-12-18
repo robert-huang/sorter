@@ -150,6 +150,7 @@ export function pullMerge(
     attachPath = attachBytesDb(sqlite3, localDb, upgradedBytes);
 
     localDb.transaction(() => {
+      if (source.merge.prepareSql) localDb.exec(source.merge.prepareSql);
       for (const t of source.merge.metadataTables) {
         upsertTable(localDb, t, 'remote');
       }

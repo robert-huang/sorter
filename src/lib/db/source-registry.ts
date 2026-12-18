@@ -7,6 +7,8 @@ export type SourceMergeTable = {
 };
 
 export type SourceMergeSpec = {
+  /** Reconcile complete snapshots on the two disposable copies before row merges. */
+  prepareSql?: string;
   metadataTables: SourceMergeTable[];
   userDataTables: SourceMergeTable[];
   /** Junction tables merged with INSERT OR IGNORE union semantics after metadata. */

@@ -112,7 +112,7 @@ describe('spotify playlist cache selection', () => {
       { id: 'track-updated', isrc: 'USRC003', linkedFromIds: [] },
     ];
 
-    expect(await updatePlaylistCacheTracks('playlist-2', updatedTracks)).toBe(true);
+    expect(await updatePlaylistCacheTracks('playlist-2', () => updatedTracks)).toBe(true);
     expect(getPlaylistCache('playlist-1')).not.toBeNull();
     expect(getPlaylistCache('playlist-2')?.tracks).toEqual(updatedTracks);
     expect(persistence.snapshot()).toHaveLength(2);
