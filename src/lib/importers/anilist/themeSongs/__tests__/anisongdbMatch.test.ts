@@ -109,7 +109,7 @@ describe('pickBestAnisongdbHit', () => {
   });
 
   it('picks FLASHBULB for Omoinotake OP without requiring anilist id', () => {
-    const hit = pickBestAnisongdbHit([FLASHBULB_HIT], {
+    const hit = pickBestAnisongdbHit([{ ...FLASHBULB_HIT, linked_ids: {} }], {
       mediaId: 999999,
       animeTitle: 'Hanazakari no Kimitachi e 2nd Season',
       row: row({
@@ -193,6 +193,98 @@ describe('resolveAnisongdbPreviewFromHits', () => {
 });
 
 describe('resolveAnisongdbPreviewFromAnimeHits', () => {
+  const opening: AnisongdbSearchHit = {
+    ...FLASHBULB_HIT,
+    annSongId: 50149,
+    animeENName: 'Nia Liston: The Merciless Maiden',
+    animeJPName: 'Kyouran Reijou Nia Liston',
+    linked_ids: { anilist: 206949 },
+    songName: 'Respawn!!',
+    songArtist: 'Tsunomaki Watame',
+    HQ: 'onshxa.webm',
+  };
+  const firstEnding = {
+    mediaId: 206949,
+    animeTitle: opening.animeENName,
+    row: row({ type: 'Ending', malEpisodes: 'eps 1' }),
+    songTitle: 'Respawn!!',
+    songArtist: 'Watame Tsunomaki (角巻わため)',
+  };
+  const endingHit: AnisongdbSearchHit = {
+    ...opening,
+    annSongId: 50150,
+    songType: 'Ending 1',
+    songName: 'Tokimeki Un Deux Trois♪',
+    songArtist: 'Magic Vision Hirome-tai',
+    artists: [{ type: 'group', names: ['Magic Vision Hirome-tai'] }],
+    HQ: '4n58xn.webm',
+  };
+
+  it('matches Tokimeki despite commas, cast annotations and MAL numbering it ED2', () => {
+    const result = resolveAnisongdbPreviewFromAnimeHits([opening, endingHit], {
+      ...firstEnding,
+      row: row({ type: 'Ending', sortOrder: 1, malEpisodes: 'eps 2-' }),
+      songTitle: 'Tokimeki Un, Deux, Trois♪',
+      songArtist: 'Magic Vision Hirome-tai (魔法映像ひろめ隊) [Nia Liston (CV: Honoka Inoue)]',
+    });
+    expect(result?.annSongId).toBe(50150);
+  });
+
+  it('reuses the episode 1 OP but prefers an actual ED of the same song', () => {
+    expect(resolveAnisongdbPreviewFromAnimeHits([opening, endingHit], firstEnding)?.annSongId).toBe(50149);
+    const ed = { ...opening, songType: 'Ending 1', annSongId: 99 };
+    expect(resolveAnisongdbPreviewFromAnimeHits([opening, ed], firstEnding)?.annSongId).toBe(99);
+  });
+
+  it('does not let a partial ED title short-circuit the exact episode 1 OP', () => {
+    const remix = { ...opening, songType: 'Ending 1', songName: 'Respawn!! (Remix)', annSongId: 99 };
+    expect(resolveAnisongdbPreviewFromHits([remix], firstEnding)).toBeNull();
+    expect(resolveAnisongdbPreviewFromAnimeHits([remix, opening], firstEnding)?.annSongId).toBe(50149);
+    expect(resolveAnisongdbPreviewFromAnimeHits([remix], firstEnding)).toBeNull();
+  });
+
+  it('never substitutes an unrelated ED by the same artist for ambiguous openings', () => {
+    const unrelated = { ...opening, songType: 'Ending 1', songName: 'Other', annSongId: 99 };
+    expect(resolveAnisongdbPreviewFromAnimeHits(
+      [opening, { ...opening, annSongId: 2 }, unrelated],
+      firstEnding,
+    )).toBeNull();
+  });
+
+  it('rejects different versions, partial credits, ambiguous openings, and other episodes', () => {
+    const resolve = resolveAnisongdbPreviewFromAnimeHits;
+    expect(resolve([{ ...opening, songName: 'Respawn!! (Remix)' }], firstEnding)).toBeNull();
+    expect(resolve([{ ...opening, songArtist: 'Tsunomaki Watame & Guest' }], firstEnding)).toBeNull();
+    expect(resolve([{ ...opening, songArtist: 'Band (Tsunomaki Watame, Guest)' }], firstEnding)).toBeNull();
+    expect(resolve([opening, { ...opening, annSongId: 2 }], firstEnding)).toBeNull();
+    expect(resolve([opening], { ...firstEnding, row: row({ type: 'Ending', malEpisodes: 'eps 10' }) })).toBeNull();
+    expect(resolve([opening], { ...firstEnding, songArtist: null })).toBeNull();
+  });
+
+  it('uses group aliases for K-ON! but never a different season with a similar name', () => {
+    const hit = {
+      ...opening, animeENName: 'K-On!!', animeJPName: 'K-On!!', songType: 'Insert Song',
+      songName: 'Fuwa Fuwa Time', songArtist: 'Ho-Kago Tea Time',
+      artists: [{ type: 'group', names: ['Ho-Kago Tea Time', 'Sakurakou K-On-bu'] }],
+      linked_ids: { anilist: 7791 },
+    };
+    const query = {
+      mediaId: 5680, animeTitle: 'K-ON!', row: row({ type: 'Insert' }),
+      songTitle: hit.songName, songArtist: 'Sakurakou K-ON Bu',
+    };
+    expect(resolveAnisongdbPreviewFromHits([hit], { ...query, songArtist: hit.songArtist })).toBeNull();
+    const local = { ...hit, linked_ids: { anilist: 5680 } };
+    expect(resolveAnisongdbPreviewFromHits([local], query)).not.toBeNull();
+    expect(resolveAnisongdbPreviewFromHits([local], { ...query, songArtist: 'Other Band' })).toBeNull();
+  });
+
+  it('matches Fude Pen spacing but still requires the insert title', () => {
+    const hit = { ...opening, songType: 'Insert Song', songName: 'Fude Pen ~Ball Pen~' };
+    const query = { ...firstEnding, row: row({ type: 'Insert' }), songTitle: 'Fude Pen ~Ballpen~' };
+    expect(resolveAnisongdbPreviewFromAnimeHits([hit], query)).not.toBeNull();
+    expect(resolveAnisongdbPreviewFromAnimeHits([hit], { ...query, songTitle: 'Other song' })).toBeNull();
+  });
+
   const kanataHit = (overrides: Partial<AnisongdbSearchHit>): AnisongdbSearchHit => ({
     annId: 38727,
     annSongId: 2,

@@ -33,7 +33,7 @@ export type ThemeSongPreviewParams = {
 };
 
 function cacheKeyForRow(mediaId: number, row: MediaThemeSongRow): string {
-  return `anisongdb:preview:v1:${mediaId}:${themeSongRowKey(row)}`;
+  return `anisongdb:preview:v2:${mediaId}:${themeSongRowKey(row)}`;
 }
 
 /** e.g. "AnisongDB song search is paused for AMQ Ranked (Central, about 4 min left)." */
@@ -137,7 +137,7 @@ export function useThemeSongPreview({
               if (!(error instanceof AnisongdbRankedError)) throw error;
               // Anime search still works during Ranked; a miss there isn't cached as "unavailable".
               const resolved = resolveAnisongdbPreviewFromAnimeHits(
-                await searchAnisongdbByAnime(animeTitle),
+                await searchAnisongdbByAnime(animeTitle, mediaId),
                 input,
               );
               if (resolved === null) throw error;
@@ -148,7 +148,7 @@ export function useThemeSongPreview({
               resolveAnisongdbPreviewFromHits(hits, input) ??
               (animeTitle.trim()
                 ? resolveAnisongdbPreviewFromAnimeHits(
-                    await searchAnisongdbByAnime(animeTitle),
+                    await searchAnisongdbByAnime(animeTitle, mediaId),
                     input,
                   )
                 : null);

@@ -42,18 +42,21 @@ function comparableKey(s: string): string {
   return normalizeKey(s);
 }
 
+function quoteKey(text: string): string {
+  return comparableKey(text).replace(/["“”„‟]/g, "'");
+}
+
 function titleKey(title: string): string {
-  return comparableKey(title).replace(/["“”„‟]/g, "'");
+  return quoteKey(title).replace(/ *, */g, ',');
+}
+
+function keysOverlap(a: string, b: string): boolean {
+  return Boolean(a && b && (a.includes(b) || b.includes(a)));
 }
 
 /** Substring / equality match on a single title string pair. */
 export function titlesRoughlyMatch(a: string, b: string): boolean {
-  const na = titleKey(a);
-  const nb = titleKey(b);
-  if (!na || !nb) {
-    return false;
-  }
-  return na === nb || na.includes(nb) || nb.includes(na);
+  return keysOverlap(titleKey(a), titleKey(b));
 }
 
 const CV_CREDIT_RE = /\(CV:\s*([^)]+)\)/i;
@@ -167,14 +170,23 @@ function artistCreditsMatch(a: string, b: string): boolean {
   return covered(creditsA, creditsB) && covered(creditsB, creditsA);
 }
 
+/** A band with a parenthesized cast list is not an alias for a single cast member. */
+export function samePerformerCredits(a: string, b: string): boolean {
+  const primary = (text: string): string => {
+    const credits = rawArtistCredits(text);
+    return credits.length === 1 && credits[0].inside.length > 1 ? credits[0].outside : text;
+  };
+  return artistCreditsMatch(primary(a), primary(b));
+}
+
 /** Looser artist match: substring, CV credits, token-set, and per-performer credit lists. */
 export function artistsRoughlyMatch(a: string, b: string): boolean {
-  if (titlesRoughlyMatch(a, b)) {
+  if (keysOverlap(quoteKey(a), quoteKey(b))) {
     return true;
   }
   const cvA = extractCvCredit(a);
   const cvB = extractCvCredit(b);
-  if (cvA && cvB && titlesRoughlyMatch(cvA, cvB)) {
+  if (cvA && cvB && keysOverlap(quoteKey(cvA), quoteKey(cvB))) {
     return true;
   }
   if (artistTokenSetsMatch(a, b)) {

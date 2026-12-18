@@ -72,6 +72,28 @@ describe('mergeThemeSongs', () => {
     expect(resolveThemeSongArtist(rows[0], 'native')).toBe('桜高軽音部, 田井中律 (CV: 佐藤聡美), 秋山澪');
   });
 
+  it('merges the K-ON!! ED2 across comma spacing without changing its title or losing links', () => {
+    const mal = parseMalThemes([], ['2: "NO,Thank You!" by HTT (Houkago Tea Time) (eps 14-26)']);
+    const ids = ['1xkOdZVDeRwM1Mo2c38EKl', '2mgtHRxfPqUGa8Sj66VLtI', '4zj3Y9S3WmbQg7AqnHvBnP'];
+    const rows = mergeThemeSongs(mal, [{
+      ...ending,
+      anime_id: 135,
+      song_key: 'ED2',
+      titles: ['No, Thank You!'],
+      artists: [{ names: ['Ho-kago Tea Time'] }],
+      links: ids.map((id) => ({ platform: 'spotify', link: `https://open.spotify.com/track/${id}` })),
+      other_link_ids: [],
+    }]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      displayTitle: 'NO,Thank You!',
+      songKey: 'ED2',
+      sortOrder: 1,
+      malEpisodes: 'eps 14-26',
+      spotifyTrackIds: ids,
+    });
+  });
+
   it('shows one alias per artist on an unmatched row, falling back per artist', () => {
     const [row] = mergeThemeSongs([], [{
       ...ending,

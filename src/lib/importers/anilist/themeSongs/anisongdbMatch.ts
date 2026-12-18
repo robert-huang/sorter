@@ -7,6 +7,7 @@ import {
   collectTitleMatchCandidates,
   foldJapaneseRomanization,
   normalizeThemeDashes,
+  samePerformerCredits,
   titlesMatchStronglyAny,
   titlesRoughlyMatch,
 } from './themeSongMatching';
@@ -83,8 +84,8 @@ function animeNamesRoughlyMatch(left: string, right: string): boolean {
 }
 
 function animeRowMatchesHit(input: AnisongdbMatchInput, hit: AnisongdbSearchHit): boolean {
-  if (hit.linked_ids?.anilist === input.mediaId) {
-    return true;
+  if (input.mediaId > 0 && hit.linked_ids?.anilist) {
+    return hit.linked_ids.anilist === input.mediaId;
   }
   if (!input.animeTitle.trim()) {
     return false;
@@ -140,7 +141,31 @@ export function songTypeMatchesRow(hit: AnisongdbSearchHit, row: MediaThemeSongR
   return parsed.sortOrder === row.sortOrder;
 }
 
+// Compare the whole title, including version labels. Do not treat an arbitrary
+// parenthetical or substring as proof that two differently numbered songs match.
+function recordingTitleKey(title: string): string {
+  return title.normalize('NFKC').toLowerCase().replace(/["“”‘’]/g, "'").replace(/[\s,]/g, '');
+}
+
+function groupKey(name: string): string {
+  return foldJapaneseRomanization(name.normalize('NFKC')).replace(/[\s-]/g, '');
+}
+
+function matchesGroupCredit(hit: AnisongdbSearchHit, input: AnisongdbMatchInput): boolean {
+  const group = hit.artists?.length === 1 ? hit.artists[0] : null;
+  if (group?.type !== 'group') return false;
+  const names = new Set([hit.songArtist, ...group.names].map(groupKey).filter(Boolean));
+  // MAL puts the group before the cast list, or expands an acronym in parentheses.
+  const credit = input.songArtist?.normalize('NFKC').replace(/\s*\[[^\]]*\]$/, '').trim();
+  const parts = /^(.*?)\s*\(([^()]*)\)$/.exec(credit ?? '');
+  return [credit, parts?.[1], parts?.[2], ...(input.row.aniArtists ?? [])].some(
+    (credit) => credit && names.has(groupKey(credit)),
+  );
+}
+
 export function titleMatchesSongQuery(hit: AnisongdbSearchHit, songTitle: string): boolean {
+  const key = recordingTitleKey(songTitle);
+  if (key && key === recordingTitleKey(hit.songName)) return true;
   const variants = collectTitleMatchCandidates(songTitle);
   if (titlesMatchStronglyAny([hit.songName], variants)) {
     return true;
@@ -155,6 +180,13 @@ export function artistMatchesSongQuery(hit: AnisongdbSearchHit, songArtist: stri
   return artistsRoughlyMatch(hit.songArtist, songArtist);
 }
 
+function isEpisodeOneEnding(row: MediaThemeSongRow): boolean {
+  if (row.type !== 'Ending') return false;
+  return row.malEpisodes?.trim()
+    ? /^(?:ep(?:isode)?s?\.?\s*)?0*1$/i.test(row.malEpisodes.trim())
+    : /^ED\d*\s+\(?ep\.?\s*0*1\)?$/i.test(row.songKey?.trim() ?? '');
+}
+
 /**
  * On API results (title search): title → anime → artist → song type.
  * Tie-break with AniList id when still ambiguous.
@@ -163,9 +195,15 @@ export function pickBestAnisongdbHit(
   hits: readonly AnisongdbSearchHit[],
   input: AnisongdbMatchInput,
 ): AnisongdbSearchHit | null {
-  let pool = hits.filter(
-    (hit) => hitHasPlayableMedia(hit) && titleMatchesSongQuery(hit, input.songTitle),
-  );
+  // ED1 may actually be the next episode's song. A substring (e.g. a remix)
+  // must not end the title search before we can check the show's openings.
+  const episodeOne = isEpisodeOneEnding(input.row);
+  const title = recordingTitleKey(input.songTitle);
+  let pool = hits.filter((hit) => hitHasPlayableMedia(hit) && (
+    episodeOne
+      ? title !== '' && recordingTitleKey(hit.songName) === title
+      : titleMatchesSongQuery(hit, input.songTitle)
+  ));
   if (pool.length === 0) {
     return null;
   }
@@ -178,8 +216,14 @@ export function pickBestAnisongdbHit(
     pool = animeMatches;
   }
 
-  if (input.songArtist?.trim()) {
-    const artistMatches = pool.filter((hit) => artistMatchesSongQuery(hit, input.songArtist));
+  const artist = input.songArtist?.trim();
+  if (artist) {
+    const artistMatches = pool.filter((hit) =>
+      (episodeOne
+        ? samePerformerCredits(hit.songArtist, artist)
+        : artistMatchesSongQuery(hit, artist)) ||
+      (hit.linked_ids?.anilist === input.mediaId && matchesGroupCredit(hit, input)),
+    );
     if (artistMatches.length === 0) {
       return null;
     }
@@ -247,7 +291,7 @@ export function pickAnisongdbHitBySlot(
   hits: readonly AnisongdbSearchHit[],
   input: AnisongdbMatchInput,
 ): AnisongdbSearchHit | null {
-  if (input.row.type === 'Insert' || !input.songArtist?.trim()) {
+  if (input.row.type === 'Insert' || isEpisodeOneEnding(input.row) || !input.songArtist?.trim()) {
     return null;
   }
   const pool = hits.filter(
@@ -290,12 +334,42 @@ export function resolveAnisongdbPreviewFromHits(
   return previewUrlsForHit(pickBestAnisongdbHit(hits, input));
 }
 
-/** Anime-search results: match by title first, then by slot and artist. */
+/** MAL counts a reused opening as ED1; AniSongDB can omit it and number the next ED1. */
+function pickRenumberedTheme(
+  hits: readonly AnisongdbSearchHit[],
+  input: AnisongdbMatchInput,
+): AnisongdbSearchHit | null {
+  const { row, mediaId, songArtist } = input;
+  const title = recordingTitleKey(input.songTitle);
+  if (!title || !songArtist?.trim() || mediaId <= 0 || row.type === 'Insert') return null;
+  const sameRecording = hits.filter((hit) =>
+    hit.linked_ids?.anilist === mediaId &&
+    hitHasPlayableMedia(hit) &&
+    recordingTitleKey(hit.songName) === title &&
+    (samePerformerCredits(hit.songArtist, songArtist) || matchesGroupCredit(hit, input)),
+  );
+  const sameRole = sameRecording.filter((hit) => parseAnisongdbSongType(hit.songType)?.type === row.type);
+  const unique = (pool: AnisongdbSearchHit[]) =>
+    new Set(pool.map((hit) => hit.annSongId)).size === 1 ? pool[0] : null;
+  if (sameRole.length) return unique(sameRole);
+  if (!isEpisodeOneEnding(row)) return null;
+  // Reuse only an exact OP, not a punctuation-stripped title or partial artist credit.
+  const exactTitle = input.songTitle.normalize('NFKC').trim().toLowerCase();
+  return unique(sameRecording.filter((hit) =>
+    parseAnisongdbSongType(hit.songType)?.type === 'Opening' &&
+    hit.songName.normalize('NFKC').trim().toLowerCase() === exactTitle &&
+    samePerformerCredits(hit.songArtist, songArtist),
+  ));
+}
+
+/** Prefer the correct slot, then a confirmed recording, then the title-less slot match. */
 export function resolveAnisongdbPreviewFromAnimeHits(
   hits: readonly AnisongdbSearchHit[],
   input: AnisongdbMatchInput,
 ): AnisongdbPreviewUrls | null {
   return previewUrlsForHit(
-    pickBestAnisongdbHit(hits, input) ?? pickAnisongdbHitBySlot(hits, input),
+    pickBestAnisongdbHit(hits, input) ??
+      pickRenumberedTheme(hits, input) ??
+      pickAnisongdbHitBySlot(hits, input),
   );
 }
