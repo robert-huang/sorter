@@ -918,6 +918,17 @@ export interface AddItemsResult {
   restored: ItemId[];
 }
 
+function finishAddition(before: SortState, added: SortState, options?: EngineOptions): SortState {
+  const next = settleSection(before, added);
+  if (next === before || next.done || next.engine === 'confirmation') return next;
+
+  // A completed ranking starts a new round. Mid-round, keep the progress
+  // already earned even if the added items change the entire merge plan.
+  const completed = before.done ? 0 : getCompareProgress(before, options).completed;
+  const total = completed + comparisonsRemaining(next, options);
+  return total === next.totalComparisonsEverNeeded ? next : { ...next, totalComparisonsEverNeeded: total };
+}
+
 /**
  * Add a single item to the in-flight sort, dispatching to the right
  * engine. Returns null if the item id is already present in active
@@ -938,7 +949,7 @@ export function addItem(
       : state.engine === 'insertion'
         ? insertion.addItem(state, item)
         : merge.addItem(state, item, options);
-  return next === null ? null : settleSection(state, next);
+  return next === null ? null : finishAddition(state, next, options);
 }
 
 /**
@@ -968,7 +979,7 @@ export function addItems(
         ? insertion.addItems(base, routed.remaining)
         : merge.addItems(base, routed.remaining, options);
   return {
-    state: settleSection(base, result.state),
+    state: finishAddition(base, result.state, options),
     skipped: [...routed.skipped, ...result.skipped],
     restored: [...routed.restored, ...result.restored],
   };
@@ -984,7 +995,7 @@ export function appendPreRanked(
   const base = routed.state as MergeState;
   const result = merge.appendPreRankedSublist(base, routed.remaining, options);
   return {
-    state: settleSection(base, result.state),
+    state: finishAddition(base, result.state, options),
     skipped: [...routed.skipped, ...result.skipped],
     restored: [...routed.restored, ...result.restored],
   };

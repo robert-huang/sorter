@@ -11,7 +11,6 @@ import {
   resetBranchedComparisonProgress as resetInsertionBranchedComparisonProgress,
 } from './insertionSort';
 import {
-  appendPreRankedSublist,
   initSort,
   resetBranchedComparisonProgress as resetMergeBranchedComparisonProgress,
 } from './queueMergeSort';
@@ -265,7 +264,7 @@ export function applyCompletedSortEdit(
       if (normalized.engine !== 'merge') {
         return { state: normalized, skipped: [], restored: [], resumed: false };
       }
-      const result = appendPreRankedSublist(normalized, action.items, options);
+      const result = engineAppendPreRanked(normalized, action.items, options);
       next = result.state;
       skipped = result.skipped;
       restored = result.restored;

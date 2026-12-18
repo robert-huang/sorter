@@ -163,11 +163,10 @@ interface SortProgressBase {
   done: boolean;
   hidden: ItemId[];
   /**
-   * Running max of `comparisonsRemaining` so the progress bar never goes
-   * backwards when mid-sort edits (addItem, appendPreRankedSublist,
-   * breakApartSublist, addItems on insertion mode, etc.) increase the
-   * work-to-do. Tracks the all-time-high worst-case comparisons this
-   * sort has ever needed from any point.
+   * Estimated comparison budget for this round, including work already
+   * credited when more items are added mid-sort.
+   * Adding items to a finished ranking starts a new round without
+   * resetting the slot's lifetime `comparisons` counter.
    */
   totalComparisonsEverNeeded: number;
   /** Set while a finished ranking re-sorts one contiguous range in place; see `SectionResort`. */

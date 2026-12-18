@@ -465,6 +465,10 @@ On a completed sort you can click **+ Add items** to add more items in one batch
 - **Pre-ranked list** (merge engine only on the Multiple tab; always available on the Sort results import tab) → the batch appends as one sublist to the back of the queue, same as "+ Add pre-ranked list" on LIST.
 - A confirmation modal explains the trade-off and reminds you to Download a JSON copy first if you want a long-term safety net. **Create new slot** (recommended) keeps the finished ranking recoverable; **Modify this slot** changes it in place (one Undo backs it out).
 
+When adding items reopens a finished ranking, the progress bar starts at **0%** and measures only the new work. **Modify this slot** keeps the lifetime comparison count. **Create new slot** starts its counter at zero.
+
+Adding items mid-sort keeps credit for completed work and updates the estimate of what remains. For example, if the bar shows 40 of 100 and the added items require 20 more comparisons, it changes to 40 of 120 (33.3%).
+
 **Mid-sort** (not done): merge engine uses `addItem` / `appendPreRankedSublist`; insertion engine uses binary-insert `addItems`; confirmation engine does not support mid-sort adds.
 
 ## Re-sort a section (RESULT and LIST tabs)

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addItem,
   addItems,
+  appendPreRanked,
   comparisonsRemaining,
   finalizeCompletedState,
   getCompareProgress,
@@ -63,6 +65,34 @@ const F: Item = { id: 'f', label: 'F' };
 const E: Item = { id: 'e', label: 'E' };
 
 describe('engine dispatch', () => {
+  it.each([true, false])('preserves earned progress across merge additions (auto-insert: %s)', (autoInsertEnabled) => {
+    const options = { autoInsertEnabled };
+    const state = pickLeft(initSort([A, B, C, D, E, F], options), options);
+    const before = getCompareProgress(state, options);
+    expect(before.completed).toBeGreaterThan(0);
+    for (const next of [
+      addItem(state, X, options)!,
+      addItems(state, [X, Y], options).state,
+      appendPreRanked(state, [X, Y], options).state,
+    ]) {
+      const after = getCompareProgress(next, options);
+      expect(after.completed).toBe(before.completed);
+      expect(after.total).toBe(before.completed + comparisonsRemaining(next, options));
+      expect(after.pct).toBeLessThan(before.pct);
+      expect(next.comparisons).toBe(state.comparisons);
+    }
+    expect(getCompareProgress(addItems(state, [A], options).state, options)).toEqual(before);
+  });
+
+  it('keeps insertion progress when added work exceeds the original budget', () => {
+    const state = enginePickLeft(buildInsertionState({ sortedItems: [A, B, C], pendingItems: [D] }).state);
+    const before = getCompareProgress(state);
+    expect(before).toEqual({ completed: 1, total: 2, pct: 50 });
+    const next = addItems(state, [X, Y]).state;
+    expect(getCompareProgress(next)).toEqual({ completed: 1, total: 8, pct: 12.5 });
+    expect(getCompareProgress(restoreProgress(next, snapshotProgress(state)))).toEqual(before);
+  });
+
   it('routes getPair / comparisonsRemaining by engine', () => {
     const merge = initSort([A, B, C]);
     expect(getPair(merge)?.leftId).toBe('a');

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyCompletedSortEdit,
+  type CompletedSortEditAction,
   applySlotImportBatches,
   cloneSortState,
   createConfirmationFromCompletedSort,
@@ -9,7 +10,9 @@ import {
   restoreSortFromVersion,
 } from '../completedSortEditH';
 import {
+  comparisonsRemaining,
   finalizeCompletedState,
+  getCompareProgress,
   getRanking,
   restoreProgress,
   snapshotProgress,
@@ -116,6 +119,38 @@ describe('resetBranchedSlotComparisonProgress', () => {
 });
 
 describe('applyCompletedSortEdit', () => {
+  const additions: CompletedSortEditAction[] = [
+    { kind: 'addOne', item: X },
+    { kind: 'addMany', items: [X, Y] },
+    { kind: 'appendPreRanked', items: [X, Y] },
+    { kind: 'slotImports', batches: [
+      { items: [X], asPreRanked: true },
+      { items: [Y], asPreRanked: false },
+    ] },
+    { kind: 'placeUnplaced', id: X.id },
+  ];
+  it.each(additions)('starts $kind at zero while preserving lifetime comparisons', (action) => {
+    const done = completeMerge(Array.from({ length: 32 }, (_, i) => ({ id: String(i), label: String(i) })));
+    if (action.kind === 'placeUnplaced') {
+      done.items[X.id] = X;
+      done.unplacedIds = [X.id];
+    }
+    const before = snapshotProgress(done);
+    const { state, resumed } = applyCompletedSortEdit(done, action, {});
+    expect(resumed).toBe(true);
+    const budget = comparisonsRemaining(state);
+    expect(budget).toBeGreaterThan(1);
+    expect(budget).toBeLessThan(before.totalComparisonsEverNeeded);
+    expect(getCompareProgress(state)).toEqual({ completed: 0, total: budget, pct: 0 });
+    expect(state.comparisons).toBe(before.comparisons);
+    if (state.engine !== 'merge') throw new Error('Expected a resumed merge');
+    const first = pickLeft(state);
+    expect(first.comparisons).toBe(before.comparisons + 1);
+    expect(getCompareProgress(first).pct).toBeGreaterThan(0);
+    expect(getCompareProgress(restoreProgress(first, snapshotProgress(first)))).toEqual(getCompareProgress(first));
+    expect(getCompareProgress(restoreProgress(first, before))).toEqual(getCompareProgress(done));
+  });
+
   it('keeps comparison counter when editing the same merge slot in place', () => {
     const done = completeMerge([A, B, C]);
     const priorComparisons = done.comparisons;

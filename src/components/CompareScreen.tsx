@@ -667,9 +667,8 @@ export function CompareScreen({
   }
   // Progress bar bookkeeping — moved out of the always-on header into the
   // rank screen so it's only visible when there's actually a sort in
-  // flight. Denominator is the max-so-far ("totalComparisonsEverNeeded")
-  // so mid-sort growth (adding items / pre-ranked sublists) bumps the bar
-  // back rather than letting it appear to retreat. While in flight the
+  // flight. Adding items mid-sort keeps the completed estimate and
+  // recalculates the budget for the round. While in flight the
   // forecast counts the active pair as remaining, so the last comparison
   // may sit below 100%; completion is signaled by `state.done` (✓ in title).
   const { completed, total, pct } = getCompareProgress(state, {
