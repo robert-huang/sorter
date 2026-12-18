@@ -1,7 +1,7 @@
 import { parseMalThemeString } from './malThemeParser';
 import {
   artistsRoughlyMatch,
-  collectTitleMatchCandidates,
+  recordingTitleCandidates,
   titlesMatchStronglyAny,
 } from './themeSongMatching';
 
@@ -74,7 +74,7 @@ type ThemeStringDedupeDetails = {
 function themeStringDedupeDetails(raw: string): ThemeStringDedupeDetails {
   const parsed = parseMalThemeString(raw, 'Opening', 0);
   return {
-    titleCandidates: collectTitleMatchCandidates(parsed.title),
+    titleCandidates: recordingTitleCandidates(parsed.title),
     artist: parsed.artist ?? '',
     episodeKey: episodeNumsFromMalEpisodes(parsed.episodes),
   };

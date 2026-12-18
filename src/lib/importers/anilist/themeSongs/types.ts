@@ -6,7 +6,17 @@ export const THEME_SONG_TYPE_ORDER: readonly ThemeSongType[] = [
   'Insert',
 ];
 
+export type AnisongdbRecording = {
+  annSongId: number;
+  titles: string[];
+  artist: string | null;
+  artistGroups: string[][];
+  isGroup: boolean;
+  preview: import('./anisongdbMatch').AnisongdbPreviewUrls | null;
+};
+
 export type MediaThemeSongRow = {
+  anisongdb?: AnisongdbRecording;
   type: ThemeSongType;
   sortOrder: number;
 

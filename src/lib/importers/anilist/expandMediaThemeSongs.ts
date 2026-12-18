@@ -1,5 +1,5 @@
 /**
- * Lazy theme-song expansion: AniList idMal → Tenrai/MAL themes → AniPlaylist merge.
+ * Lazy theme-song expansion from Tenrai/MAL, AniPlaylist and AniSongDB.
  */
 
 import type { AnilistImportContext } from './context';
@@ -26,10 +26,13 @@ import {
   formatMalThemeFailureDetail,
 } from './themeSongs/malThemeFetch';
 import { parseMalThemes } from './themeSongs/malThemeParser';
+import { searchAnisongdbByAnime } from './themeSongs/anisongdbApi';
+import { anisongdbRows, supplementThemeSongs } from './themeSongs/anisongdbSupplement';
 import {
   applyAniplaylistRecordingAliases,
   borrowSharedSpotifyMetadata,
   mergeThemeSongs,
+  sameRecording,
 } from './themeSongs/mergeThemeSongs';
 import { enrichRowsWithSpotifyIsrc } from './themeSongs/spotifyIsrc';
 import {
@@ -260,14 +263,12 @@ export async function expandMediaThemeSongs(
     ? []
     : (existingExpansion?.payload.excludedRowKeys ?? []);
 
-  const fetchedAt = await getMediaThemeSongsExpansionFetchedAt(ctx.db, mediaId);
-  if (!needsGraphDataRefresh(fetchedAt, { forceRefresh: options.force })) {
-    const existing = await getMediaThemeSongsExpansion(ctx.db, mediaId);
+  if (existingExpansion && !needsGraphDataRefresh(existingExpansion.fetchedAt, { forceRefresh: options.force })) {
     return {
       mediaId,
-      malId: existing?.malId ?? null,
-      rowsWritten: existing?.payload.rows.length ?? 0,
-      aniplaylistAvailable: existing?.payload.aniplaylistAvailable ?? true,
+      malId: existingExpansion.malId,
+      rowsWritten: existingExpansion.payload.rows.length,
+      aniplaylistAvailable: existingExpansion.payload.aniplaylistAvailable,
     };
   }
 
@@ -293,32 +294,15 @@ export async function expandMediaThemeSongs(
   }
   const malId = fetchedMedia.idMal;
 
-  if (malId === null) {
-    const sources: ThemeSongSourcesHealth = {
-      jikan: okSource(),
-      aniplaylist: okSource(),
-    };
-    const payload: MediaThemeSongsPayload = {
-      version: 1,
-      aniplaylistAvailable: true,
-      sources,
-      excludedRowKeys:
-        preservedExcludedRowKeys.length > 0 ? [...preservedExcludedRowKeys] : undefined,
-      rows: [],
-    };
-    await persistThemeSongsExpansion(ctx, mediaId, null, payload);
-    return { mediaId, malId: null, rowsWritten: 0, aniplaylistAvailable: true };
-  }
-
-  let themeResult = await fetchMalThemeStrings(malId);
+  let themeResult = malId === null ? null : await fetchMalThemeStrings(malId);
   let malThemes = parseMalThemes(
-    themeResult.data?.openings ?? [],
-    themeResult.data?.endings ?? [],
+    themeResult?.data?.openings ?? [],
+    themeResult?.data?.endings ?? [],
   );
 
   const sources: ThemeSongSourcesHealth = {
     jikan:
-      themeResult.status === 'failed'
+      themeResult?.status === 'failed'
         ? failedSource(formatMalThemeFailureDetail(themeResult))
         : okSource(),
     aniplaylist: okSource(),
@@ -333,7 +317,19 @@ export async function expandMediaThemeSongs(
     romaji: fetchedMedia.title.romaji ?? cachedMedia?.title_romaji ?? null,
     native: fetchedMedia.title.native ?? cachedMedia?.title_native ?? null,
   };
-  if (collectMediaTitleStrings(mediaTitles).length > 0) {
+  const [title] = collectMediaTitleStrings(mediaTitles);
+  const cachedRows = existingExpansion?.payload.rows ?? [];
+  const supplements = title ? searchAnisongdbByAnime(title, mediaId)
+    .then((hits) => {
+      const rows = anisongdbRows(mediaId, hits);
+      sources.anisongdb = okSource();
+      return rows;
+    })
+    .catch(() => {
+      sources.anisongdb = failedSource('search failed');
+      return cachedRows.filter((row) => row.anisongdb);
+    }) : [];
+  if (title && themeResult && malId !== null) {
     try {
       const allHits = await searchAniplaylistForMediaTitles(mediaTitles);
       const clusters = groupHitsByAnimeId(allHits);
@@ -373,11 +369,6 @@ export async function expandMediaThemeSongs(
         aniHits,
       );
     } catch (err) {
-      // A throttled response is transient. The request helper has already waited
-      // and retried; if those retries are exhausted, preserve the previous cache.
-      if (err instanceof AniplaylistSearchError && err.httpStatus === 429) {
-        throw err;
-      }
       const detail =
         err instanceof AniplaylistSearchError
           ? err.httpStatus === 403
@@ -393,6 +384,31 @@ export async function expandMediaThemeSongs(
   let rows = mergeThemeSongs(malThemes, aniHits);
   rows = applyAniplaylistRecordingAliases(rows, recordingAliasHits);
   rows = await enrichRowsWithSpotifyIsrc(rows);
+  // Reconcile cached provider fields before attaching fresh AniSongDB references.
+  // A successful MAL refresh must not erase Spotify links during an AniPlaylist outage.
+  if (!sources.jikan.ok || !sources.aniplaylist.ok) {
+    const retained = cachedRows.filter((row) =>
+      (!sources.jikan.ok && row.malRaw) || (!sources.aniplaylist.ok && row.songKey),
+    );
+    for (const cached of retained) {
+      const index = rows.findIndex((row) => row.type === cached.type && (
+        (row.malRaw && row.malRaw === cached.malRaw) ||
+        (row.songKey && row.songKey === cached.songKey && sameRecording(row, cached))
+      ));
+      const previous = { ...cached, anisongdb: undefined };
+      if (index < 0) {
+        rows.push(previous);
+      } else if (!sources.aniplaylist.ok && !rows[index].songKey) {
+        rows[index] = previous;
+      } else if (!sources.jikan.ok && !rows[index].malRaw) {
+        rows[index] = {
+          ...previous, ...rows[index], displayTitle: previous.displayTitle,
+          displayArtist: previous.displayArtist, sortOrder: previous.sortOrder,
+        };
+      }
+    }
+  }
+  rows = supplementThemeSongs(rows, await supplements);
   rows = borrowSharedSpotifyMetadata(rows);
   rows = applyThemeSongExclusions(rows, preservedExcludedRowKeys);
 

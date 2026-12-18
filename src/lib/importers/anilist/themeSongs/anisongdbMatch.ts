@@ -143,7 +143,7 @@ export function songTypeMatchesRow(hit: AnisongdbSearchHit, row: MediaThemeSongR
 
 // Compare the whole title, including version labels. Do not treat an arbitrary
 // parenthetical or substring as proof that two differently numbered songs match.
-function recordingTitleKey(title: string): string {
+export function recordingTitleKey(title: string): string {
   return title.normalize('NFKC').toLowerCase().replace(/["“”‘’]/g, "'").replace(/[\s,]/g, '');
 }
 
@@ -154,11 +154,15 @@ function groupKey(name: string): string {
 function matchesGroupCredit(hit: AnisongdbSearchHit, input: AnisongdbMatchInput): boolean {
   const group = hit.artists?.length === 1 ? hit.artists[0] : null;
   if (group?.type !== 'group') return false;
-  const names = new Set([hit.songArtist, ...group.names].map(groupKey).filter(Boolean));
+  return groupCreditMatches([hit.songArtist, ...group.names], input.songArtist, input.row);
+}
+
+export function groupCreditMatches(aliases: string[], artist: string | null, row: MediaThemeSongRow): boolean {
+  const names = new Set(aliases.map(groupKey).filter(Boolean));
   // MAL puts the group before the cast list, or expands an acronym in parentheses.
-  const credit = input.songArtist?.normalize('NFKC').replace(/\s*\[[^\]]*\]$/, '').trim();
+  const credit = artist?.normalize('NFKC').replace(/\s*\[[^\]]*\]$/, '').trim();
   const parts = /^(.*?)\s*\(([^()]*)\)$/.exec(credit ?? '');
-  return [credit, parts?.[1], parts?.[2], ...(input.row.aniArtists ?? [])].some(
+  return [credit, parts?.[1], parts?.[2], ...(row.aniArtists ?? [])].some(
     (credit) => credit && names.has(groupKey(credit)),
   );
 }
@@ -180,7 +184,7 @@ export function artistMatchesSongQuery(hit: AnisongdbSearchHit, songArtist: stri
   return artistsRoughlyMatch(hit.songArtist, songArtist);
 }
 
-function isEpisodeOneEnding(row: MediaThemeSongRow): boolean {
+export function isEpisodeOneEnding(row: MediaThemeSongRow): boolean {
   if (row.type !== 'Ending') return false;
   return row.malEpisodes?.trim()
     ? /^(?:ep(?:isode)?s?\.?\s*)?0*1$/i.test(row.malEpisodes.trim())
@@ -307,7 +311,7 @@ export function pickAnisongdbHitBySlot(
   return songs.size === 1 ? pool[0]! : null;
 }
 
-function previewUrlsForHit(hit: AnisongdbSearchHit | null): AnisongdbPreviewUrls | null {
+export function previewUrlsForHit(hit: AnisongdbSearchHit | null): AnisongdbPreviewUrls | null {
   if (!hit) {
     return null;
   }
@@ -331,7 +335,16 @@ export function resolveAnisongdbPreviewFromHits(
   hits: readonly AnisongdbSearchHit[],
   input: AnisongdbMatchInput,
 ): AnisongdbPreviewUrls | null {
+  if (input.row.anisongdb) return knownRecordingPreview(hits, input);
   return previewUrlsForHit(pickBestAnisongdbHit(hits, input));
+}
+
+function knownRecordingPreview(hits: readonly AnisongdbSearchHit[], input: AnisongdbMatchInput) {
+  return previewUrlsForHit(hits.find((hit) =>
+    hit.linked_ids?.anilist === input.mediaId &&
+    hit.annSongId === input.row.anisongdb?.annSongId &&
+    !hit.isDub && !hit.isRebroadcast && hitHasPlayableMedia(hit),
+  ) ?? null);
 }
 
 /** MAL counts a reused opening as ED1; AniSongDB can omit it and number the next ED1. */
@@ -367,6 +380,7 @@ export function resolveAnisongdbPreviewFromAnimeHits(
   hits: readonly AnisongdbSearchHit[],
   input: AnisongdbMatchInput,
 ): AnisongdbPreviewUrls | null {
+  if (input.row.anisongdb) return knownRecordingPreview(hits, input);
   return previewUrlsForHit(
     pickBestAnisongdbHit(hits, input) ??
       pickRenumberedTheme(hits, input) ??

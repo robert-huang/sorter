@@ -1,5 +1,5 @@
 import { mergeSpotifyTrackIdSources } from '../importers/anilist/themeSongs/spotifyLinks';
-import { collectTitleMatchCandidates } from '../importers/anilist/themeSongs/themeSongMatching';
+import { recordingTitleCandidates, recordingQualifier } from '../importers/anilist/themeSongs/themeSongMatching';
 import type { MediaThemeSongRow } from '../importers/anilist/themeSongs/types';
 import type {
   CachedPlaylistTrackMetadata,
@@ -51,6 +51,7 @@ type PlaylistIndex = {
 type IndexedPlaylistMetadataTrack = {
   match: PlaylistMetadataMatch;
   normalizedTitle: string;
+  qualifier: string;
   artistCandidates: string[];
   hasArtistEnsemble: boolean;
   identity: string;
@@ -70,9 +71,6 @@ const METADATA_MATCH_MARGIN = 0.04;
 const DISTINCTIVE_EXACT_TITLE_MIN_LENGTH = 8;
 const DISTINCTIVE_EXACT_NON_LATIN_ENSEMBLE_TITLE_MIN_LENGTH = 4;
 const MAX_RESULT_CACHE_ENTRIES = 10_000;
-const TRAILING_VERSION_CREDIT = /\s*[\(（]([^()（）]+)[\)）]\s*$/u;
-const VERSION_CREDIT_SUFFIX =
-  /(?:^|[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30fc])(?:ver(?:sion)?\.?|バージョン)$/iu;
 const ARTIST_CREDIT_PREFIX = /^c\s*[.]?\s*v\s*[.:]?\s*/iu;
 const ARTIST_CREDIT_TOKEN = /\bc\s*[.]?\s*v\s*[.:]?\b/giu;
 const ARTIST_SEPARATOR =
@@ -121,17 +119,8 @@ function normalizeMatchText(value: string): string {
     .replace(/\s+/g, ' ');
 }
 
-function stripTrailingVersionCredit(value: string): string {
-  const match = TRAILING_VERSION_CREDIT.exec(value);
-  const credit = match?.[1]?.normalize('NFKC').trim();
-  if (!match || !credit || !VERSION_CREDIT_SUFFIX.test(credit)) {
-    return value;
-  }
-  return value.slice(0, match.index).trim();
-}
-
 export function normalizePlaylistTitleForMatch(value: string): string {
-  return normalizeMatchText(stripTrailingVersionCredit(value))
+  return normalizeMatchText(value)
     .replace(
       /\b(?:tv|anime|short|full|op|ed|opening|ending)\s*(?:size|version|ver|edit)\b/gu,
       ' ',
@@ -358,16 +347,22 @@ function exactTitleCanBridgeArtistScripts(
 }
 
 function rowTitleCandidates(row: MediaThemeSongRow): string[] {
+  const qualifier = recordingQualifier(row.displayTitle);
   return uniqueNormalized(
-    [row.displayTitle, row.malTitle, ...(row.aniTitles ?? [])].flatMap((title) =>
-      title ? collectTitleMatchCandidates(title) : [],
+    [row.displayTitle, row.malTitle, ...(row.aniTitles ?? []), ...(row.anisongdb?.titles ?? [])].flatMap((title) =>
+      title && recordingQualifier(title) === qualifier ? recordingTitleCandidates(title) : [],
     ),
     normalizePlaylistTitleForMatch,
   );
 }
 
 function rowArtistCandidates(row: MediaThemeSongRow): string[] {
-  const aniplaylistArtists = collectPlaylistArtistMatchCandidates(row.aniArtists ?? []);
+  const aniplaylistArtists = collectPlaylistArtistMatchCandidates([
+    ...(row.aniArtists ?? []),
+    ...(row.aniArtistGroups?.flat() ?? []),
+    ...(row.anisongdb?.artistGroups.flat() ?? []),
+    row.anisongdb?.artist,
+  ]);
   if (aniplaylistArtists.length > 0) {
     // The paired AniPlaylist hit identifies the specific recording when MAL
     // repeats or miscredits performers across numbered theme variants.
@@ -461,7 +456,15 @@ function playlistMetadataCandidates(cache: SpotifyPlaylistCache): PlaylistMetada
 function indexPlaylistMetadataTrack(
   match: PlaylistMetadataMatch,
 ): IndexedPlaylistMetadataTrack | null {
-  const normalizedTitle = normalizePlaylistTitleForMatch(match.track.title);
+  // Some local files repeat the singer's name as a version label. Only strip
+  // it when the track itself credits that singer, never an arbitrary "Ver.".
+  const title = match.track.title.normalize('NFKC').replace(
+    /\s*\(([^()]+?)\s*(?:ver(?:sion)?\.?|バージョン)\)$/iu,
+    (suffix, singer: string) => match.track.artists.some((artist) =>
+      singer.trim().length >= 2 && artist.normalize('NFKC').split('(')[0].includes(singer.trim()),
+    ) ? '' : suffix,
+  );
+  const normalizedTitle = normalizePlaylistTitleForMatch(title);
   if (!normalizedTitle) {
     return null;
   }
@@ -469,6 +472,7 @@ function indexPlaylistMetadataTrack(
   return {
     match,
     normalizedTitle,
+    qualifier: recordingQualifier(title),
     artistCandidates,
     hasArtistEnsemble:
       match.track.artists.length > 1 || hasArtistEnsemble(match.track.artists),
@@ -517,13 +521,27 @@ function findPlaylistMetadataMatch(
     row.malArtist ?? '',
     ...(row.aniArtists ?? []),
   ]);
+  const qualifier = recordingQualifier(row.displayTitle);
+  const groups = row.anisongdb?.artistGroups ?? [];
+  const groupCandidates = groups.map(collectPlaylistArtistMatchCandidates);
   const candidates = playlistTracks
+    .filter((track) => track.qualifier === qualifier)
+    .filter((track) => groupCandidates.length < 2 || groupCandidates.every((group) =>
+      (bestArtistSimilarity(group, track.artistCandidates) ?? 0) >= METADATA_ARTIST_THRESHOLD,
+    ))
     .map((track) =>
       scorePlaylistTrackMetadata(titles, artists, rowHasArtistEnsemble, track),
     )
     .filter((candidate): candidate is ScoredPlaylistTrack => candidate !== null)
+    .map((candidate) => ({
+      ...candidate,
+      fullTitle: candidate.exact && candidate.match.track.title === row.displayTitle,
+      fullArtist: candidate.exact && candidate.match.track.artists.join(', ') === row.displayArtist,
+    }))
     .sort(
       (a, b) =>
+        Number(b.fullTitle) - Number(a.fullTitle) ||
+        Number(b.fullArtist) - Number(a.fullArtist) ||
         b.score - a.score ||
         a.match.track.playlistPosition - b.match.track.playlistPosition,
     );
@@ -535,8 +553,10 @@ function findPlaylistMetadataMatch(
     (candidate) => candidate.identity !== best.identity,
   );
   if (
-    !best.exact &&
     nextDifferentTrack &&
+    best.fullTitle === nextDifferentTrack.fullTitle &&
+    best.fullArtist === nextDifferentTrack.fullArtist &&
+    (!best.exact || nextDifferentTrack.exact) &&
     best.score - nextDifferentTrack.score < METADATA_MATCH_MARGIN
   ) {
     return null;
@@ -647,6 +667,10 @@ function rowMatchFingerprint(row: MediaThemeSongRow): string {
     row.malArtist ?? null,
     row.aniTitles ?? [],
     row.aniArtists ?? [],
+    row.aniArtistGroups ?? [],
+    row.anisongdb?.titles,
+    row.anisongdb?.artist,
+    row.anisongdb?.artistGroups,
     row.spotifyUrl,
     row.spotifyTrackIds,
     row.spotifyIsrc,

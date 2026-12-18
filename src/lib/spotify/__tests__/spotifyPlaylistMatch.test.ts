@@ -11,6 +11,9 @@ import {
   normalizePlaylistTitleForMatch,
 } from '../spotifyPlaylistMatch';
 import type { SpotifyPlaylistCache } from '../spotifyPlaylist';
+import { parseLocalPlaylistTrackItemForTesting } from '../spotifyPlaylist';
+import { anisongdbRows } from '../../importers/anilist/themeSongs/anisongdbSupplement';
+import { borrowSharedSpotifyMetadata } from '../../importers/anilist/themeSongs/mergeThemeSongs';
 
 function makeRow(overrides: Partial<MediaThemeSongRow> = {}): MediaThemeSongRow {
   return {
@@ -51,6 +54,53 @@ function cacheWithLocalTracks(
     localTracks,
   };
 }
+
+describe('AniSongDB local recordings', () => {
+  const original = 'Cagayake! GIRLS';
+  const version = `${original} (5-nin Ver.)`;
+  const artist = 'Ho-Kago Tea Time';
+  const [row] = anisongdbRows(5680, [{
+    annId: 10562, annSongId: 10075, linked_ids: { anilist: 5680 },
+    animeENName: 'K-On!', animeJPName: 'K-On!', songType: 'Opening 2',
+    songName: version, songArtist: artist, audio: null, HQ: null, MQ: null,
+    artists: [{ type: 'group', names: [artist, 'Sakurakou K-On-bu'] }],
+  }]);
+  function playlist(titles: string[], performer = artist) {
+    return cacheWithLocalTracks(titles.map((name, i) => parseLocalPlaylistTrackItemForTesting({
+      item: { is_local: true, name, artists: [{ name: performer }] },
+    }, i + 1)!));
+  }
+
+  it.each(['local-first', 'spotify-first'] as const)('selects the actual recording in %s', (localFileMatchMode) => {
+    const options = { localFileMatchMode };
+    for (const titles of [[original, version], [version, original], [version], ['Cagayake GIRLS (5-nin Ver.)', version]]) {
+      const cache = { ...playlist(titles), playlistId: titles.join('/') };
+      expect(matchThemeRowToPlaylistDetails(row, cache, options)).toMatchObject({
+        status: 'in', metadataMatch: { kind: 'local', track: { title: version } },
+      });
+    }
+    expect(matchThemeRowToPlaylist(row, playlist([original]), options)).toBe('unknown');
+    expect(matchThemeRowToPlaylist(row, playlist([version]), { localFileMatchMode: 'off' })).toBe('unknown');
+  });
+
+  it('requires a shared title and recomputes after a native alias is supplied', () => {
+    const title = '私の恋はホッチキス';
+    const cache = playlist([title], '放課後ティータイム');
+    const song = makeRow({
+      displayTitle: 'Watashi no Koi wa Hotchkiss', displayArtist: artist,
+      anisongdb: { ...row.anisongdb!, annSongId: 10082, titles: [], artistGroups: [[artist, '放課後ティータイム']] },
+    });
+    expect(matchThemeRowToPlaylist(song, cache, LOCAL_FIRST)).toBe('unknown');
+    song.anisongdb!.titles.push(title);
+    expect(matchThemeRowToPlaylist(song, cache, LOCAL_FIRST)).toBe('in');
+  });
+
+  it('does not borrow an original track ID or ISRC for the five-member recording', () => {
+    const donor = makeRow({ displayTitle: original, displayArtist: artist, spotifyTrackIds: ['track-a'], spotifyIsrc: 'USRC111' });
+    expect(borrowSharedSpotifyMetadata([donor, row])).toEqual([donor, row]);
+    expect(matchThemeRowToPlaylist(donor, playlist([version]), LOCAL_FIRST)).toBe('out');
+  });
+});
 
 describe('playlist metadata normalization', () => {
   it.each([

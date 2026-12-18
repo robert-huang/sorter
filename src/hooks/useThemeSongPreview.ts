@@ -33,7 +33,8 @@ export type ThemeSongPreviewParams = {
 };
 
 function cacheKeyForRow(mediaId: number, row: MediaThemeSongRow): string {
-  return `anisongdb:preview:v2:${mediaId}:${themeSongRowKey(row)}`;
+  const recording = row.anisongdb ? `:${row.anisongdb.annSongId}` : '';
+  return `anisongdb:preview:v2:${mediaId}:${themeSongRowKey(row)}${recording}`;
 }
 
 /** e.g. "AnisongDB song search is paused for AMQ Ranked (Central, about 4 min left)." */
@@ -77,6 +78,7 @@ export function useThemeSongPreview({
   const [playerOpen, setPlayerOpen] = useState(false);
   const [cacheHydrated, setCacheHydrated] = useState(false);
   const [failureDetail, setFailureDetail] = useState<string | null>(null);
+  const embedded = row.anisongdb?.preview;
 
   const applyResolved = useCallback((value: AnisongdbPreviewUrls | null): ThemeSongPreviewStatus => {
     if (value === null) {
@@ -94,6 +96,14 @@ export function useThemeSongPreview({
       setCacheHydrated(true);
       return;
     }
+    if (embedded) {
+      applyResolved(embedded);
+      setFailureDetail(null);
+      setCacheHydrated(true);
+      return;
+    }
+    setStatus('idle');
+    setUrls(null);
     let cancelled = false;
     void persistentCacheGet<AnisongdbPreviewUrls | null>(cacheKey).then((cached) => {
       if (cancelled) {
@@ -107,7 +117,7 @@ export function useThemeSongPreview({
     return () => {
       cancelled = true;
     };
-  }, [applyResolved, cacheKey, enabled]);
+  }, [applyResolved, cacheKey, enabled, embedded]);
 
   const fetchAndMatch = useCallback(
     async (options?: { bustCache?: boolean }): Promise<ThemeSongPreviewStatus> => {
@@ -119,6 +129,8 @@ export function useThemeSongPreview({
       if (options?.bustCache) {
         sessionMemoDelete(cacheKey);
         await persistentCacheDelete(cacheKey);
+      } else if (embedded) {
+        return applyResolved(embedded);
       } else {
         const cached = await persistentCacheGet<AnisongdbPreviewUrls | null>(cacheKey);
         if (cached.hit) {
@@ -169,6 +181,7 @@ export function useThemeSongPreview({
       animeTitle,
       applyResolved,
       cacheKey,
+      embedded,
       enabled,
       mediaId,
       row,

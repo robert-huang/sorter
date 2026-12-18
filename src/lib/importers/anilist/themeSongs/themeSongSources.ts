@@ -9,6 +9,7 @@ export type ThemeSongSourcesHealth = {
   /** Legacy persisted key; now tracks the Tenrai/official-MAL source. */
   jikan: ThemeSongSourceHealth;
   aniplaylist: ThemeSongSourceHealth;
+  anisongdb?: ThemeSongSourceHealth;
 };
 
 export function okSource(): ThemeSongSourceHealth {
@@ -36,6 +37,9 @@ export function themeSongsSourceNotes(sources: ThemeSongSourcesHealth | undefine
     const detail = sources.aniplaylist.detail ? ` (${sources.aniplaylist.detail})` : '';
     notes.push(`AniPlaylist unavailable${detail} — Spotify links not enriched.`);
   }
+  if (sources.anisongdb?.ok === false) {
+    notes.push('AniSongDB unavailable — additional songs may be out of date.');
+  }
   return notes;
 }
 
@@ -43,5 +47,5 @@ export function allThemeSongSourcesFailed(sources: ThemeSongSourcesHealth | unde
   if (!sources) {
     return false;
   }
-  return !sources.jikan.ok && !sources.aniplaylist.ok;
+  return !sources.jikan.ok && !sources.aniplaylist.ok && !sources.anisongdb?.ok;
 }

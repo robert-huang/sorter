@@ -254,6 +254,20 @@ function removeTopLevelParentheticals(
   return `${base}${value.slice(cursor)}`.replace(/\s+/g, ' ').trim();
 }
 
+/** Recording labels are not translations. Ignore only broadcast edits. */
+export function recordingQualifier(title: string): string {
+  const normalized = title.normalize('NFKC').toLowerCase()
+    .replace(/\b(?:tv|anime|short|full|op|ed|opening|ending)\s*(?:size|version|ver|edit)\b|\b(?:saishuu|final)\s+(?:hanashi|episode)\s+ver(?:sion)?\b/g, '');
+  const ranges = collectParentheticalRanges(normalized);
+  const parts = ranges.filter((range) => range.depth === 0)
+    .map(({ start, end }) => normalized.slice(start + 1, end - 1).trim());
+  const base = removeTopLevelParentheticals(normalized, ranges);
+  parts.push(...(base.match(/(?:\[|~|〜|\s[-–—]\s*)[^()[\]~〜]*(?=\]|~|〜|$)/gu) ?? []));
+  return parts.filter((part) =>
+    /(?:\b(?:ver(?:sion)?|mix|remix|cover|instrumental|acoustic|live|off vocal|edition|arrange(?:ment)?|solo)\b|^(?:feat|ft)\b|バージョン|版)/iu.test(part),
+  ).join(' ').replace(/\bversion\b/g, 'ver').replace(/[^\p{L}\p{N}]/gu, '');
+}
+
 export function collectTitleMatchCandidates(title: string): string[] {
   const trimmed = title.trim();
   if (!trimmed) {
@@ -292,6 +306,11 @@ export function collectTitleMatchCandidates(title: string): string[] {
   }
 
   return [...out];
+}
+
+export function recordingTitleCandidates(title: string): string[] {
+  const qualifier = recordingQualifier(title);
+  return collectTitleMatchCandidates(title).filter((candidate) => recordingQualifier(candidate) === qualifier);
 }
 
 export function titlesRoughlyMatchAny(
@@ -378,7 +397,7 @@ export function themeRecordingMatchesAniplaylistHit(
     return false;
   }
   return (
-    titlesMatchStronglyAny(hit.titles, collectTitleMatchCandidates(theme.title)) &&
+    titlesMatchStronglyAny(hit.titles, recordingTitleCandidates(theme.title)) &&
     artistsRoughlyMatchAny(hit.artists ?? [], theme.artist)
   );
 }
@@ -399,8 +418,9 @@ export function malThemeMatchesAniplaylistHit(
     return false;
   }
 
-  const malTitleVariants = collectTitleMatchCandidates(mal.title);
-  const titleOk = hit.titles.some((hitTitle) =>
+  const malTitleVariants = recordingTitleCandidates(mal.title);
+  const compatible = hit.titles.filter((title) => recordingQualifier(title) === recordingQualifier(mal.title));
+  const titleOk = compatible.some((hitTitle) =>
     malTitleVariants.some((malTitle) => titlesRoughlyMatch(hitTitle, malTitle)),
   );
   if (!titleOk) {
@@ -413,7 +433,7 @@ export function malThemeMatchesAniplaylistHit(
     return true;
   }
 
-  if (!titlesCloseEnoughForArtistPairing(hit.titles, malTitleVariants)) {
+  if (!titlesCloseEnoughForArtistPairing(compatible, malTitleVariants)) {
     return false;
   }
 

@@ -440,7 +440,7 @@ export function WeeklyCalendarThemeSongShowTitle({
   );
 }
 
-function WeeklyCalendarThemeSongGroups({
+export function WeeklyCalendarThemeSongGroups({
   mediaId,
   animeTitle,
   rows,

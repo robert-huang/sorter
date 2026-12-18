@@ -24,6 +24,9 @@ export type AnisongdbSearchHit = {
   animeAltName?: string[];
   songType: string;
   songName: string;
+  songAltName?: string[];
+  isDub?: boolean;
+  isRebroadcast?: boolean;
   songArtist: string;
   artists?: Array<{ type: string; names: string[] }>;
   HQ: string | null;
@@ -179,7 +182,7 @@ async function postAnisongdbSearch(body: Record<string, unknown>): Promise<Aniso
   }
   const data = (await res.json()) as AnisongdbSearchHit[] | unknown;
   if (!Array.isArray(data)) {
-    return [];
+    throw new Error('Invalid AniSongDB response');
   }
   return data as AnisongdbSearchHit[];
 }
@@ -193,7 +196,7 @@ export async function searchAnisongdbByAnime(
   mediaId?: number,
 ): Promise<AnisongdbSearchHit[]> {
   const hits = await postAnisongdbSearch(buildAnisongdbAnimeSearchBody(animeTitle));
-  if (hits.length || !mediaId) return hits;
+  if (!mediaId || hits.some((hit) => hit.linked_ids?.anilist === mediaId)) return hits;
   // "K-ON! Movie" is indexed as "K-On!: The Movie" and "Eiga K-On!".
   const base = animeTitle.trim().replace(/:?\s+(?:the\s+)?movie$/i, '').trim();
   if (!base || base === animeTitle.trim()) return hits;

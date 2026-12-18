@@ -12,5 +12,8 @@ export function themeSongRowKey(row: MediaThemeSongRow): string {
   if (row.malRaw) {
     return `mal:${row.type}:${normalizeKey(row.malRaw)}`;
   }
+  if (row.anisongdb) {
+    return `anisongdb:${row.type}:${row.anisongdb.annSongId}`;
+  }
   return `row:${row.type}:${normalizeKey(row.displayTitle)}:${normalizeKey(row.displayArtist ?? '')}`;
 }

@@ -1,5 +1,5 @@
 import {
-  collectTitleMatchCandidates,
+  recordingTitleCandidates,
   malThemeMatchesAniplaylistHit,
   themeRecordingMatchesAniplaylistHit,
 } from './themeSongMatching';
@@ -430,7 +430,7 @@ type ThemeRecordingSearchInput = {
 
 function collectThemeRecordingSearchQueries(title: string): string[] {
   const queries = new Set<string>();
-  for (const candidate of collectTitleMatchCandidates(title)) {
+  for (const candidate of recordingTitleCandidates(title)) {
     const query = normalizeAniplaylistSearchQuery(candidate);
     if (query) {
       queries.add(query);

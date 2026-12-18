@@ -1,10 +1,14 @@
 import type { AniplaylistHit } from './aniplaylistApi';
 import { isAniplaylistThemeType, normalizeAniplaylistThemeType } from './aniplaylistApi';
 import type { ParsedMalTheme } from './malThemeParser';
+import { groupCreditMatches, recordingTitleKey } from './anisongdbMatch';
 import {
   artistsRoughlyMatch,
   artistsRoughlyMatchAny as hitArtistsMatchMalArtist,
-  collectTitleMatchCandidates,
+  recordingTitleCandidates,
+  foldJapaneseRomanization,
+  recordingQualifier,
+  samePerformerCredits,
   malThemeMatchesAniplaylistHit,
   themeRecordingMatchesAniplaylistHit,
   titlesMatchStronglyAny,
@@ -201,7 +205,7 @@ export function scoreMalAniplaylistMatch(mal: ParsedMalTheme, hit: AniplaylistHi
   }
 
   let score = 0;
-  const malTitleVariants = collectTitleMatchCandidates(mal.title);
+  const malTitleVariants = recordingTitleCandidates(mal.title);
   if (titlesMatchStronglyAny(hit.titles, malTitleVariants)) {
     score += 1;
   }
@@ -359,11 +363,11 @@ export function mergeThemeSongs(
 
 function themeSongTitleVariants(row: MediaThemeSongRow): string[] {
   const variants = new Set<string>();
-  for (const title of [row.malTitle, row.displayTitle, ...(row.aniTitles ?? [])]) {
+  for (const title of [row.malTitle, row.displayTitle, ...(row.aniTitles ?? []), ...(row.anisongdb?.titles ?? [])]) {
     if (!title?.trim()) {
       continue;
     }
-    for (const candidate of collectTitleMatchCandidates(title)) {
+    for (const candidate of recordingTitleCandidates(title)) {
       variants.add(candidate);
     }
   }
@@ -392,8 +396,49 @@ function artistsRoughlyMatchAny(left: readonly string[], right: readonly string[
   return false;
 }
 
+function recordingKey(title: string): string {
+  return foldJapaneseRomanization(recordingTitleKey(title)).replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+function performerGroups(row: MediaThemeSongRow): string[][] {
+  if (row.aniArtistGroups?.length) return row.aniArtistGroups;
+  const credits = themeSongArtistCandidates(row).flatMap((credit) => {
+    const primary = credit.normalize('NFKC').replace(/\s*\[[^\]]*\]$/, '').trim();
+    const parts = /^(.*?)\s*\(([^()]*)\)$/.exec(primary);
+    return parts ? [primary, parts[1], parts[2]] : [primary];
+  });
+  return credits.length ? [credits] : [];
+}
+
+/** Full recording evidence only; preview slot and substring fallbacks are not identities. */
+export function sameRecording(a: MediaThemeSongRow, b: MediaThemeSongRow): boolean {
+  if (recordingQualifier(a.displayTitle) !== recordingQualifier(b.displayTitle)) return false;
+  const keys = new Set(themeSongTitleVariants(a).map(recordingKey).filter(Boolean));
+  if (!themeSongTitleVariants(b).some((title) => keys.has(recordingKey(title)))) return false;
+  for (const [source, target] of [[a, b], [b, a]]) {
+    const group = source.anisongdb;
+    if (group?.isGroup && groupCreditMatches(
+      [group.artist ?? '', ...group.artistGroups.flat()], target.displayArtist, target,
+    )) return true;
+  }
+  const left = performerGroups(a);
+  const right = performerGroups(b);
+  if (!left.length || !right.length) return false;
+  if (left.length !== right.length) {
+    return !!a.displayArtist && !!b.displayArtist && samePerformerCredits(a.displayArtist, b.displayArtist);
+  }
+  const covered = (from: string[][], to: string[][]) => from.every((group) =>
+    to.some((other) => group.some((x) => other.some((y) =>
+      (recordingKey(x) !== '' && recordingKey(x) === recordingKey(y)) || samePerformerCredits(x, y),
+    ))),
+  );
+  return covered(left, right) && covered(right, left);
+}
+
 /** Same recording within a show — ignores OP/ED role. */
 export function rowsShareSongIdentity(a: MediaThemeSongRow, b: MediaThemeSongRow): boolean {
+  if (a.anisongdb || b.anisongdb) return sameRecording(a, b);
+  if (recordingQualifier(a.displayTitle) !== recordingQualifier(b.displayTitle)) return false;
   const titlesA = themeSongTitleVariants(a);
   const titlesB = themeSongTitleVariants(b);
   if (titlesA.length === 0 || titlesB.length === 0) {
@@ -592,6 +637,7 @@ function coalesceSameRoleSpotifyRows(rows: MediaThemeSongRow[]): MediaThemeSongR
     const duplicateIndex = merged.findIndex(
       (candidate) =>
         candidate.type === row.type &&
+        recordingQualifier(candidate.displayTitle) === recordingQualifier(row.displayTitle) &&
         rowsShareSpotifyIdentity(candidate, row),
     );
     if (duplicateIndex < 0) {

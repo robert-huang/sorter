@@ -3,9 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openMemoryDb } from '../../../db/__tests__/testSqlite';
 import { migrate } from '../../../db/migration-runner';
 import { anilistSourceDescriptor } from '../anilistSource';
+import * as api from '../themeSongs/anisongdbApi';
+import * as mal from '../themeSongs/malThemeFetch';
+import * as ani from '../themeSongs/aniplaylistApi';
+import { themeSongRowKey } from '../themeSongs/themeSongRowKey';
 import type { AnilistDbExecutor, AnilistImportContext } from '../context';
 import {
   expandMediaThemeSongs,
+  excludeMediaThemeSongRow,
   getMediaThemeSongsExpansion,
 } from '../expandMediaThemeSongs';
 
@@ -48,6 +53,8 @@ describe('expandMediaThemeSongs', () => {
   let ctx: AnilistImportContext;
 
   beforeEach(async () => {
+    vi.restoreAllMocks();
+    vi.spyOn(api, 'searchAnisongdbByAnime').mockResolvedValue([]);
     db = await openMemoryDb();
     db.exec('PRAGMA foreign_keys = ON');
     migrate(db, anilistSourceDescriptor);
@@ -116,6 +123,69 @@ describe('expandMediaThemeSongs', () => {
       mediaId: 42,
       payload: expect.objectContaining({ rows: [] }),
     });
+  });
+
+  it('loads once without MAL, keeps cached supplements on failure and resets exclusions on refresh', async () => {
+    executeQuery.mockResolvedValue({ Media: {
+      id: 5680, type: 'ANIME', idMal: null, title: { english: 'K-ON!', romaji: null, native: null },
+      format: 'TV', coverImage: null, startDate: null, synonyms: [],
+    } });
+    const hit = {
+      annId: 10562, annSongId: 10082, linked_ids: { anilist: 5680 },
+      animeENName: 'K-On!', animeJPName: 'K-On!', songType: 'Insert Song',
+      songName: 'Watashi no Koi wa Hotchkiss', songArtist: 'Ho-Kago Tea Time',
+      audio: null, HQ: null, MQ: null,
+    };
+    const search = vi.mocked(api.searchAnisongdbByAnime).mockResolvedValue([
+      hit, { ...hit, audio: 'preview.mp3' },
+      { ...hit, annSongId: 1, songName: 'Rebroadcast', isRebroadcast: true },
+      { ...hit, annSongId: 2, songName: 'Dub', isDub: true },
+      { ...hit, annSongId: 3, songName: 'Different season', linked_ids: { anilist: 7791 } },
+      { ...hit, annSongId: 4, songName: 'No link', linked_ids: {} },
+      { ...hit, annSongId: 5, songName: 'No video' },
+    ]);
+    await expandMediaThemeSongs(ctx, 5680);
+    expect((await expandMediaThemeSongs(ctx, 5680))?.rowsWritten).toBe(2);
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(executeQuery).toHaveBeenCalledTimes(1);
+    const read = async () => (await getMediaThemeSongsExpansion(adapter, 5680))!.payload;
+    const initial = await read();
+    expect(initial.rows[0].anisongdb?.preview?.videoUrl).toContain('preview.mp3');
+    expect(initial.rows[1].anisongdb?.preview).toBeNull();
+    search.mockRejectedValueOnce(new Error('offline'));
+    await expandMediaThemeSongs(ctx, 5680, { force: true });
+    expect((await read()).sources?.anisongdb?.ok).toBe(false);
+    expect((await read()).rows).toEqual(initial.rows);
+    const key = themeSongRowKey(initial.rows[0]);
+    expect(key).toBe('anisongdb:Insert:10082');
+    await excludeMediaThemeSongRow(ctx, 5680, key);
+    expect((await read()).rows).toHaveLength(1);
+    await expandMediaThemeSongs(ctx, 5680, { force: true });
+    expect((await read()).rows).toEqual(initial.rows);
+    expect((await read()).excludedRowKeys).toBeUndefined();
+  });
+
+  it('refreshes MAL and AniSongDB independently when AniPlaylist fails', async () => {
+    executeQuery.mockResolvedValue({ Media: {
+      id: 5680, type: 'ANIME', idMal: 5680, title: { english: 'K-ON!', romaji: null, native: null },
+      format: 'TV', coverImage: null, startDate: null, synonyms: [],
+    } });
+    vi.spyOn(mal, 'fetchMalThemeStrings').mockResolvedValue({
+      status: 'ok', data: { openings: ['"Cagayake! GIRLS" by Sakurakou Keion-bu'], endings: [] },
+    });
+    vi.spyOn(ani, 'searchAniplaylistForMediaTitles').mockRejectedValue(new Error('offline'));
+    vi.mocked(api.searchAnisongdbByAnime).mockResolvedValue([{
+      annId: 10562, annSongId: 10082, linked_ids: { anilist: 5680 },
+      animeENName: 'K-On!', animeJPName: 'K-On!', songType: 'Insert Song',
+      songName: 'Watashi no Koi wa Hotchkiss', songArtist: 'Ho-Kago Tea Time',
+      audio: null, HQ: null, MQ: null,
+    }]);
+    await expandMediaThemeSongs(ctx, 5680);
+    const payload = (await getMediaThemeSongsExpansion(adapter, 5680))!.payload;
+    expect(payload.sources).toMatchObject({
+      jikan: { ok: true }, aniplaylist: { ok: false }, anisongdb: { ok: true },
+    });
+    expect(payload.rows.map((row) => row.displayTitle)).toEqual(['Cagayake! GIRLS', 'Watashi no Koi wa Hotchkiss']);
   });
 
   it('normalizes shared aliases when reading an existing cached payload', async () => {

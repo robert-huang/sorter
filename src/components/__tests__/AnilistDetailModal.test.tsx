@@ -46,6 +46,11 @@ import {
 } from '../../lib/importers/anilist/anilistLinks';
 import { writeLastAnilistUsername } from '../../lib/importers/anilist/lastUsername';
 import { AnilistDetailModal } from '../AnilistDetailModal';
+import { WeeklyCalendarThemeSongGroups } from '../../tools/panels/WeeklyCalendarPanel';
+import { anisongdbRows } from '../../lib/importers/anilist/themeSongs/anisongdbSupplement';
+import * as spotify from '../../lib/spotify/spotifyPlaylist';
+import * as preferences from '../../lib/spotify/spotifyLocalFileMatchPreferences';
+import * as previewCache from '../../lib/importers/anilist/toolsPersistentCache';
 
 const mockedGetMediaDetail = vi.mocked(productionReads.getMediaDetail);
 const mockedGetExpansionStatus = vi.mocked(productionReads.getMediaCastExpansionStatus);
@@ -1053,6 +1058,47 @@ describe('AnilistDetailModal — clickable people (staff panel nav)', () => {
 
     expect(container.querySelector('a.anilist-detail-person-link')).toBeNull();
     expect(container.textContent).toContain('Shinichiro Watanabe');
+  });
+
+  it.each(['detail', 'calendar'])('shows the blue local match and embedded preview in %s', async (view) => {
+    const title = 'Watashi no Koi wa Hotchkiss';
+    const artist = 'Ho-Kago Tea Time';
+    const rows = anisongdbRows(5680, [{
+      annId: 10562, annSongId: 10082, linked_ids: { anilist: 5680 },
+      animeENName: 'K-On!', animeJPName: 'K-On!', songType: 'Insert Song',
+      songName: title, songArtist: artist, audio: 'preview.mp3', HQ: null, MQ: null,
+    }]);
+    const cache = {
+      playlistId: 'local-music', fetchedAt: 1, tracks: [],
+      localTracks: [spotify.parseLocalPlaylistTrackItemForTesting({
+        item: { name: title, artists: [{ name: artist }], is_local: true },
+      }, 1)!],
+    };
+    const active = vi.spyOn(spotify, 'getActivePlaylistCache').mockReturnValue(cache);
+    const mode = vi.spyOn(preferences, 'loadSpotifyLocalFileMatchMode').mockReturnValue('local-first');
+    const cached = vi.spyOn(previewCache, 'persistentCacheGet').mockResolvedValue({ hit: true, value: null });
+    try {
+      mockedGetMediaDetail.mockResolvedValueOnce(makeDetail(5680, true));
+      mockedGetExpansionStatus.mockResolvedValueOnce(makeExpansionStatus(5680, true));
+      mockedGetThemeSongs.mockResolvedValueOnce({
+        mediaId: 5680, malId: 5680, fetchedAt: Date.now(),
+        payload: { version: 1, aniplaylistAvailable: true, rows },
+      });
+      await act(async () => {
+        root.render(view === 'detail'
+          ? <AnilistDetailModal mediaId={5680} fallbackTitle="K-ON!" onClose={() => {}} />
+          : <WeeklyCalendarThemeSongGroups mediaId={5680} animeTitle="K-ON!" rows={rows}
+              showRows={rows} playlistCache={cache} playlistMatchOptions={{ localFileMatchMode: 'local-first' }} />);
+      });
+      await flushPromises();
+      expect(container.querySelector('.is-metadata')?.getAttribute('title')).toContain(title);
+      expect(container.querySelector('.anilist-detail-theme-song-preview-toggle.is-ready')).toBeTruthy();
+      expect(cached).not.toHaveBeenCalledWith(expect.stringContaining('anisongdb:preview'));
+    } finally {
+      active.mockRestore();
+      mode.mockRestore();
+      cached.mockRestore();
+    }
   });
 
   it('does not auto-fetch theme songs on open when never cached', async () => {
