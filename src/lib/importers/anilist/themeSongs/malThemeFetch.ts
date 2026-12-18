@@ -114,7 +114,8 @@ export async function enrichMalThemesWithOfficialIfNeeded(
   malId: number,
   hints: MalThemeFetchHints,
 ): Promise<MalThemeFetchResult> {
-  if (!isMalOfficialApiConfigured()) {
+  // A Tenrai outage already triggered the official fallback in fetchMalThemeStrings.
+  if (tenrai.provider === 'mal-official' || tenrai.malHttpStatus != null || !isMalOfficialApiConfigured()) {
     return tenrai;
   }
   if (!isThinVersusAniplaylist(tenrai, hints)) {

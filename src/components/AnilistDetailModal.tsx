@@ -613,7 +613,8 @@ export function AnilistDetailModal({
         throw new Error('Theme songs are only available for AniList anime entries.');
       }
       invalidateThemeSongPlaylistMatches(mediaId);
-      await refreshThemeSongsFromDb();
+      setThemeSongsPayload(expansion.payload);
+      setThemeSongsFetchedAt(expansion.fetchedAt);
       if (!detail) {
         setLoadTick((tick) => tick + 1);
       }
@@ -627,7 +628,6 @@ export function AnilistDetailModal({
     themeSongsLoading,
     expanding,
     themeSongsFetchedAt,
-    refreshThemeSongsFromDb,
     detail,
   ]);
 

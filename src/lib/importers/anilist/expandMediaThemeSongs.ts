@@ -14,6 +14,7 @@ import { needsGraphDataRefresh } from './toolsFetchPolicy';
 import {
   findMatchingAnimeCluster,
   groupHitsByAnimeId,
+  searchAniplaylist,
   searchAniplaylistForRecordingAliases,
   searchAniplaylistForMediaTitles,
   AniplaylistSearchError,
@@ -74,14 +75,14 @@ type MediaThemeSongsResponse = {
 
 type MediaRowLite = {
   type: string;
+  malId: number | null;
+  malIdChecked: boolean;
   title_english: string | null;
   title_romaji: string | null;
   title_native: string | null;
 };
 
-export type ExpandMediaThemeSongsResult = {
-  mediaId: number;
-  malId: number | null;
+export type ExpandMediaThemeSongsResult = MediaThemeSongsExpansion & {
   rowsWritten: number;
   aniplaylistAvailable: boolean;
 };
@@ -176,7 +177,7 @@ async function readMediaLite(
   mediaId: number,
 ): Promise<MediaRowLite | null> {
   const rows = await db.exec(
-    `SELECT type, title_english, title_romaji, title_native
+    `SELECT type, id_mal, id_mal_fetched_at, title_english, title_romaji, title_native
        FROM media WHERE id = ?`,
     [mediaId],
   );
@@ -186,15 +187,18 @@ async function readMediaLite(
   const r = rows[0];
   return {
     type: String(r.type),
+    malId: r.id_mal == null ? null : Number(r.id_mal),
+    malIdChecked: r.id_mal_fetched_at != null,
     title_english: r.title_english === null ? null : String(r.title_english),
     title_romaji: r.title_romaji === null ? null : String(r.title_romaji),
     title_native: r.title_native === null ? null : String(r.title_native),
   };
 }
 
-async function persistMissingMediaStub(
+async function persistThemeLookupMetadata(
   ctx: AnilistImportContext,
   media: NonNullable<MediaThemeSongsResponse['Media']>,
+  missing: boolean,
 ): Promise<void> {
   const now = ctx.now();
   const row: MediaStubRow = {
@@ -213,9 +217,18 @@ async function persistMissingMediaStub(
     updated_at: now,
   };
   await ctx.db.execBatch([
-    {
+    ...(missing ? [{
       sql: MEDIA_STUB_UPSERT_SQL,
       params: mediaStubRowToParams(row),
+    }] : []),
+    {
+      // Repair partial rows without marking cast or full metadata as refreshed.
+      sql: `UPDATE media SET id_mal = ?, id_mal_fetched_at = ?,
+              title_english = COALESCE(?, title_english),
+              title_romaji = COALESCE(?, title_romaji),
+              title_native = COALESCE(?, title_native)
+            WHERE id = ?`,
+      params: [media.idMal, now, row.title_english, row.title_romaji, row.title_native, media.id],
     },
   ]);
 }
@@ -225,7 +238,7 @@ async function persistThemeSongsExpansion(
   mediaId: number,
   malId: number | null,
   payload: MediaThemeSongsPayload,
-): Promise<void> {
+): Promise<number> {
   const now = ctx.now();
   await ctx.db.execBatch([
     {
@@ -245,6 +258,7 @@ async function persistThemeSongsExpansion(
       payload,
     });
   }
+  return now;
 }
 
 export async function expandMediaThemeSongs(
@@ -265,8 +279,7 @@ export async function expandMediaThemeSongs(
 
   if (existingExpansion && !needsGraphDataRefresh(existingExpansion.fetchedAt, { forceRefresh: options.force })) {
     return {
-      mediaId,
-      malId: existingExpansion.malId,
+      ...existingExpansion,
       rowsWritten: existingExpansion.payload.rows.length,
       aniplaylistAvailable: existingExpansion.payload.aniplaylistAvailable,
     };
@@ -279,20 +292,26 @@ export async function expandMediaThemeSongs(
     itemsSoFar: 0,
   });
 
-  const mediaResponse = await ctx.executeQuery<MediaThemeSongsResponse>(
-    MEDIA_THEME_SONGS_QUERY,
-    {
-      id: mediaId,
-    },
-  );
-  const fetchedMedia = mediaResponse?.Media ?? null;
-  if (!fetchedMedia || fetchedMedia.type !== 'ANIME') {
-    return null;
+  // Force refresh applies to the songs, not the show's identity. A checked
+  // null link supersedes any MAL id saved in an older song expansion.
+  const mediaTitles = {
+    english: cachedMedia?.title_english ?? null,
+    romaji: cachedMedia?.title_romaji ?? null,
+    native: cachedMedia?.title_native ?? null,
+  };
+  let malId = cachedMedia?.malIdChecked
+    ? cachedMedia.malId
+    : cachedMedia?.malId ?? existingExpansion?.malId ?? null;
+  if (!collectMediaTitleStrings(mediaTitles).length || (!cachedMedia?.malIdChecked && malId === null)) {
+    const response = await ctx.executeQuery<MediaThemeSongsResponse>(MEDIA_THEME_SONGS_QUERY, { id: mediaId });
+    const media = response?.Media;
+    if (!media || media.type !== 'ANIME' || media.id !== mediaId) return null;
+    await persistThemeLookupMetadata(ctx, media, !cachedMedia);
+    malId = media.idMal;
+    mediaTitles.english = media.title.english ?? mediaTitles.english;
+    mediaTitles.romaji = media.title.romaji ?? mediaTitles.romaji;
+    mediaTitles.native = media.title.native ?? mediaTitles.native;
   }
-  if (!cachedMedia) {
-    await persistMissingMediaStub(ctx, fetchedMedia);
-  }
-  const malId = fetchedMedia.idMal;
 
   let themeResult = malId === null ? null : await fetchMalThemeStrings(malId);
   let malThemes = parseMalThemes(
@@ -312,11 +331,6 @@ export async function expandMediaThemeSongs(
   let recordingAliasHits: Awaited<
     ReturnType<typeof searchAniplaylistForRecordingAliases>
   > = [];
-  const mediaTitles = {
-    english: fetchedMedia.title.english ?? cachedMedia?.title_english ?? null,
-    romaji: fetchedMedia.title.romaji ?? cachedMedia?.title_romaji ?? null,
-    native: fetchedMedia.title.native ?? cachedMedia?.title_native ?? null,
-  };
   const [title] = collectMediaTitleStrings(mediaTitles);
   const cachedRows = existingExpansion?.payload.rows ?? [];
   const supplements = title ? searchAnisongdbByAnime(title, mediaId)
@@ -331,7 +345,15 @@ export async function expandMediaThemeSongs(
     }) : [];
   if (title && themeResult && malId !== null) {
     try {
-      const allHits = await searchAniplaylistForMediaTitles(mediaTitles);
+      // A show and multiple roles can use the same title, including misses.
+      const searches = new Map<string, ReturnType<typeof searchAniplaylist>>();
+      const search = (query: string) => {
+        const key = query.toLowerCase();
+        const hits = searches.get(key) ?? searchAniplaylist(query);
+        searches.set(key, hits);
+        return hits;
+      };
+      const allHits = await searchAniplaylistForMediaTitles(mediaTitles, search);
       const clusters = groupHitsByAnimeId(allHits);
       const cluster = findMatchingAnimeCluster(
         clusters,
@@ -367,6 +389,7 @@ export async function expandMediaThemeSongs(
       recordingAliasHits = await searchAniplaylistForRecordingAliases(
         malThemes,
         aniHits,
+        search,
       );
     } catch (err) {
       const detail =
@@ -421,13 +444,15 @@ export async function expandMediaThemeSongs(
       preservedExcludedRowKeys.length > 0 ? [...preservedExcludedRowKeys] : undefined,
     rows,
   };
-  await persistThemeSongsExpansion(ctx, mediaId, malId, payload);
+  const fetchedAt = await persistThemeSongsExpansion(ctx, mediaId, malId, payload);
 
   emitProgress(ctx.onProgress, { kind: 'done' });
 
   return {
     mediaId,
     malId,
+    fetchedAt,
+    payload,
     rowsWritten: rows.length,
     aniplaylistAvailable,
   };

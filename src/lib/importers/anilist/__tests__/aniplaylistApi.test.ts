@@ -367,6 +367,19 @@ describe('searchAniplaylistQueriesUntilHits', () => {
 });
 
 describe('searchAniplaylist rate limiting', () => {
+  it('does not fetch an empty page after an exactly full final page', async () => {
+    const hits = Array.from({ length: ANIPLAYLIST_HITS_PER_PAGE }, () => hit({ anime_id: 1, score: 50 }));
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ results: [{ hits, nbHits: hits.length }] }))
+      .mockRejectedValue(new Error('unexpected extra page'));
+    try {
+      expect(await searchAniplaylist('Show')).toHaveLength(hits.length);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
   it('waits for Retry-After and retries the same search automatically', async () => {
     vi.useFakeTimers();
     const fetchMock = vi

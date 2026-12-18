@@ -8,7 +8,8 @@ import type { ThemeSongType } from './types';
 export const ANIPLAYLIST_ALGOLIA_APP_ID = 'P4B7HT5P18';
 export const ANIPLAYLIST_ALGOLIA_API_KEY = 'cd90c9c918df8b42327310ade1f599bd';
 export const ANIPLAYLIST_ALGOLIA_INDEX = 'songs_prod';
-export const ANIPLAYLIST_HITS_PER_PAGE = 16;
+// Unlike the site UI, recording matching needs every page of a search.
+export const ANIPLAYLIST_HITS_PER_PAGE = 100;
 export const ANIPLAYLIST_ORIGIN = 'https://aniplaylist.com';
 
 /** Same-origin Vite dev/preview proxy — see vite.config.ts */
@@ -93,6 +94,7 @@ type AlgoliaResponse = {
   results?: Array<{
     hits?: AniplaylistHit[];
     nbHits?: number;
+    nbPages?: number;
   }>;
 };
 
@@ -265,7 +267,11 @@ export async function searchAniplaylist(query: string): Promise<AniplaylistHit[]
     const hits = json.results?.[0]?.hits ?? [];
     allHits.push(...hits);
 
-    if (hits.length < ANIPLAYLIST_HITS_PER_PAGE) {
+    const { nbPages, nbHits } = json.results?.[0] ?? {};
+    const lastPage = nbPages != null
+      ? page + 1 >= nbPages
+      : hits.length < ANIPLAYLIST_HITS_PER_PAGE || (nbHits != null && allHits.length >= nbHits);
+    if (!hits.length || lastPage) {
       break;
     }
     page += 1;

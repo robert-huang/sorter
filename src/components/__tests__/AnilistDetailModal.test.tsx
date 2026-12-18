@@ -188,6 +188,8 @@ beforeEach(() => {
   mockedThemeExpand.mockResolvedValue({
     mediaId: 1,
     malId: 1,
+    fetchedAt: 1_700_000_000_000,
+    payload: { version: 1, aniplaylistAvailable: true, rows: [] },
     rowsWritten: 0,
     aniplaylistAvailable: true,
   });
@@ -1136,6 +1138,8 @@ describe('AnilistDetailModal — clickable people (staff panel nav)', () => {
     mockedThemeExpand.mockResolvedValueOnce({
       mediaId: 12,
       malId: 12,
+      fetchedAt: 1_700_000_000_000,
+      payload: { version: 1, aniplaylistAvailable: true, rows: [] },
       rowsWritten: 0,
       aniplaylistAvailable: true,
     });
@@ -1166,6 +1170,8 @@ describe('AnilistDetailModal — clickable people (staff panel nav)', () => {
     mockedThemeExpand.mockResolvedValueOnce({
       mediaId: 13,
       malId: 13,
+      fetchedAt: 1_700_000_000_000,
+      payload: { version: 1, aniplaylistAvailable: true, rows: [] },
       rowsWritten: 0,
       aniplaylistAvailable: true,
     });
@@ -1188,5 +1194,6 @@ describe('AnilistDetailModal — clickable people (staff panel nav)', () => {
 
     expect(mockedThemeExpand).toHaveBeenCalledTimes(1);
     expect(mockedThemeExpand).toHaveBeenCalledWith(13, undefined, { force: true });
+    expect(mockedGetThemeSongs).toHaveBeenCalledTimes(1);
   });
 });

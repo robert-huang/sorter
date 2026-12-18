@@ -40,6 +40,23 @@ export type SpotifyTrackIsrcProgressCallback = (
   progress: SpotifyTrackIsrcProgress,
 ) => void;
 
+// Playlist backfill, the calendar and the detail modal can ask for the same
+// track concurrently. Never share a market-specific response across tokens.
+const pendingTracks = new Map<string, {
+  token: string;
+  request: Promise<SpotifyTrackLookup | null>;
+}>();
+
+function lookupTrack(trackId: string, token: string): Promise<SpotifyTrackLookup | null> {
+  const pending = pendingTracks.get(trackId);
+  if (pending?.token === token) return pending.request;
+  const request = fetchSpotifyTrackIsrc(trackId, token).finally(() => {
+    if (pendingTracks.get(trackId)?.request === request) pendingTracks.delete(trackId);
+  });
+  pendingTracks.set(trackId, { token, request });
+  return request;
+}
+
 async function fetchSpotifyTrackIsrc(
   trackId: string,
   token: string,
@@ -112,11 +129,8 @@ export async function fetchSpotifyIsrcByTrackIds(
 ): Promise<Map<string, string>> {
   const uniqueTrackIds = [...new Set(trackIds)];
   onProgress?.({ completed: 0, total: uniqueTrackIds.length });
+  if (!uniqueTrackIds.length) return new Map();
   await hydrateTrackIsrcStore();
-  const token = accessToken ?? (await ensureSpotifyAccessToken());
-  if (!token || uniqueTrackIds.length === 0 || isSpotifyApiBanned('tracks')) {
-    return new Map();
-  }
 
   const out = new Map<string, string>();
   const playableById = new Map<string, boolean>();
@@ -133,13 +147,21 @@ export async function fetchSpotifyIsrcByTrackIds(
   });
 
   if (uncached.length > 0 && !isSpotifyApiBanned('tracks')) {
+    const token = accessToken ?? (await ensureSpotifyAccessToken());
+    if (!token) return out;
     let completed = uniqueTrackIds.length - uncached.length;
     const rows = await mapWithConcurrency(
       uncached,
       TRACK_FETCH_CONCURRENCY,
       async (trackId) => {
         try {
-          return await fetchSpotifyTrackIsrc(trackId, token);
+          // Another batch may have populated the store while this id waited.
+          if (!isTrackLookupMissing(trackId)) {
+            const cached = getCachedTrackIsrc(trackId);
+            if (cached) out.set(trackId, cached);
+            return null;
+          }
+          return await lookupTrack(trackId, token);
         } finally {
           completed += 1;
           onProgress?.({ completed, total: uniqueTrackIds.length });

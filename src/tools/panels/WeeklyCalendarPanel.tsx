@@ -1314,12 +1314,13 @@ export function WeeklyCalendarPanel({
         setError(null);
         try {
           for (const mediaId of mediaIds) {
-            await runAnilistMediaThemeSongsExpansion(mediaId, undefined, { force: true });
+            const expansion = await runAnilistMediaThemeSongsExpansion(mediaId, undefined, { force: true });
             invalidateThemeSongPlaylistMatches(mediaId);
-            const expansion = await productionReads.getMediaThemeSongsExpansion(mediaId);
             if (expansion) {
               setThemeSongCache((cache) =>
-                updateThemeSongCacheEntry(cache, mediaId, expansion.payload),
+                cache.get(mediaId) === expansion.payload
+                  ? cache
+                  : updateThemeSongCacheEntry(cache, mediaId, expansion.payload),
               );
             }
           }

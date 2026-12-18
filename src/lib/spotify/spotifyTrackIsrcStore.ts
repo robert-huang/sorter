@@ -65,12 +65,9 @@ function refreshTrackIsrcDemand(trackIds?: readonly string[]): void {
   if (trackIds) {
     demandedTrackIds = [...new Set(trackIds)];
   }
-  const store = getMemoryStore();
   const next: SpotifyTrackIsrcDemand = {
     total: demandedTrackIds.length,
-    missing: demandedTrackIds.filter(
-      (trackId) => !store[trackId] || trackPlayableStore[trackId] === undefined,
-    ).length,
+    missing: demandedTrackIds.filter(isTrackLookupMissing).length,
   };
   if (
     next.total === trackIsrcDemand.total &&
@@ -168,20 +165,25 @@ export async function clearTrackPlayability(): Promise<void> {
   );
 }
 
-/** True until both the ISRC and the market playability are cached. */
+/** A successful market lookup can legitimately return no ISRC. */
 export function isTrackLookupMissing(trackId: string): boolean {
-  return !getMemoryStore()[trackId] || trackPlayableStore[trackId] === undefined;
+  return trackPlayableStore[trackId] === undefined;
 }
 
 export async function mergeTrackIsrcsIntoStore(
   isrcById: ReadonlyMap<string, string>,
   playableById: ReadonlyMap<string, boolean> = new Map(),
 ): Promise<void> {
-  if (isrcById.size === 0) {
+  if (isrcById.size === 0 && playableById.size === 0) {
     return;
   }
   await hydrateTrackIsrcStore();
   const store = getMemoryStore();
+  // Keep successful responses without a code for this session only. A failed
+  // request has no playability entry and remains eligible for retry.
+  for (const [id, playable] of playableById) {
+    if (!isrcById.has(id)) trackPlayableStore[id] = playable;
+  }
   const changedRecords: SpotifyTrackIsrcRecord[] = [];
   for (const [trackId, isrc] of isrcById) {
     const playable = playableById.get(trackId) ?? trackPlayableStore[trackId];
@@ -201,8 +203,8 @@ export async function mergeTrackIsrcsIntoStore(
         trackPlayableStore[trackId] = playable;
       }
     }
-    refreshTrackIsrcDemand();
   }
+  refreshTrackIsrcDemand();
 }
 
 export function applyIsrcMapToPlaylistTracks(

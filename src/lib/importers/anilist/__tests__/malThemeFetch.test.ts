@@ -71,6 +71,8 @@ describe('fetchMalThemeStrings', () => {
     const result = await fetchMalThemeStrings(42897);
 
     expect(fetchMalOfficialThemesMock).toHaveBeenCalledWith(42897);
+    await enrichMalThemesWithOfficialIfNeeded(result, 42897, { aniplaylistEndingCount: 2 });
+    expect(fetchMalOfficialThemesMock).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({
       provider: 'mal-official',
       status: 'ok',

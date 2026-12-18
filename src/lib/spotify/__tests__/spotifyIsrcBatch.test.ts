@@ -4,6 +4,7 @@ import {
   fetchSpotifyIsrcByTrackIds,
 } from '../../importers/anilist/themeSongs/spotifyIsrc';
 import { spotifyApiFetch } from '../spotifyApi';
+import { ensureSpotifyAccessToken } from '../spotifyAuth';
 import { _setSpotifyTrackIsrcPersistenceForTesting } from '../spotifyPlaylistCacheDb';
 import {
   TRACK_ISRC_STORAGE_KEY,
@@ -65,6 +66,32 @@ describe('fetchSpotifyIsrcByTrackIds', () => {
     );
     expect(result.get('track-a')).toBe('ISRC-track-a');
     expect(result.get('track-b')).toBe('ISRC-track-b');
+  });
+
+  it('shares overlapping requests and skips auth for empty and fully cached batches', async () => {
+    await fetchSpotifyIsrcByTrackIds([]);
+    const results = await Promise.all([
+      fetchSpotifyIsrcByTrackIds(['shared'], 'token'),
+      fetchSpotifyIsrcByTrackIds(['shared'], 'token'),
+    ]);
+    for (const result of results) expect(result.get('shared')).toBe('ISRC-shared');
+    expect((await fetchSpotifyIsrcByTrackIds(['shared'])).get('shared')).toBe('ISRC-shared');
+    expect(spotifyApiFetch).toHaveBeenCalledTimes(1);
+    expect(ensureSpotifyAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('retries failures but remembers a successful no-ISRC response until playability is cleared', async () => {
+    vi.mocked(spotifyApiFetch)
+      .mockResolvedValueOnce({ ok: false } as Response)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'track', is_playable: false }) } as Response);
+    for (let i = 0; i < 3; i++) {
+      expect((await fetchSpotifyIsrcByTrackIds(['track'])).size).toBe(0);
+    }
+    expect(spotifyApiFetch).toHaveBeenCalledTimes(2);
+    expect(getTrackPlayableSnapshot().get('track')).toBe(false);
+    await clearTrackPlayability();
+    await fetchSpotifyIsrcByTrackIds(['track']);
+    expect(spotifyApiFetch).toHaveBeenCalledTimes(3);
   });
 
   it('limits parallel track lookups to five', async () => {

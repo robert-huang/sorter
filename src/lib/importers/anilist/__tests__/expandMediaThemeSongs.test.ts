@@ -69,6 +69,61 @@ describe('expandMediaThemeSongs', () => {
     };
   });
 
+  it('refreshes providers without querying AniList and reuses searches only within one refresh', async () => {
+    db.exec(`INSERT INTO media (id, type, title_english, id_mal, id_mal_fetched_at, fetched_at, updated_at)
+      VALUES (206949, 'ANIME', 'Nia Liston', 63382, 1, 1, 1)`);
+    const themes = vi.spyOn(mal, 'fetchMalThemeStrings').mockResolvedValue({
+      status: 'ok', data: { openings: ['"Respawn!!" by Artist'], endings: ['"Respawn!!" by Artist'] },
+    });
+    const search = vi.spyOn(ani, 'searchAniplaylist').mockResolvedValue([]);
+    for (let i = 0; i < 2; i++) {
+      await expandMediaThemeSongs(ctx, 206949, { force: true });
+    }
+    expect(executeQuery).not.toHaveBeenCalled();
+    expect(themes).toHaveBeenCalledTimes(2);
+    expect(themes).toHaveBeenCalledWith(63382);
+    expect(api.searchAnisongdbByAnime).toHaveBeenCalledTimes(2);
+    expect(search.mock.calls.flat()).toEqual(['Nia Liston', 'Respawn!!', 'Nia Liston', 'Respawn!!']);
+  });
+
+  it.each([['Cached title', null], [null, 1]] as const)(
+    'repairs incomplete media once (title %s, MAL checked at %s) without marking the show fresh',
+    async (title, checked) => {
+      await adapter.exec(`INSERT INTO media (id, type, title_english, id_mal_fetched_at, fetched_at, updated_at)
+        VALUES (42, 'ANIME', ?, ?, 1, 1)`, [title, checked]);
+      executeQuery.mockResolvedValueOnce({ Media: {
+        id: 42, type: 'ANIME', idMal: 123, title: { english: null, romaji: 'Show', native: null },
+      } });
+      vi.spyOn(mal, 'fetchMalThemeStrings').mockResolvedValue({
+        status: 'empty', data: { openings: [], endings: [] },
+      });
+      vi.spyOn(ani, 'searchAniplaylist').mockResolvedValue([]);
+      await expandMediaThemeSongs(ctx, 42, { force: true });
+      await expandMediaThemeSongs(ctx, 42, { force: true });
+      expect(executeQuery).toHaveBeenCalledTimes(1);
+      expect(db.selectObject('SELECT title_english, title_romaji, id_mal, id_mal_fetched_at, fetched_at FROM media')).toEqual({
+        title_english: title, title_romaji: 'Show', id_mal: 123, id_mal_fetched_at: ctx.now(), fetched_at: 1,
+      });
+    },
+  );
+
+  it('reuses a legacy expansion link until a show refresh explicitly clears it', async () => {
+    db.exec(`INSERT INTO media (id, type, title_romaji, fetched_at, updated_at)
+      VALUES (42, 'ANIME', 'Show', 1, 1);
+      INSERT INTO media_theme_songs_expansion (media_id, mal_id, fetched_at, payload_json)
+      VALUES (42, 123, 1, '{"version":1,"aniplaylistAvailable":true,"rows":[]}')`);
+    const themes = vi.spyOn(mal, 'fetchMalThemeStrings').mockResolvedValue({
+      status: 'empty', data: { openings: [], endings: [] },
+    });
+    vi.spyOn(ani, 'searchAniplaylist').mockResolvedValue([]);
+    expect((await expandMediaThemeSongs(ctx, 42, { force: true }))?.malId).toBe(123);
+    db.exec('UPDATE media SET id_mal = NULL, id_mal_fetched_at = 2 WHERE id = 42');
+    expect((await expandMediaThemeSongs(ctx, 42, { force: true }))?.malId).toBeNull();
+    expect(themes).toHaveBeenCalledTimes(1);
+    expect(executeQuery).not.toHaveBeenCalled();
+    expect(api.searchAnisongdbByAnime).toHaveBeenCalledTimes(2);
+  });
+
   it('fetches and persists the minimal media row when the show was not cached', async () => {
     executeQuery.mockResolvedValueOnce({
       Media: {
@@ -92,6 +147,8 @@ describe('expandMediaThemeSongs', () => {
     expect(result).toEqual({
       mediaId: 42,
       malId: null,
+      fetchedAt: ctx.now(),
+      payload: expect.objectContaining({ rows: [] }),
       rowsWritten: 0,
       aniplaylistAvailable: true,
     });
@@ -163,6 +220,7 @@ describe('expandMediaThemeSongs', () => {
     await expandMediaThemeSongs(ctx, 5680, { force: true });
     expect((await read()).rows).toEqual(initial.rows);
     expect((await read()).excludedRowKeys).toBeUndefined();
+    expect(executeQuery).toHaveBeenCalledTimes(1);
   });
 
   it('refreshes MAL and AniSongDB independently when AniPlaylist fails', async () => {

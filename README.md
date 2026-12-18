@@ -963,6 +963,10 @@ Chart **airing and upcoming anime** by weekday, or browse **seasonal catalogs** 
 
 Results use the seasonal-scores-style column chart (weekday columns, score coloring, show count per day). Show titles open media detail modals.
 
+**Refreshing theme songs** in the calendar or detail modal reuses the cached show titles and MAL link, including a confirmed missing link. Only incomplete entries need an AniList lookup. To update a changed title or MAL link, refresh the show first, then refresh its songs. A song refresh still checks the music providers and restores manually excluded songs.
+
+Spotify lookups share in-flight requests for the same track and account. If Spotify returns playability without an ISRC, Sorter remembers it for the current session. Failed lookups can retry.
+
 #### Editing the Spotify playlist
 
 Background ISRC lookups update the tracks still in the playlist, preserving additions, removals and ordering.
