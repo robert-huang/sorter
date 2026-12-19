@@ -140,9 +140,17 @@ interface Props {
 const GEAR_TAB_LS_KEY = 'settings:lastTab';
 type GearTab = 'slots' | 'databases';
 
-const VERSION_MOVEMENT_OPTIONS: { value: SortVersionMovementMode; label: string }[] = [
-  { value: 'ordering', label: 'Moved items' },
-  { value: 'raw', label: 'Raw changes' },
+const VERSION_MOVEMENT_OPTIONS: { value: SortVersionMovementMode; label: string; title: string }[] = [
+  {
+    value: 'ordering',
+    label: 'Moved items',
+    title: 'Counts only items that changed the order. Moving one item 60 places counts as one move.',
+  },
+  {
+    value: 'raw',
+    label: 'Raw changes',
+    title: 'Counts every item whose rank changed, including those that shifted to make room.',
+  },
 ];
 
 function readPersistedTab(): GearTab {
@@ -590,16 +598,14 @@ export function SettingsMenu({
                       />{' '}
                       Binary search jitter
                     </label>
-                    <div
-                      className="filter-chip-range-row settings-option-chips"
-                      title="Moved items: only items that changed place against the others (moving one item 60 places counts as 1). Raw changes: every item whose rank number changed, including ones that only shifted to make room."
-                    >
+                    <div className="filter-chip-range-row settings-option-chips">
                       <span>Movement summary</span>
                       <div className="filter-chip-segmented" role="group" aria-label="Movement summary">
                         {VERSION_MOVEMENT_OPTIONS.map((option) => (
                           <button
                             key={option.value}
                             type="button"
+                            title={option.title}
                             className={versionMovementMode === option.value ? 'active' : ''}
                             aria-pressed={versionMovementMode === option.value}
                             onClick={() => onChangeVersionMovementMode(option.value)}
