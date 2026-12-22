@@ -241,7 +241,7 @@ export function AnimeToAnimeApp() {
   // When on, the staff filmography is restricted to items on the user's
   // list. Persists across hops within a session (not reset on navigation).
   const [onlyMyList, setOnlyMyList] = useState(false);
-  // Detail modals opened from the result path can cross-navigate while
+  // Detail modals opened from setup or the result path can cross-navigate while
   // retaining one opposite-type modal underneath.
   const detailModals = useAnilistDetailModalStack();
 
@@ -814,6 +814,7 @@ export function AnimeToAnimeApp() {
             phase="setup"
             startMedia={startMedia}
             goalMedia={goalMedia}
+            onOpenMedia={onOpenMediaDetail}
             swapDisabled={endpointsSwapDisabled}
             importCtx={importCtx.current}
             onSelectStart={(media) => {

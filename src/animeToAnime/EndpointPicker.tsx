@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnilistImportContext } from '../lib/importers/anilist/context';
 import { searchAnimeInCache } from '../lib/importers/anilist/graphQueries';
 import { AnilistIcon } from '../lib/importers/anilist/icon';
-import { DatabaseIcon, UserIcon } from '../components/icons';
+import type { OpenMediaDetail } from '../components/AnilistDetailModalStack';
+import { DatabaseIcon, InfoIcon, UserIcon } from '../components/icons';
 import {
   AnilistScrapeLockHeldError,
   AnilistUnknownUserError,
@@ -31,6 +32,7 @@ interface Props {
   importCtx: AnilistImportContext;
   disabled?: boolean;
   onSelect: (media: MediaRow) => void;
+  onOpenMedia?: OpenMediaDetail;
   onRandomFromCache: () => void;
   onError: (message: string | null) => void;
 }
@@ -41,6 +43,7 @@ export function EndpointPicker({
   importCtx,
   disabled = false,
   onSelect,
+  onOpenMedia,
   onRandomFromCache,
   onError,
 }: Props) {
@@ -189,6 +192,7 @@ export function EndpointPicker({
     username.trim() || 'a user'
   }’s list — right-click to re-fetch first`;
   const previewTitle = media ? pickMediaTitle(media) : '—';
+  const detailLabel = media ? `${label} details: ${previewTitle}` : `Select a ${label.toLowerCase()} anime to view details`;
 
   return (
     <section className="page-section anime-to-anime-endpoint-card">
@@ -252,6 +256,19 @@ export function EndpointPicker({
             <AnilistIcon size={16} />
           </button>
         </div>
+        {onOpenMedia && (
+          <button
+            type="button"
+            className="btn icon-only anime-to-anime-endpoint-details"
+            title={detailLabel}
+            aria-label={detailLabel}
+            aria-haspopup="dialog"
+            disabled={!media || busy}
+            onClick={() => media && onOpenMedia(media.id, previewTitle)}
+          >
+            <InfoIcon />
+          </button>
+        )}
       </div>
 
       {userListStatus && <p className="settings-status">{userListStatus}</p>}

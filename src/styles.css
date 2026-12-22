@@ -3427,12 +3427,21 @@ html {
 }
 
 .anime-to-anime-endpoint-header {
+  position: relative;
+  padding-right: 38px;
+  min-height: 30px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
   margin-bottom: 12px;
+}
+
+.anime-to-anime-endpoint-details {
+  position: absolute;
+  top: 0;
+  right: 0;
 }
 
 .anime-to-anime-endpoint-header .anime-to-anime-section-title {

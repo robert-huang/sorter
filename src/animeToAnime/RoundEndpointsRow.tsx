@@ -1,3 +1,4 @@
+import type { OpenMediaDetail } from '../components/AnilistDetailModalStack';
 import type { AnilistImportContext } from '../lib/importers/anilist/context';
 import type { MediaRow } from '../lib/importers/anilist/types';
 import { pickMediaTitle } from '../lib/importers/anilist/mediaDisplayLabel';
@@ -17,6 +18,7 @@ interface Props {
   importCtx?: AnilistImportContext;
   onSelectStart?: (media: MediaRow) => void;
   onSelectGoal?: (media: MediaRow) => void;
+  onOpenMedia?: OpenMediaDetail;
   onEndpointError?: (message: string | null) => void;
   onRandomStart: () => void;
   onRandomGoal: () => void;
@@ -84,6 +86,7 @@ export function RoundEndpointsRow({
   importCtx,
   onSelectStart,
   onSelectGoal,
+  onOpenMedia,
   onEndpointError,
   onRandomStart,
   onRandomGoal,
@@ -101,6 +104,7 @@ export function RoundEndpointsRow({
               media={startMedia}
               importCtx={importCtx}
               onSelect={onSelectStart}
+              onOpenMedia={onOpenMedia}
               onRandomFromCache={onRandomStart}
               onError={onEndpointError}
             />
@@ -114,6 +118,7 @@ export function RoundEndpointsRow({
               media={goalMedia}
               importCtx={importCtx}
               onSelect={onSelectGoal}
+              onOpenMedia={onOpenMedia}
               onRandomFromCache={onRandomGoal}
               onError={onEndpointError}
             />

@@ -170,3 +170,4 @@ Features added to Sorter, Anime to Anime (A2A) and Anime Tools. Dates reflect co
 | Dec 17 | Theme songs | ⭐ **Add songs missing from MAL and AniPlaylist using AniSongDB.**<br>• Refresh songs with fewer requests. |
 | Dec 17 | Spotify | Match AniSongDB songs to local files without Spotify track IDs. |
 | Dec 18 | Sorter | ⭐ **Optional binary search jitter reduces repeated matchups.**<br>• Adding items to a finished ranking restarts progress at 0%. Mid-sort additions update the estimate without resetting progress. |
+| Dec 22 | A2A | View Start and Goal anime details before a round (primarily as a shortcut for opening the media modal for a specific show). |
