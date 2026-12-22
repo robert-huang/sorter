@@ -3427,9 +3427,6 @@ html {
 }
 
 .anime-to-anime-endpoint-header {
-  position: relative;
-  padding-right: 38px;
-  min-height: 30px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3438,10 +3435,15 @@ html {
   margin-bottom: 12px;
 }
 
-.anime-to-anime-endpoint-details {
-  position: absolute;
-  top: 0;
-  right: 0;
+.anime-to-anime-endpoint-poster {
+  position: relative;
+}
+
+.anime-to-anime-endpoint-poster > .anime-to-anime-endpoint-value {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding-right: 36px;
 }
 
 .anime-to-anime-endpoint-header .anime-to-anime-section-title {
@@ -3466,6 +3468,14 @@ html {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.anime-to-anime-endpoint-preview {
+  gap: 10px;
+}
+
+.anime-to-anime-endpoint-poster .anime-to-anime-endpoint-cover {
+  margin-bottom: 0;
 }
 
 .anime-to-anime-endpoint-cover {
@@ -5739,8 +5749,15 @@ a:where(.anime-to-anime-anilist-link):visited {
    round chip but anchored bottom-right (bottom-left holds the link icon)
    with a neutral accent hover instead of the danger styling. */
 .item-card .detail-btn {
-  position: absolute;
   bottom: 6px;
+}
+
+.anime-to-anime-endpoint-poster .detail-btn {
+  top: 6px;
+}
+
+:is(.item-card, .anime-to-anime-endpoint-poster) .detail-btn {
+  position: absolute;
   right: 6px;
   z-index: 2;
   background: var(--surface);
@@ -5756,12 +5773,12 @@ a:where(.anime-to-anime-anilist-link):visited {
   color: var(--text-muted);
 }
 
-.item-card .detail-btn:hover {
+:is(.item-card, .anime-to-anime-endpoint-poster) .detail-btn:hover {
   color: var(--accent, #2563eb);
   border-color: var(--accent, #2563eb);
 }
 
-.item-card .detail-btn:focus-visible {
+:is(.item-card, .anime-to-anime-endpoint-poster) .detail-btn:focus-visible {
   outline: 2px solid var(--accent, #2563eb);
   outline-offset: 2px;
 }

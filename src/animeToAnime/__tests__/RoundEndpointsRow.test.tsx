@@ -18,7 +18,7 @@ it('opens details for the selected setup endpoint, including after a swap, but n
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const container = document.createElement('div');
   const root = createRoot(container);
-  const start = anime(1, 'Cowboy Bebop');
+  const start = { ...anime(1, 'Cowboy Bebop'), cover_image: '/bebop.jpg' };
   const goal = anime(20, 'Naruto');
   const props = {
     importCtx: makeAnilistImportContext(),
@@ -31,14 +31,17 @@ it('opens details for the selected setup endpoint, including after a swap, but n
     act(() => root.render(
       <RoundEndpointsRow {...props} phase="setup" startMedia={start} goalMedia={null} />,
     ));
-    expect(buttons()).toHaveLength(2);
-    expect(buttons()[1].disabled).toBe(true);
+    expect(buttons()).toHaveLength(1);
+    const poster = container.querySelector('.anime-to-anime-endpoint-poster');
+    expect(poster?.querySelector('a img')).toBeTruthy();
+    expect(poster?.querySelector(':scope > button')).toBe(buttons()[0]);
     buttons()[0].click();
     expect(props.onOpenMedia).toHaveBeenCalledWith(1, 'Cowboy Bebop');
 
     act(() => root.render(
       <RoundEndpointsRow {...props} phase="setup" startMedia={goal} goalMedia={start} />,
     ));
+    expect(buttons()).toHaveLength(2);
     buttons()[0].click();
     expect(props.onOpenMedia).toHaveBeenLastCalledWith(20, 'Naruto');
     buttons()[1].click();

@@ -192,7 +192,13 @@ export function EndpointPicker({
     username.trim() || 'a user'
   }’s list — right-click to re-fetch first`;
   const previewTitle = media ? pickMediaTitle(media) : '—';
-  const detailLabel = media ? `${label} details: ${previewTitle}` : `Select a ${label.toLowerCase()} anime to view details`;
+  const detailLabel = `${label} details: ${previewTitle}`;
+  const mediaUrl = media ? anilistUrlForMedia(media) : null;
+  const title = (
+    <AnilistMiddleClickLink url={mediaUrl} className="anime-to-anime-endpoint-value">
+      {previewTitle}
+    </AnilistMiddleClickLink>
+  );
 
   return (
     <section className="page-section anime-to-anime-endpoint-card">
@@ -256,19 +262,6 @@ export function EndpointPicker({
             <AnilistIcon size={16} />
           </button>
         </div>
-        {onOpenMedia && (
-          <button
-            type="button"
-            className="btn icon-only anime-to-anime-endpoint-details"
-            title={detailLabel}
-            aria-label={detailLabel}
-            aria-haspopup="dialog"
-            disabled={!media || busy}
-            onClick={() => media && onOpenMedia(media.id, previewTitle)}
-          >
-            <InfoIcon />
-          </button>
-        )}
       </div>
 
       {userListStatus && <p className="settings-status">{userListStatus}</p>}
@@ -328,15 +321,29 @@ export function EndpointPicker({
         </div>
       </div>
 
-      <AnilistMiddleClickLink
-        url={media ? anilistUrlForMedia(media) : null}
-        className="anime-to-anime-endpoint-preview"
-      >
-        {media?.cover_image && (
-          <img src={media.cover_image} alt="" className="anime-to-anime-endpoint-cover" />
-        )}
-        <p className="anime-to-anime-endpoint-value">{previewTitle}</p>
-      </AnilistMiddleClickLink>
+      <div className="anime-to-anime-endpoint-preview">
+        <div className="anime-to-anime-endpoint-poster">
+          {media?.cover_image ? (
+            <AnilistMiddleClickLink url={mediaUrl} aria-label={previewTitle}>
+              <img src={media.cover_image} alt="" className="anime-to-anime-endpoint-cover" />
+            </AnilistMiddleClickLink>
+          ) : title}
+          {media && onOpenMedia && (
+            <button
+              type="button"
+              className="detail-btn"
+              title={detailLabel}
+              aria-label={detailLabel}
+              aria-haspopup="dialog"
+              disabled={busy}
+              onClick={() => onOpenMedia(media.id, previewTitle)}
+            >
+              <InfoIcon />
+            </button>
+          )}
+        </div>
+        {media?.cover_image && title}
+      </div>
     </section>
   );
 }

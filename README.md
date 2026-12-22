@@ -646,7 +646,7 @@ Pick a **Start** and a **Goal** (they must differ), then **Start round**. Each e
 - **AniList ID** — paste an id and **Load**
 - **Swap start and goal** — the arrow button (available in setup and mid-round)
 
-Before starting a round, use the **ⓘ** button at the top right of either card to view the selected anime's details.
+Before starting a round, use the **ⓘ** button at the top right of either poster to view the selected anime's details.
 
 Round rules are **snapshotted** when you press Start round — changing them mid-round only affects the next round. Setup shows the cache size (e.g. *"1,234 anime in local cache."*).
 
