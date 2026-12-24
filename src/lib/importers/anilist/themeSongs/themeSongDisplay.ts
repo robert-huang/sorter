@@ -172,6 +172,16 @@ function rowHasMalThemeData(row: MediaThemeSongRow): boolean {
   return Boolean(row.malRaw?.trim() || row.malTitle?.trim());
 }
 
+/** Links and aliases can be borrowed from a different role; use the recording keys. */
+export function themeSongSourceTooltip(row: MediaThemeSongRow): string | undefined {
+  const sources: string[] = [];
+  if (rowHasMalThemeData(row)) sources.push('MAL');
+  if (row.songKey != null) sources.push('AniPlaylist');
+  if (row.anisongdb) sources.push('AniSongDB');
+  if (!sources.length) return undefined;
+  return sources.length === 1 ? `Source: ${sources[0]}` : `Merged from: ${sources.join(' + ')}`;
+}
+
 /** Left-column badge: OP, OP2, ED, IN, etc. */
 export function themeSongTypeBadge(row: MediaThemeSongRow): string {
   if (row.type === 'Insert') {

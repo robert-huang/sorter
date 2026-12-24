@@ -36,6 +36,7 @@ import {
   resolveThemeSongArtist,
   resolveThemeSongTitle,
   themeSongEpisodeLine,
+  themeSongSourceTooltip,
   themeSongTypeBadge,
 } from '../lib/importers/anilist/themeSongs/themeSongDisplay';
 import type { PlaylistMatchResult } from '../lib/spotify/spotifyPlaylistMatch';
@@ -409,7 +410,10 @@ export function ThemeSongRowC({
     <li
       className={`anilist-detail-theme-song-item${isInsert ? ' is-insert' : ''}`}
     >
-      <div className="anilist-detail-theme-song-type" aria-hidden="true">
+      <div
+        className="anilist-detail-theme-song-type"
+        title={themeSongSourceTooltip(row)}
+      >
         {themeSongTypeBadge(row)}
       </div>
       <ThemeSongPlaylistDotSlot

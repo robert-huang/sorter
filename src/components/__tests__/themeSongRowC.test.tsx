@@ -160,6 +160,38 @@ describe('ThemeSongPlaylistDot', () => {
 });
 
 describe('ThemeSongRowC', () => {
+  it('shows all merged sources on the badge without counting borrowed links', async () => {
+    const recording = {
+      annSongId: 123, titles: ['Tank!'], artist: 'Seatbelts',
+      artistGroups: [['Seatbelts']], isGroup: true, preview: null,
+    };
+    const base: MediaThemeSongRow = {
+      type: 'Opening', sortOrder: 0, displayTitle: 'Tank!', displayArtist: 'Seatbelts',
+      spotifyUrl: null, spotifyTrackIds: [], spotifyIsrc: null, hasResolvableTrackId: false,
+    };
+    async function badge(fields: Partial<MediaThemeSongRow>) {
+      await act(async () => {
+        root.render(
+          <ThemeSongRowC
+            row={{ ...base, ...fields }}
+            playlistMatch={{ status: 'unknown', metadataMatch: null }}
+            showPlaylistMatch={false}
+          />,
+        );
+      });
+      return container.querySelector('.anilist-detail-theme-song-type')?.getAttribute('title');
+    }
+    expect(await badge({ malRaw: '"Tank!" by Seatbelts', songKey: 'OP', anisongdb: recording }))
+      .toBe('Merged from: MAL + AniPlaylist + AniSongDB');
+    expect(await badge({ type: 'Ending', songKey: 'ED (ep 1)', anisongdb: recording }))
+      .toBe('Merged from: AniPlaylist + AniSongDB');
+    expect(await badge({ malRaw: '"Tank!" by Seatbelts' })).toBe('Source: MAL');
+    expect(await badge({ songKey: 'OP' })).toBe('Source: AniPlaylist');
+    expect(await badge({ type: 'Insert', anisongdb: recording, aniplaylistUrl: 'https://aniplaylist.com/' }))
+      .toBe('Source: AniSongDB');
+    expect(await badge({})).toBeNull();
+  });
+
   it('uses a canonical spotify URL for existing cached theme songs', async () => {
     const row: MediaThemeSongRow = {
       type: 'Opening',
