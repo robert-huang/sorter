@@ -48,7 +48,8 @@ function watchingEntry(id: number) {
       startDate: { year: 2026, month: 1, day: 1 },
       endDate: null,
       nextAiringEpisode: { airingAt: 1_700_000_000, episode: 6 },
-      airingSchedule: { nodes: [{ airingAt: 1_699_000_000, episode: 5 }] },
+      previousAiringEpisode: { episode: 5 },
+      airingSchedule: { nodes: [{ airingAt: 1_699_000_000 }] },
     },
   };
 }
@@ -62,6 +63,22 @@ describe('fetchWeeklyCalendarWatchingEntries', () => {
     _clearSessionMemoForTesting();
     depaginateMock.mockReset();
     depaginateMock.mockResolvedValue([watchingEntry(1)]);
+  });
+
+  it('uses the latest broadcast without a next episode and never substitutes watch progress', async () => {
+    const entry = watchingEntry(140842);
+    const media = {
+      ...entry.media, title: { romaji: 'Chiikawa' }, episodes: null,
+      nextAiringEpisode: null, previousAiringEpisode: { episode: 382 },
+    };
+    depaginateMock.mockResolvedValueOnce([
+      { ...entry, progress: 350, media },
+      { ...entry, media: { ...media, id: 2, previousAiringEpisode: null } },
+    ]);
+    const entries = await fetchWeeklyCalendarWatchingEntries('rh_test');
+    expect(depaginateMock.mock.calls[0]?.[0].query).toContain('previousAiringEpisode { episode }');
+    expect(entries[0]).toMatchObject({ progress: 350, airedCount: 382, nextAiringAt: null });
+    expect(entries[1]?.airedCount).toBeNull();
   });
 
   it('memoizes the live list fetch in-session', async () => {
@@ -82,7 +99,7 @@ describe('fetchWeeklyCalendarWatchingEntries', () => {
     expect(second[0]).toMatchObject({ progress: 5, format: 'TV' });
     expect(depaginateMock).toHaveBeenCalledTimes(1);
     await expect(
-      persistentCacheGet('weekly-calendar:watching:v4:rh_test'),
+      persistentCacheGet('weekly-calendar:watching:v5:rh_test'),
     ).resolves.toEqual({
       hit: true,
       value: second,
@@ -102,10 +119,10 @@ describe('fetchWeeklyCalendarWatchingEntries', () => {
     expect(depaginateMock).toHaveBeenCalledTimes(2);
   });
 
-  it('ignores cache entries from the previous key version (fetched without DROPPED)', async () => {
+  it('ignores cached aired counts derived from watch progress', async () => {
     await persistentCacheSet(
-      'weekly-calendar:watching:v3:rh_test',
-      [{ id: 99, title: 'Stale entry from a fetch without DROPPED' }],
+      'weekly-calendar:watching:v4:rh_test',
+      [{ id: 99, progress: 3, airedCount: 3 }],
       60_000,
     );
 
@@ -120,7 +137,7 @@ describe('fetchWeeklyCalendarWatchingEntries', () => {
     await bustWeeklyCalendarUserListMemo('rh_test');
 
     await expect(
-      persistentCacheGet('weekly-calendar:watching:v4:rh_test'),
+      persistentCacheGet('weekly-calendar:watching:v5:rh_test'),
     ).resolves.toEqual({ hit: false });
 
     _clearSessionMemoForTesting();
@@ -176,6 +193,7 @@ describe('fetchWeeklyCalendarSeasonEntries', () => {
     expect(first.seasonLabel).toBe('Spring 2020');
     expect(first.entries[0]).toMatchObject({
       id: 7,
+      airedCount: 5,
       listStatus: 'COMPLETED',
       score: 90,
       progress: 12,
@@ -186,6 +204,7 @@ describe('fetchWeeklyCalendarSeasonEntries', () => {
       depaginateMock.mock.calls.some(
         ([options]) =>
           options.variables?.season === 'SPRING' &&
+          options.query.includes('previousAiringEpisode { episode }') &&
           options.variables?.seasonYear === 2020,
       ),
     ).toBe(true);

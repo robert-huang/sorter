@@ -382,7 +382,7 @@ export type WeeklyCalendarEntry = {
   startDate: SeasonalFuzzyDate | null;
   endDate: SeasonalFuzzyDate | null;
   nextAiringAt: number | null;
-  /** Episodes aired so far (from next-airing metadata). */
+  /** Latest aired episode, or an estimate from the next broadcast. */
   airedCount: number | null;
   /** JS weekday 0=Sun … 6=Sat in the selected timezone. */
   weekdayJs: number | null;
@@ -698,14 +698,13 @@ export function formatFuzzyDateIso(date: SeasonalFuzzyDate | null | undefined): 
   return `${date.year}-${month}-${day}`;
 }
 
-export function computeAiredEpisodeCount(
-  nextEpisode: number | null | undefined,
-  progress: number,
-): number | null {
-  if (nextEpisode != null && nextEpisode > 0) {
-    return nextEpisode - 1;
+type AiringEpisode = { episode?: number | null } | null | undefined;
+
+export function computeAiredEpisodeCount(previous: AiringEpisode, next: AiringEpisode): number | null {
+  if (previous?.episode != null && previous.episode > 0) {
+    return previous.episode;
   }
-  return progress > 0 ? progress : null;
+  return next?.episode != null && next.episode > 0 ? next.episode - 1 : null;
 }
 
 export function computeEpisodesLeft(
@@ -1034,7 +1033,6 @@ export type BuildWeeklyCalendarColumnsOptions = {
 /** Internal fetch shape — stripped before render. */
 export type WeeklyCalendarRawEntry = WeeklyCalendarEntry & {
   pastAiringAts?: number[];
-  nextAiringEpisodeNumber?: number | null;
 };
 
 export function buildWeeklyCalendarColumns(
@@ -1107,14 +1105,11 @@ export function finalizeWeeklyCalendarResult(
 
   const timeZone = weeklyCalendarTimezoneToIana(form.timezone);
   const resolved: WeeklyCalendarEntry[] = filtered.map((entry) => {
-    const { pastAiringAts, nextAiringEpisodeNumber, ...rest } = entry;
+    const { pastAiringAts, ...rest } = entry;
     const schedule = resolveEntrySchedule(entry, pastAiringAts ?? [], timeZone, now);
     return {
       ...rest,
       ...schedule,
-      airedCount:
-        rest.airedCount ??
-        computeAiredEpisodeCount(nextAiringEpisodeNumber ?? null, rest.progress),
     };
   });
 

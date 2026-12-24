@@ -312,12 +312,17 @@ describe('isWeeklyCalendarSeasonScope', () => {
 });
 
 describe('computeAiredEpisodeCount', () => {
-  it('uses next episode minus one when upcoming exists', () => {
-    expect(computeAiredEpisodeCount(5, 3)).toBe(4);
+  it('prefers the reported broadcast over an estimate when numbering skips', () => {
+    expect(computeAiredEpisodeCount({ episode: 3 }, { episode: 5 })).toBe(3);
   });
 
-  it('falls back to progress when no next episode', () => {
-    expect(computeAiredEpisodeCount(null, 3)).toBe(3);
+  it('estimates from the next episode, including a show awaiting its premiere', () => {
+    expect(computeAiredEpisodeCount(null, { episode: 5 })).toBe(4);
+    expect(computeAiredEpisodeCount(null, { episode: 1 })).toBe(0);
+  });
+
+  it('leaves the count unknown without broadcast data', () => {
+    expect(computeAiredEpisodeCount(null, null)).toBeNull();
   });
 });
 
@@ -394,7 +399,7 @@ describe('finalizeWeeklyCalendarResult', () => {
       ...entry({ id: 1, title: 'Show', progress: 2 }),
       nextAiringAt: 1704153600, // 2024-01-02 00:00 UTC
       pastAiringAts: [],
-      nextAiringEpisodeNumber: 3,
+      airedCount: 2,
     };
     const result = finalizeWeeklyCalendarResult(
       [raw],
@@ -582,7 +587,7 @@ describe('finalizeWeeklyCalendarResult', () => {
       ...entry({ id: 1, title: 'Show', listStatus: null }),
       nextAiringAt: 1704153600,
       pastAiringAts: [],
-      nextAiringEpisodeNumber: 2,
+      airedCount: 1,
     };
     const filteredOut = finalizeWeeklyCalendarResult(
       [raw],

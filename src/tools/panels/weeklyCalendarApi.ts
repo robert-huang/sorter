@@ -73,8 +73,9 @@ type GqlMedia = {
   startDate?: GqlFuzzyDate;
   endDate?: GqlFuzzyDate;
   nextAiringEpisode?: { airingAt?: number | null; episode?: number | null } | null;
+  previousAiringEpisode?: { episode?: number | null } | null;
   airingSchedule?: {
-    nodes?: Array<{ airingAt?: number | null; episode?: number | null } | null> | null;
+    nodes?: Array<{ airingAt?: number | null } | null> | null;
   } | null;
 };
 
@@ -167,7 +168,6 @@ function mapMediaToRawEntry(
   list: (Omit<GqlListEntryFields, 'startedAt' | 'completedAt'> & { listDates?: ListEntryDates }) | null,
 ): WeeklyCalendarRawEntry {
   const progress = list?.progress ?? 0;
-  const nextEpisode = media.nextAiringEpisode?.episode ?? null;
   return {
     id: media.id,
     title: pickWeeklyTitle(media),
@@ -183,8 +183,7 @@ function mapMediaToRawEntry(
     startDate: mapFuzzyDate(media.startDate ?? null),
     endDate: mapFuzzyDate(media.endDate ?? null),
     nextAiringAt: media.nextAiringEpisode?.airingAt ?? null,
-    nextAiringEpisodeNumber: nextEpisode,
-    airedCount: computeAiredEpisodeCount(nextEpisode, progress),
+    airedCount: computeAiredEpisodeCount(media.previousAiringEpisode, media.nextAiringEpisode),
     weekdayJs: null,
     airingTimeMinutes: null,
     inferredWeekday: false,
@@ -329,9 +328,9 @@ async function fetchSeasonAiringEntriesLive(
   return { entries, seasonLabel };
 }
 
-// Bump these when the cached list statuses or fields change (v5/v3/v4: DROPPED added).
+// Watching and season entries now derive airedCount from broadcasts, not user progress.
 export function weeklyCalendarWatchingCacheKey(handle: string): string {
-  return `weekly-calendar:watching:v4:${handle}`;
+  return `weekly-calendar:watching:v5:${handle}`;
 }
 
 function weeklyCalendarListMapCacheKey(handle: string): string {
@@ -343,7 +342,7 @@ function weeklyCalendarSeasonCacheKey(handle: string, seasonSpec: AnilistSeasonA
 }
 
 function weeklyCalendarSeasonCachePrefix(handle: string): string {
-  return `weekly-calendar:season:v5:${handle}:`;
+  return `weekly-calendar:season:v6:${handle}:`;
 }
 
 async function fetchSeasonAiringEntriesCached(

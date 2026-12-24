@@ -720,8 +720,9 @@ const WEEKLY_CALENDAR_MEDIA_FIELDS = `
   startDate { year month day }
   endDate { year month day }
   nextAiringEpisode { airingAt episode }
+  previousAiringEpisode { episode }
   airingSchedule(notYetAired: false, perPage: 24) {
-    nodes { airingAt episode }
+    nodes { airingAt }
   }
 `.trim();
 
