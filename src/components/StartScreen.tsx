@@ -153,13 +153,20 @@ export interface StartScreenHandle {
   tryAdoptDraft: (tab: StartDraftAdoptTab) => boolean;
 }
 
+export interface RankedStartInput {
+  sublists: Item[][];
+  extras: Item[];
+  unplaced?: Item[];
+  tiers?: import('../lib/tiers').Tier[];
+}
+
 interface Props {
   /** Meta of the last-used slot we can resume; null when nothing to resume. */
   resumeMeta: SlotMeta | null;
   onResumeActive: () => void;
   onStartScratch: (items: Item[], initialTab?: TabId) => void;
   onStartPreranked: (
-    args: { sublists: Item[][]; extras: Item[]; unplaced?: Item[] },
+    args: RankedStartInput,
     initialTab?: TabId,
   ) => void;
   /**
@@ -169,17 +176,15 @@ interface Props {
    * Chosen via the Start Sort split-button's "Insertion sort" option.
    */
   onStartInsertion: (
-    args: { sublists: Item[][]; extras: Item[]; unplaced?: Item[] },
+    args: RankedStartInput,
     initialTab?: TabId,
   ) => void;
-  /**
-   * CSV-as-sorted entry point. Skips the sort entirely; items become the
-   * frozen `sorted[]` of an insertion-mode slot. The user can later
-   * "+ Add items" on RESULT to binary-insert new items.
-   */
-  onStartAlreadySorted: (items: Item[], initialTab?: TabId, unplaced?: Item[]) => void;
+  /** Open a single staged ranking directly on LIST or RESULT. */
+  onStartAlreadySorted: (
+    items: Item[], initialTab?: TabId, unplaced?: Item[], tiers?: import('../lib/tiers').Tier[],
+  ) => void;
   /** Walk a pre-ranked list front-to-back, confirming or correcting order. */
-  onStartConfirmation: (items: Item[], initialTab?: TabId, unplaced?: Item[]) => void;
+  onStartConfirmation: Props['onStartAlreadySorted'];
   /** True while a prior slot is loaded in memory — editing START should park it. */
   hasLoadedSession: boolean;
   /** Called on first meaningful START input while `hasLoadedSession` is true. */
@@ -1000,42 +1005,30 @@ export const StartScreen = forwardRef<StartScreenHandle, Props>(function StartSc
     combinedGroups,
   );
 
+  const startFromCombinedRanking = useCallback((tab?: TabId, confirm = false) => {
+    const { sublists, unplaced, tiers } = combinedSortInput;
+    const start = confirm ? onStartConfirmation : onStartAlreadySorted;
+    start(sublists[0], tab, unplaced, tiers);
+  }, [combinedSortInput, onStartAlreadySorted, onStartConfirmation]);
+
   const startFromCombined = useCallback(
     (initialTab?: TabId) => {
       if (
         startMode === 'confirmation' &&
         combinedSingleRankedSublistReady
       ) {
-        onStartConfirmation(
-          combinedSortInput.sublists[0],
-          initialTab ?? 'rank',
-          combinedSortInput.unplaced,
-        );
-      } else if (startMode === 'insertion') {
-        onStartInsertion(
-          {
-            sublists: combinedSortInput.sublists,
-            extras: combinedSortInput.extras,
-            unplaced: combinedSortInput.unplaced,
-          },
-          initialTab,
-        );
+        startFromCombinedRanking(initialTab ?? 'rank', true);
       } else {
-        onStartPreranked(
-          {
-            sublists: combinedSortInput.sublists,
-            extras: combinedSortInput.extras,
-            unplaced: combinedSortInput.unplaced,
-          },
-          initialTab,
-        );
+        const start = startMode === 'insertion' ? onStartInsertion : onStartPreranked;
+        const { sublists, extras, unplaced, tiers } = combinedSortInput;
+        start({ sublists, extras, unplaced, tiers }, initialTab);
       }
       clearDraftState();
     },
     [
       combinedSingleRankedSublistReady,
       combinedSortInput,
-      onStartConfirmation,
+      startFromCombinedRanking,
       onStartPreranked,
       onStartInsertion,
       startMode,
@@ -1096,7 +1089,7 @@ export const StartScreen = forwardRef<StartScreenHandle, Props>(function StartSc
           }
           if (tab === 'list' || tab === 'result') {
             if (combinedSortInput.uniqueCount < 1) return false;
-            onStartAlreadySorted(combinedSortInput.sublists[0], tab, combinedSortInput.unplaced);
+            startFromCombinedRanking(tab);
             clearDraftState();
             return true;
           }
@@ -1113,7 +1106,7 @@ export const StartScreen = forwardRef<StartScreenHandle, Props>(function StartSc
         return false;
       },
     }),
-    [combinedSingleRankedSublistReady, combinedSortInput, startFromCombined, onStartAlreadySorted],
+    [combinedSingleRankedSublistReady, combinedSortInput, startFromCombined, startFromCombinedRanking],
   );
 
   function addPrerankedToStaged(): void {

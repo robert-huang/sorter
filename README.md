@@ -143,7 +143,9 @@ Pull a user's anime/manga list (or favourites) from AniList into the local cache
 ### Sort results
 Import **final rankings** from completed browser saves or Google Drive slots. Select one or more slots, toggle each as **pre-ranked list** (preserve order) or **individual items**, then add to staged or into an active sort via **+ Add item(s) → Results**. Expand a slot's **Preview** to edit labels, URLs, image URLs, or logical ids (with collision checking) and remove rows before adding — same pre-staging edit model as the CSV import preview. A save with [candidates](#candidates) shows **Include candidates (N)**, on by default. When adding to staged, its candidates become a separate `<source> · candidates` group marked **unplaced**. Turn off that group's dashed-clock button to sort them as unranked items instead. The Bump Chart importer always brings candidates along. An active sort's **+ Add item(s) → Results** imports only the ranked items. In-progress slots are listed but not importable. The slot you are currently editing is excluded from the picker. Drive files are loaded only on demand; the Drive browser supports persisted title/date ordering and case-insensitive name filtering.
 
-A single imported slot as a **pre-ranked list** is the most common entry into [confirmation mode](#on-the-confirmation-engine): stage it, then **Confirm order** (auto-selected when it's the only ranked group).
+On **START → Sort results**, select a slot or open **Preview**. If it has history, choose **Current ranking** (default) or one saved version above **Treat as one pre-ranked sublist**. Switching versions resets preview edits for that slot.
+
+To edit an older ranking separately, stage it as the only pre-ranked list, then open **LIST** or **RESULT**. The new slot keeps the selected version's order, tiers and included candidates, but not its history. The original slot stays unchanged. To check the order instead, choose [Confirmation sort](#on-the-confirmation-engine) from the Start sort menu.
 
 ### Staged Items panel & choosing an engine
 All four tabs feed one **Staged Items** panel. Each batch you add is a **staged group**:

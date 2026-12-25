@@ -8,6 +8,7 @@ import * as slotResultsImport from '../../lib/slotResultsImport';
 import * as storage from '../../lib/storage';
 import type { AutosaveBlob } from '../../lib/storage';
 import { SortResultsImportMode, versionImportLabel } from '../SortResultsImportMode';
+import { buildSortInputFromStaged, type StagedGroupInput } from '../StagedItemsPanel';
 
 describe('versionImportLabel', () => {
   it('counts slots, or versions when specific ones are checked', () => {
@@ -211,6 +212,64 @@ describe('SortResultsImportMode cloud entry point', () => {
     container.remove();
   });
 
+  it.each(['browser', 'Drive'])('stages one %s snapshot with its tiers and candidates', async (source) => {
+    vi.spyOn(storage, 'isStatePersistenceAvailable').mockReturnValue(true);
+    const meta = {
+      cloudId: 'source', displayName: 'Example', filename: 'example.sorter',
+      sizeBytes: 100, updatedAt: '2026-01-03T00:00:00.000Z', etag: 'etag', done: true,
+    };
+    const tiers = [{ id: 'top', label: '10', count: 1 }, { id: 'rest', label: '9', count: 2 }];
+    const blob: AutosaveBlob = {
+      ...completedBlob(),
+      versions: [{
+        id: 'old', name: 'Winter', createdAt: '2026-01-01T00:00:00.000Z',
+        rankedIds: ['b', 'c', 'a'], unplacedIds: ['d'], tiers,
+        items: { a: { label: 'Alpha' }, b: { label: 'Beta' }, c: { label: 'Gamma' }, d: { label: 'Delta' } },
+      }],
+    };
+    const entry = slotResultsImport.classifyCloudSlotImport(meta, blob);
+    vi.spyOn(slotResultsImport, 'listSlotImportEntriesFromStorage').mockReturnValue([entry]);
+    vi.spyOn(cloud, 'getAuthState').mockReturnValue({ status: 'signed-in', folderId: 'folder' });
+    vi.spyOn(cloud, 'listCloudSlots').mockResolvedValue([meta]);
+    const pull = vi.spyOn(cloud, 'pullSlot').mockResolvedValue({ blob, etag: meta.etag, updatedAt: meta.updatedAt });
+    const stage = vi.fn<(groups: StagedGroupInput[]) => void>();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const click = async (prefix: string) => {
+      const button = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(prefix));
+      await act(async () => button!.click());
+    };
+    await act(async () => root.render(<SortResultsImportMode onAppendToStaged={stage} />));
+    if (source === 'Drive') {
+      await click('Google Drive…');
+      await click('Load');
+    } else {
+      act(() => container.querySelector<HTMLElement>('.sort-results-import-row-main')!.click());
+    }
+    await click('Preview');
+    const [current, winter] = container.querySelectorAll<HTMLInputElement>('input[type=radio]');
+    expect(current.checked).toBe(true);
+    expect(winter.labels?.[0].textContent).toContain('Winter');
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Remove Alpha"]')!.click());
+    act(() => winter.click());
+    expect(current.checked).toBe(false);
+    expect(container.textContent).toContain('Include candidates (1)');
+    expect([...container.querySelectorAll('.sort-results-import-preview-label')].map((el) => el.textContent))
+      .toEqual(['Beta', 'Gamma', 'Alpha']);
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Remove Beta"]')!.click());
+    await click(source === 'Drive' ? 'Import from Drive' : 'Add to staged');
+    const groups = stage.mock.calls[0][0].map((group, i) => ({ ...group, id: String(i) }));
+    const input = buildSortInputFromStaged(groups);
+    expect(input.sublists[0].map((i) => i.id)).toEqual(['c', 'a']);
+    expect(input.unplaced.map((i) => i.id)).toEqual(['d']);
+    expect(input.tiers).toEqual([{ ...tiers[0], count: 0 }, tiers[1]]);
+    expect(buildSortInputFromStaged([{ ...groups[0], markedItemIds: new Set(['c']) }]).tiers?.[1].count).toBe(1);
+    expect(pull).toHaveBeenCalledTimes(source === 'Drive' ? 1 : 0);
+    act(() => root.unmount());
+    container.remove();
+  });
+
   it('stages candidates as their own unplaced group unless unticked', () => {
     vi.spyOn(storage, 'isStatePersistenceAvailable').mockReturnValue(true);
     vi.spyOn(slotResultsImport, 'listSlotImportEntriesFromStorage').mockReturnValue([
@@ -326,7 +385,7 @@ describe('SortResultsImportMode cloud entry point', () => {
 
     expect(container.querySelector('h2')?.textContent).toBe('Sort results');
     expect(container.textContent).toContain(
-      'Import final rankings from completed saves in this browser.',
+      'Import the current ranking or one saved version from each completed sort.',
     );
     expect(container.textContent).toContain('Google Drive slots');
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { carryTiers, replaceOrder } from './lib/tiers';
+import { carryTiers, replaceOrder, type Tier } from './lib/tiers';
 import type { TierEdit } from './components/TierEditor';
 import { TierRankProvider } from './components/TierRankSetting';
 import type {
@@ -145,6 +145,7 @@ import {
   StartScreen,
   type StartDraftCapabilities,
   type StartScreenHandle,
+  type RankedStartInput,
 } from './components/StartScreen';
 import { CompareScreen, type LastInteraction } from './components/CompareScreen';
 import { ListScreen } from './components/ListScreen';
@@ -2542,11 +2543,12 @@ export function App() {
   );
 
   const onStartPreranked = useCallback(
-    (args: { sublists: Item[][]; extras: Item[]; unplaced?: Item[] }, initialTab?: TabId) => {
+    (args: RankedStartInput, initialTab?: TabId) => {
       const next = withStartUnplaced(
         hasRankableStartItems(args) ? seedFromSublists(args, engineOptions) : seedAsDoneMerge([]),
         args.unplaced,
       );
+      if (args.tiers) next.tiers = args.tiers;
       const session: SavedSession = { state: next, undoRing: [], versions: [] };
       adoptNewSession(session, autoNameFromBlob(buildBlob(next, [], [])), initialTab);
     },
@@ -2563,11 +2565,12 @@ export function App() {
    * mode toggle that lives in StartScreen.
    */
   const onStartInsertion = useCallback(
-    (args: { sublists: Item[][]; extras: Item[]; unplaced?: Item[] }, initialTab?: TabId) => {
+    (args: RankedStartInput, initialTab?: TabId) => {
       const next = withStartUnplaced(
         hasRankableStartItems(args) ? seedInsertionFromSublists(args, engineOptions).state : seedAsDoneMerge([]),
         args.unplaced,
       );
+      if (args.tiers) next.tiers = args.tiers;
       const session: SavedSession = { state: next, undoRing: [], versions: [] };
       adoptNewSession(session, autoNameFromBlob(buildBlob(next, [], [])), initialTab);
     },
@@ -2581,10 +2584,10 @@ export function App() {
    * other completed sort.
    */
   const onStartAlreadySorted = useCallback(
-    (items: Item[], initialTab?: TabId, unplaced?: Item[]) => {
+    (items: Item[], initialTab?: TabId, unplaced?: Item[], savedTiers?: Tier[]) => {
       const rankedItems = items.filter((i) => !i.csvCandidate);
-      const tiers: import('./lib/tiers').Tier[] = [];
-      if (rankedItems.every((i) => i.csvTier))
+      const tiers: Tier[] = savedTiers ?? [];
+      if (!savedTiers && rankedItems.every((i) => i.csvTier))
         for (const item of rankedItems) {
           const last = tiers[tiers.length - 1];
           if (last?.label === item.csvTier && last) last.count++;
@@ -2605,8 +2608,12 @@ export function App() {
   );
 
   const onStartConfirmation = useCallback(
-    (items: Item[], initialTab?: TabId, unplaced?: Item[]) => {
+    (items: Item[], initialTab?: TabId, unplaced?: Item[], tiers?: Tier[]) => {
       const next = withStartUnplaced(seedConfirmation(items), unplaced);
+      if (tiers) {
+        next.tiers = tiers;
+        if (!next.done) next.tierOrder = items.map((item) => item.id);
+      }
       const session: SavedSession = { state: next, undoRing: [], versions: [] };
       adoptNewSession(session, autoNameFromBlob(buildBlob(next, [], [])), initialTab ?? 'rank');
     },

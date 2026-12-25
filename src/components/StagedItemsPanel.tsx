@@ -90,6 +90,7 @@ export type StagedGroup =
       id: string;
       source: string;
       items: Item[];
+      tiers?: import('../lib/tiers').Tier[];
       /**
        * Set by the scratch tab when the user ticks "already in ranking
        * order" before adding to staged. The group is staged as a
@@ -130,6 +131,7 @@ export type StagedGroupInput = StagedGroup extends infer T
  */
 export function buildSortInputFromStaged(groups: StagedGroup[]): {
   sublists: Item[][];
+  tiers?: import('../lib/tiers').Tier[];
   extras: Item[];
   /** Items from groups marked `unplaced`; not compared. */
   unplaced: Item[];
@@ -140,27 +142,39 @@ export function buildSortInputFromStaged(groups: StagedGroup[]): {
   const sublists: Item[][] = [];
   const extras: Item[] = [];
   const unplaced: Item[] = [];
+  let tiers: import('../lib/tiers').Tier[] | undefined;
   for (const g of groups) {
     if (g.markedForRemoval) continue;
     const itemMarks = g.markedItemIds;
     const taken: Item[] = [];
-    for (const it of g.items) {
+    const kept = new Set<number>();
+    for (const [index, it] of g.items.entries()) {
       if (itemMarks?.has(it.id)) continue;
       if (seen.has(it.id)) continue;
       seen.add(it.id);
       taken.push(it);
+      if (g.kind === 'sublist' && g.tiers) kept.add(index);
     }
     if (taken.length === 0) continue;
     if (g.unplaced) {
       for (const it of taken) unplaced.push(it);
     } else if (g.kind === 'sublist') {
       sublists.push(taken);
+      if (g.tiers) {
+        let index = 0;
+        tiers = g.tiers.map((tier) => {
+          let count = 0;
+          for (let i = 0; i < tier.count; i++) if (kept.has(index++)) count++;
+          return { ...tier, count };
+        });
+      }
     } else {
       for (const it of taken) extras.push(it);
     }
   }
   return {
     sublists,
+    ...(tiers && sublists.length === 1 && !extras.length ? { tiers } : {}),
     extras,
     unplaced,
     uniqueCount: seen.size,

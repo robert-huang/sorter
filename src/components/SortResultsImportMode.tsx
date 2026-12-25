@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useState,
   type ReactNode,
@@ -129,6 +130,50 @@ function rankingImportsForEntry(
       createdAt: entry.meta.updatedAt,
       ...(entry.versions ? { versions: entry.versions } : {}),
     },
+  ];
+}
+
+/** START previews and stages the same snapshot. Other consumers keep their multi-version picks. */
+function useRankingPreview() {
+  const [overrides, setOverrides] = useState<SlotImportOverlayMap>(() => new Map());
+  const [excluded, setExcluded] = useState<SlotImportExcludedRows>(() => new Set());
+  const [choices, setChoices] = useState<Record<string, string>>({});
+  const preview = useCallback((entry: SlotImportEntry): SlotImportEntry => {
+    const id = choices[entry.meta.id];
+    if (!id) return entry;
+    const [snapshot] = versionImportsForSlot(entry, new Set([id]), '', entry.meta.name);
+    if (!snapshot) return entry;
+    return {
+      ...entry,
+      items: snapshot.items,
+      itemCount: snapshot.items.length,
+      tiers: snapshot.tiers,
+      unplacedItems: snapshot.unplacedItems,
+    };
+  }, [choices]);
+
+  function choose(slotId: string, id: string) {
+    // Preview edits refer to positions, which change when the ranking changes.
+    const otherSlot = (key: string) => key.slice(0, key.lastIndexOf(':')) !== slotId;
+    setOverrides((prev) => new Map([...prev].filter(([key]) => otherSlot(key))));
+    setExcluded((prev) => new Set([...prev].filter(otherSlot)));
+    setChoices((prev) => ({ ...prev, [slotId]: id }));
+  }
+  const sourceFor = useCallback((entry: SlotImportEntry, source: string) => {
+    const version = entry.versions?.find((v) => v.id === choices[entry.meta.id]);
+    return version ? `${source} · ${version.name || formatSortVersionDate(version.createdAt, true)}` : source;
+  }, [choices]);
+  return { overrides, setOverrides, excluded, setExcluded, choices, choose, preview, sourceFor };
+}
+
+function stageRanking(
+  { source, items, tiers, unplacedItems }: SlotRankingImport,
+  preRanked: boolean,
+): StagedGroupInput[] {
+  const candidates = candidateStagedGroup(source, unplacedItems, items);
+  return [
+    preRanked ? { kind: 'sublist', source, items, tiers } : { kind: 'flat', source, items },
+    ...(candidates ? [candidates] : []),
   ];
 }
 
@@ -300,12 +345,8 @@ export function SortResultsImportMode({
   const [asPreRanked, setAsPreRanked] = useState<Record<string, boolean>>({});
   const [includeCandidates, setIncludeCandidates] = useState<Record<string, boolean>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [overrides, setOverrides] = useState<SlotImportOverlayMap>(
-    () => new Map(),
-  );
-  const [excluded, setExcluded] = useState<SlotImportExcludedRows>(
-    () => new Set(),
-  );
+  const { overrides, setOverrides, excluded, setExcluded, choices, choose, preview, sourceFor } =
+    useRankingPreview();
   const [editTarget, setEditTarget] = useState<{
     slotId: string;
     index: number;
@@ -341,7 +382,7 @@ export function SortResultsImportMode({
     setEditTarget(null);
   }, [revision]);
 
-  const entries = useMemo(
+  const savedEntries = useMemo(
     () => {
       const options = excludeSlotId ? { excludeSlotId } : undefined;
       return browserSaveManifest
@@ -350,6 +391,7 @@ export function SortResultsImportMode({
     },
     [browserSaveManifest, excludeSlotId, revision],
   );
+  const entries = useMemo(() => savedEntries.map(preview), [savedEntries, preview]);
   const importable = useMemo(
     () => entries.filter((e) => e.status === 'importable'),
     [entries],
@@ -413,14 +455,14 @@ export function SortResultsImportMode({
       rankingImportsForEntry(
         entry,
         pickVersions ? versionPicks[entry.meta.id] : undefined,
-        slotImportSourceLabel(entry.meta),
+        sourceFor(entry, slotImportSourceLabel(entry.meta)),
         entry.meta.name,
         effectiveItemsForEntry(entry),
         includeCandidates[entry.meta.id] ?? true,
         overrides,
         excluded,
       ),
-    [pickVersions, versionPicks, effectiveItemsForEntry, includeCandidates, overrides, excluded],
+    [pickVersions, versionPicks, effectiveItemsForEntry, includeCandidates, overrides, excluded, sourceFor],
   );
 
   const addableCount = useMemo(() => {
@@ -623,15 +665,9 @@ export function SortResultsImportMode({
     if (onAppendToStaged) {
       const groups: StagedGroupInput[] = [];
       for (const entry of selectedImportable) {
-        const items = effectiveItemsForEntry(entry);
-        if (items.length === 0) continue;
-        const preRanked = asPreRanked[entry.meta.id] ?? true;
-        const source = slotImportSourceLabel(entry.meta);
-        groups.push({ kind: preRanked ? 'sublist' : 'flat', source, items });
-        const candidates =
-          (includeCandidates[entry.meta.id] ?? true) &&
-          candidateStagedGroup(source, entry.unplacedItems, items);
-        if (candidates) groups.push(candidates);
+        for (const ranking of orderedImportsFor(entry)) {
+          groups.push(...stageRanking(ranking, asPreRanked[entry.meta.id] ?? true));
+        }
       }
       if (groups.length > 0) {
         onAppendToStaged(groups);
@@ -674,13 +710,7 @@ export function SortResultsImportMode({
         );
       } else if (onAppendToStaged) {
         onAppendToStaged(
-          imports.flatMap(({ source, items, unplacedItems, asPreRanked }): StagedGroupInput[] => {
-            const candidates = candidateStagedGroup(source, unplacedItems, items);
-            return [
-              { kind: asPreRanked ? 'sublist' : 'flat', source, items },
-              ...(candidates ? [candidates] : []),
-            ];
-          }),
+          imports.flatMap((ranking) => stageRanking(ranking, ranking.asPreRanked)),
         );
       } else {
         onAddSlotImports!(
@@ -741,6 +771,11 @@ export function SortResultsImportMode({
     <SlotImportRow
       key={entry.meta.id}
       entry={entry}
+      rankingId={choices[entry.meta.id]}
+      onChooseRanking={onAppendToStaged ? (id) => {
+        choose(entry.meta.id, id);
+        toggleSelected(entry.meta.id, true);
+      } : undefined}
       selected={selected.has(entry.meta.id)}
       expanded={expandedId === entry.meta.id}
       asPreRanked={asPreRanked[entry.meta.id] ?? true}
@@ -773,7 +808,7 @@ export function SortResultsImportMode({
         <>
           <h2>Sort results</h2>
           <p className="csv-hint">
-            Import final rankings from completed saves in this browser.
+            Import the current ranking or one saved version from each completed sort.
             Combine with clipboard, CSV, or AniList batches in the staged
             panel below. Expand a save to edit or remove items before adding.
             Uncheck “Treat as one pre-ranked sublist” on a save to queue each
@@ -893,45 +928,7 @@ export function SortResultsImportMode({
           </div>
 
           <ul className="sort-results-import-list" role="list">
-            {entries.map((entry) => (
-              <SlotImportRow
-                key={entry.meta.id}
-                entry={entry}
-                selected={selected.has(entry.meta.id)}
-                expanded={expandedId === entry.meta.id}
-                asPreRanked={asPreRanked[entry.meta.id] ?? true}
-                showPreRankedToggle={showPreRankedToggle}
-                existingIds={existingIds}
-                hiddenRestoreIds={hiddenRestoreIds}
-                overrides={overrides}
-                excluded={excluded}
-                selectionMode={selectionMode}
-                onToggleSelect={(on) => toggleSelected(entry.meta.id, on)}
-                onToggleExpand={() =>
-                  setExpandedId((id) =>
-                    id === entry.meta.id ? null : entry.meta.id,
-                  )
-                }
-                onTogglePreRanked={(value) =>
-                  setSlotPreRanked(entry.meta.id, value)
-                }
-                includeCandidates={includeCandidates[entry.meta.id] ?? true}
-                onToggleIncludeCandidates={
-                  onAppendToStaged
-                    ? (value) => setSlotIncludeCandidates(entry.meta.id, value)
-                    : undefined
-                }
-                onEditItem={openEdit}
-                onRemoveItem={removePreviewItem}
-                versionPicks={
-                  pickVersions ? (versionPicks[entry.meta.id] ?? NO_PICKS) : undefined
-                }
-                onToggleVersion={(versionId, on) =>
-                  toggleVersion(entry.meta.id, versionId, on)
-                }
-                onSelectWithVersions={(all) => selectWithVersions(entry, all)}
-              />
-            ))}
+            {entries.map(renderBrowserEntry)}
           </ul>
         </>
       )}
@@ -1064,7 +1061,7 @@ function CloudResultsPicker({
   onImportAsNewOrders?: (imports: PreparedCloudImport[]) => void;
 }) {
   const [versionPicks, setVersionPicks] = useState<VersionPicks>({});
-  const [rows, setRows] = useState<CloudPickerRow[] | null>(null);
+  const [savedRows, setRows] = useState<CloudPickerRow[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [authMessage, setAuthMessage] = useState<string | null>(null);
   const [sortPreference, setSortPreference] = useState<CloudSlotSortPreference>(
@@ -1075,12 +1072,11 @@ function CloudResultsPicker({
   const [asPreRanked, setAsPreRanked] = useState<Record<string, boolean>>({});
   const [includeCandidates, setIncludeCandidates] = useState<Record<string, boolean>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [overrides, setOverrides] = useState<SlotImportOverlayMap>(
-    () => new Map(),
-  );
-  const [excluded, setExcluded] = useState<SlotImportExcludedRows>(
-    () => new Set(),
-  );
+  const { overrides, setOverrides, excluded, setExcluded, choices, choose, preview, sourceFor } =
+    useRankingPreview();
+  const rows = useMemo(() => savedRows?.map((row) =>
+    row.entry ? { ...row, entry: preview(row.entry) } : row,
+  ) ?? null, [savedRows, preview]);
   const [editTarget, setEditTarget] = useState<{
     slotId: string;
     index: number;
@@ -1196,7 +1192,7 @@ function CloudResultsPicker({
       return rankingImportsForEntry(
         entry,
         pickVersions ? versionPicks[entry.meta.id] : undefined,
-        `Cloud sort: ${name}`,
+        sourceFor(entry, `Cloud sort: ${name}`),
         name,
         effectiveItemsForEntry(entry),
         includeCandidates[entry.meta.id] ?? true,
@@ -1204,7 +1200,7 @@ function CloudResultsPicker({
         excluded,
       );
     },
-    [rowNameFor, pickVersions, versionPicks, effectiveItemsForEntry, includeCandidates],
+    [rowNameFor, pickVersions, versionPicks, effectiveItemsForEntry, includeCandidates, overrides, excluded, sourceFor],
   );
 
   const addableCount = useMemo(
@@ -1470,6 +1466,11 @@ function CloudResultsPicker({
                 <SlotImportRow
                   key={row.meta.cloudId}
                   entry={row.entry}
+                  rankingId={choices[id]}
+                  onChooseRanking={showCandidatesToggle ? (versionId) => {
+                    choose(id, versionId);
+                    toggleSelected(id, true);
+                  } : undefined}
                   selected={selected.has(id)}
                   expanded={expandedId === id}
                   asPreRanked={asPreRanked[id] ?? true}
@@ -1635,6 +1636,8 @@ function SlotVersionChecklist({
 
 function SlotImportRow({
   entry,
+  rankingId,
+  onChooseRanking,
   selected,
   expanded,
   asPreRanked,
@@ -1657,6 +1660,8 @@ function SlotImportRow({
   onSelectWithVersions,
 }: {
   entry: SlotImportEntry;
+  rankingId?: string;
+  onChooseRanking?: (id: string) => void;
   selected: boolean;
   expanded: boolean;
   asPreRanked: boolean;
@@ -1682,6 +1687,7 @@ function SlotImportRow({
   onSelectWithVersions?: (allVersions: boolean) => void;
 }) {
   const importable = entry.status === 'importable';
+  const radioName = useId();
   const slotId = entry.meta.id;
   const candidateCount = entry.unplacedItems?.length ?? 0;
   const showVersions =
@@ -1813,6 +1819,28 @@ function SlotImportRow({
           </button>
         )}
       </div>
+
+      {importable && onChooseRanking && !!entry.versions?.length && (selected || expanded) && (
+        <fieldset className="sort-results-import-versions">
+          <legend className="header-hint">Ranking to import</legend>
+          <label className="checkbox-row">
+            <input type="radio" name={radioName}
+              checked={!entry.versions.some((v) => v.id === rankingId)}
+              onChange={() => onChooseRanking('')} />
+            Current ranking
+          </label>
+          <div style={{ maxHeight: '12rem', overflowY: 'auto' }}>
+            {[...entry.versions].reverse().map((v) => (
+              <label key={v.id} className="checkbox-row">
+                <input type="radio" name={radioName} checked={rankingId === v.id}
+                  onChange={() => onChooseRanking(v.id)} />
+                {v.name ? `${v.name} · ` : ''}{formatSortVersionDate(v.createdAt, true)}
+                {' · '}{plural(v.rankedIds.length, 'item')}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       {importable && showPreRankedToggle && (selected || expanded) && (
         <div

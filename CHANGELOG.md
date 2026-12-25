@@ -173,6 +173,6 @@ Features added to Sorter, Anime to Anime (A2A) and Anime Tools. Dates reflect co
 | Dec 22 | A2A | View Start and Goal anime details before a round. |
 | Dec 22 | Theme songs | Green preview buttons show which AniSongDB previews are ready to play. |
 | Dec 23 | Theme songs | Hover over OP, ED or IN to see which sources supplied the song. |
-| Dec 25 | Sorter | ⭐ **Group a ranking into tiers.**<br>• Convert placeholder rows into dividers or add them by rank.<br>• Move dividers without reordering items.<br>• Show each item's rank within its tier alongside its overall rank.<br>• Track tier changes in version history.<br>• Keep the toolbar visible while scrolling. |
+| Dec 25 | Sorter | ⭐ **Group a ranking into tiers.**<br>• Convert placeholder rows into dividers or add them by rank.<br>• Move dividers without reordering items.<br>• Show each item's rank within its tier alongside its overall rank.<br>• Track tier changes in version history.<br>• Import a saved version into a new slot.<br>• Keep the toolbar visible while scrolling. |
 | Dec 25 | Tool: Bump Chart | ⭐ **Compare tiers across rankings.**<br>• Show only items that changed tiers, including in PNG and HTML exports. |
 | Dec 25 | Tool: Weekly Calendar | Filter shows by season and year. |
