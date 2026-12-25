@@ -133,7 +133,8 @@ function visibleItemCount(blob: Pick<AutosaveBlob, 'progress'>): number {
 /** v5 when the blob has candidates anywhere, so builds that would drop them refuse the file. */
 export function saveFileVersion(
   blob: Pick<AutosaveBlob, 'progress' | 'versions'> & Partial<Pick<AutosaveBlob, 'undoRing'>>,
-): 4 | 5 | 6 {
+): 4 | 5 | 6 | 7 {
+  if (blob.progress.tierGaps || blob.undoRing?.some(p => p.tierGaps)) return 7;
   if (
     blob.progress.tiers ||
     blob.versions?.some((v) => v.tiers) ||
@@ -188,6 +189,12 @@ function upgradeProgress(progress: unknown): SortProgress {
     return defaultMergeProgress();
   }
   const frame = progress as SortProgress;
+  if (frame.tierGaps !== undefined) {
+    const gaps = frame.tierGaps;
+    if (!Array.isArray(gaps) || !frame.tiers || gaps.length !== frame.tiers.length - 1 ||
+      new Set(gaps).size !== gaps.length || gaps.some(id => typeof id !== 'string' || !id.startsWith('tier-gap:') || frame.tierOrder?.includes(id)))
+      throw Error('Invalid tier boundaries');
+  }
   if (frame.tiers !== undefined) {
     readTiers(frame.tiers, frame.done ? rankedOrder(frame).length : frame.tierOrder?.length);
   }
@@ -956,7 +963,7 @@ export function parseSlotBlobRaw(raw: string | null): AutosaveBlob | null {
       file.version !== 3 &&
       file.version !== 4 &&
       file.version !== 5 &&
-      file.version !== 6
+      file.version !== 6 && file.version !== 7
     ) {
       return null;
     }
@@ -2110,7 +2117,7 @@ export function parseSaveFile(parsed: SaveFile): AutosaveBlob {
     parsed.version !== 3 &&
     parsed.version !== 4 &&
     parsed.version !== 5 &&
-    parsed.version !== 6
+    parsed.version !== 6 && parsed.version !== 7
   ) {
     const version = (parsed as { version: unknown }).version;
     throw new Error(

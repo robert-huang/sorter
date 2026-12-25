@@ -59,6 +59,7 @@ export function ItemCard({ item, onPick, onRemove, disabled }: Props) {
   }
 
   const showImage = item.imageUrl && !imgFailed;
+  const divider = 'divider' in item && item.divider === true;
 
   return (
     <div
@@ -93,7 +94,7 @@ export function ItemCard({ item, onPick, onRemove, disabled }: Props) {
           }}
         />
       )}
-      {onRemove && (
+      {onRemove && !divider && (
         <button
           className="remove-btn"
           onClick={onRemoveClick}
@@ -114,7 +115,9 @@ export function ItemCard({ item, onPick, onRemove, disabled }: Props) {
           />
         </div>
       )}
-      <div className="label">{item.label}</div>
+      <div className="label">
+        {divider ? <div>{item.label}<small className="divider-choice">Pick this divider to put the title below it. Pick the title to put it above.</small></div> : item.label}
+      </div>
       {item.url && (
         <a
           className="link-icon"

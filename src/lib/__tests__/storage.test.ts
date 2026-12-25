@@ -1507,7 +1507,7 @@ describe('loadSaveFromFile', () => {
       undoRing: [],
     });
     await expect(loadSaveFromFile(makeFakeFile(bad))).rejects.toThrow(
-      /format v99, which is newer than this version of the sorter supports \(up to v6\)/,
+      /format v99, which is newer than this version of the sorter supports \(up to v7\)/,
     );
   });
 

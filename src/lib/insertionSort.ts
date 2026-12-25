@@ -1,3 +1,4 @@
+import { gapFields } from './tiers';
 import {
   type InsertOptions,
   adoptInsertFrameResult,
@@ -239,6 +240,7 @@ export function getRanking(state: InsertionState): ItemId[] {
 
 export function snapshotProgress(state: InsertionState): InsertionProgress {
   return {
+    ...gapFields(state),
     engine: 'insertion',
     sorted: state.sorted.slice(),
     pending: state.pending.slice(),

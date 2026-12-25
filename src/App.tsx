@@ -2609,11 +2609,7 @@ export function App() {
 
   const onStartConfirmation = useCallback(
     (items: Item[], initialTab?: TabId, unplaced?: Item[], tiers?: Tier[]) => {
-      const next = withStartUnplaced(seedConfirmation(items), unplaced);
-      if (tiers) {
-        next.tiers = tiers;
-        if (!next.done) next.tierOrder = items.map((item) => item.id);
-      }
+      const next = withStartUnplaced(seedConfirmation(items, tiers), unplaced);
       const session: SavedSession = { state: next, undoRing: [], versions: [] };
       adoptNewSession(session, autoNameFromBlob(buildBlob(next, [], [])), initialTab ?? 'rank');
     },

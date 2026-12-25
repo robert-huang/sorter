@@ -1,3 +1,4 @@
+import { gapFields } from './tiers';
 import {
   type InsertOptions,
   adoptInsertFrameResult,
@@ -435,6 +436,7 @@ export function getRanking(state: MergeState): ItemId[] {
  */
 export function snapshotProgress(state: MergeState): MergeProgress {
   return {
+    ...gapFields(state),
     engine: 'merge',
     queue: state.queue.map((sub) => sub.slice()),
     current: state.current
@@ -583,7 +585,10 @@ function advance(
     // install.
     if (
       opts.autoInsertEnabled &&
-      shouldAutoInsert(leftVisible, rightVisible)
+      shouldAutoInsert(leftVisible, rightVisible) &&
+      // Reordering a binary target resets the source's insertion bounds.
+      // Keep dividers in one ordered run even if the user nudges a row.
+      !progress.tierGaps?.some(id => (leftVisible <= rightVisible ? left : right).includes(id))
     ) {
       installAutoInsert(progress, left, right, hidden, opts);
       return;

@@ -1,4 +1,5 @@
-import { boundaryAt, dividerMove, type Tier } from '../lib/tiers';
+import { boundaryAt, dividerMove, gapCard, gapIndex, type Tier } from '../lib/tiers';
+import { boundaryRow, liveTiers } from './LiveTiers';
 import { TierEditor, tierRows, type TierEdit } from './TierEditor';
 import { useRankLabel } from './TierRankSetting';
 import {
@@ -109,6 +110,7 @@ function ListTierEditor({ state, onTierEdit }: Pick<Props, 'state' | 'onTierEdit
  * actions (↑/↓, ↻, ×) whether the slot finished on merge or insertion.
  */
 function CompletedRankingSection({
+  live,
   tiers,
   onTierEdit,
   rankedIds: allIds,
@@ -121,6 +123,7 @@ function CompletedRankingSection({
   onReturnToPending,
 }: {
   rankedIds: string[];
+  live?: SortState;
   tiers?: Tier[];
   onTierEdit?: TierEdit;
   items: Record<string, Item>;
@@ -132,6 +135,7 @@ function CompletedRankingSection({
   onReturnToPending: (id: string) => void;
 }) {
   const rankedIds = tiers ? allIds.filter((id) => !hidden.has(id)) : allIds;
+  const layout = live && liveTiers(live, rankedIds);
   const rankLabel = useRankLabel(tiers);
   const listRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -160,7 +164,7 @@ function CompletedRankingSection({
   return (
     <>
       <div className="list-section-label">
-        {mergeSliceLabel('Sorted', rankedIds.length)}
+        {mergeSliceLabel('Sorted', layout?.count ?? rankedIds.length)}
       </div>
       <p
         style={{
@@ -174,8 +178,10 @@ function CompletedRankingSection({
       </p>
       <div className="queue-sublist">
         <div className="queue-sublist-items" ref={listRef}>
+          {layout?.first}
           {tierRows(
             rankedIds.map((id, ii) => {
+              if (layout && live && gapIndex(live, id)) return layout.divider(id);
               const boundary = (dir: -1 | 1) => (tiers ? boundaryAt(tiers, ii, dir) : -1);
               const nudge = (dir: -1 | 1) => {
                 const index = boundary(dir);
@@ -192,7 +198,7 @@ function CompletedRankingSection({
               const isHidden = hidden.has(id);
               return (
                 <div key={id} className={`queue-item-row ${isHidden ? 'hidden' : ''}`}>
-                  <span className="rank">{rankLabel(ii, '.')}</span>
+                  <span className="rank">{layout ? (isHidden ? '—' : `${layout.ranks[ii]}.`) : rankLabel(ii, '.')}</span>
                   <Thumb item={item} />
                   <span className="label-cell" title={item.label}>
                     {item.label}
@@ -548,6 +554,7 @@ interface Props {
  * actions, but ↑/↓ stop at the range boundary; ↻ moves the item into the re-sort.
  */
 function FrozenSectionRows({
+  state,
   ids,
   firstRank,
   items,
@@ -561,6 +568,7 @@ function FrozenSectionRows({
   ids: string[];
   /** Rank shown for the first visible row. */
   firstRank: number;
+  state: SortState;
   items: Record<string, Item>;
   hidden: Set<string>;
   onHide: HideItemHandler;
@@ -570,18 +578,22 @@ function FrozenSectionRows({
   onReturnToPending: (id: string) => void;
 }) {
   const visible = ids.filter((id) => !hidden.has(id));
+  const prefix = ids === state.section?.before ? [] : state.tierGaps?.filter(id => !ids.includes(id));
+  const layout = liveTiers(state, ids, prefix);
   if (ids.length === 0) return null;
   return (
     <div className="queue-sublist section-frozen">
       <div className="queue-sublist-items">
-        {ids.map((id) => {
+        {layout.first}
+        {ids.map((id, index) => {
+          if (gapIndex(state, id)) return index === ids.length - 1 ? null : layout.divider(id);
           const item = items[id];
           if (!item) return null;
           const isHidden = hidden.has(id);
           const vi = visible.indexOf(id);
           return (
             <div key={id} className={`queue-item-row ${isHidden ? 'hidden' : ''}`}>
-              <span className="rank">{isHidden ? '—' : `${firstRank + vi}.`}</span>
+              <span className="rank">{isHidden ? '—' : `${firstRank + (state.tiers ? layout.ranks[index]! - 1 : vi)}.`}</span>
               <Thumb item={item} />
               <span className="label-cell" title={item.label}>
                 {item.label}
@@ -959,7 +971,10 @@ function InsertContextSection({
       ? ctx.sourceSublistIds.filter((id) => !hidden.has(id))
       : visibleRemaining;
   const probeVisible = !hidden.has(ctx.probeId);
-  const probeItem = state.items[ctx.probeId];
+  const probeItem = state.items[ctx.probeId] ?? gapCard(state, ctx.probeId);
+  const layout = liveTiers(state, visibleTarget);
+  const source = liveTiers(state, insertingSourceIds,
+    [...(state.section?.before ?? []), ...visibleTarget]);
 
   function jumpToProbe(): void {
     probeRowRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -981,7 +996,7 @@ function InsertContextSection({
       <div className="list-merge-context-grid">
         <div className="list-merge-context-panel">
           <div className="list-merge-context-heading">
-            {mergeSliceLabel(copy.targetHeading, visibleTarget.length)}
+            {mergeSliceLabel(copy.targetHeading, layout.count)}
           </div>
           <div className="queue-sublist">
             <div className="queue-sublist-items">
@@ -991,7 +1006,7 @@ function InsertContextSection({
                 </span>
               )}
               {(() => {
-                const nodes: ReactNode[] = [];
+                const nodes: ReactNode[] = [layout.first];
                 let visibleRank = 0;
                 for (let gap = 0; gap <= ctx.targetIds.length; gap += 1) {
                   const gapLabel = insertContextGapLabel(
@@ -1010,9 +1025,14 @@ function InsertContextSection({
                   if (gap >= ctx.targetIds.length) continue;
                   const id = ctx.targetIds[gap];
                   if (hidden.has(id)) continue;
+                  visibleRank += 1;
+                  if (gapIndex(state, id)) {
+                    const probe = id === ctx.probeId;
+                    nodes.push(layout.divider(id, probe ? 'probe' : undefined, probe ? probeRowRef : undefined));
+                    continue;
+                  }
                   const item = state.items[id];
                   if (!item) continue;
-                  visibleRank += 1;
                   const isProbe = id === ctx.probeId;
                   const inWindow =
                     gap >= ctx.windowLo && gap <= ctx.windowHi;
@@ -1024,7 +1044,7 @@ function InsertContextSection({
                       ref={isProbe ? probeRowRef : undefined}
                       className={`queue-item-row list-merge-context-row${inWindow ? ' list-merge-context-in-window' : ' list-merge-context-out-of-window'}${isProbe ? ' list-merge-context-active' : ''}`}
                     >
-                      <span className="rank">{visibleRank}.</span>
+                      <span className="rank">{layout.ranks[visibleRank - 1]}.</span>
                       <Thumb item={item} />
                       <span className="label-cell" title={item.label}>
                         {item.label}
@@ -1130,7 +1150,7 @@ function InsertContextSection({
         <div className="list-merge-context-panel">
           <div className="list-merge-context-heading list-merge-context-heading-row">
             <span>
-              {insertContextInsertingLabel(ctx, visibleRemaining.length)}
+              {insertContextInsertingLabel(ctx, visibleRemaining.filter(id => !gapIndex(state, id)).length)}
             </span>
             <button
               type="button"
@@ -1153,7 +1173,12 @@ function InsertContextSection({
                   (empty)
                 </span>
               )}
+              {state.engine === 'confirmation' && source.first}
               {insertingSourceIds.map((id, ii) => {
+                if (gapIndex(state, id)) {
+                  const tag = id === ctx.insertingId ? 'inserting' : undefined;
+                  return state.engine === 'confirmation' ? source.divider(id, tag) : boundaryRow(state, id, tag);
+                }
                 const item = state.items[id];
                 if (!item) return null;
                 const rowState = hasSourceSublist
@@ -1163,7 +1188,7 @@ function InsertContextSection({
                     : 'queued';
                 const isInserting = rowState === 'inserting';
                 const isDone = rowState === 'done';
-                const rankNum = hasSourceSublist
+                const rankNum = state.tierGaps ? source.ranks[ii] : hasSourceSublist
                   ? ctx.sourceSublistIds!.indexOf(id) + 1
                   : ii + 1;
                 return (
@@ -1337,10 +1362,10 @@ export function ListScreen(props: Props) {
   const frozenEditItem = frozenEditId ? items[frozenEditId] ?? null : null;
   const section = state.section;
   const beforeVisible = section
-    ? section.before.filter((id) => !hiddenSet.has(id)).length
+    ? section.before.filter((id) => !hiddenSet.has(id) && !gapIndex(state, id)).length
     : 0;
   const sectionVisible = section
-    ? [...activeRankingSlots].filter((id) => !frozenIds.has(id) && !hiddenSet.has(id))
+    ? [...activeRankingSlots].filter((id) => !frozenIds.has(id) && !hiddenSet.has(id) && !gapIndex(state, id))
         .length
     : 0;
   const frozenOtherIds = useMemo(() => {
@@ -1351,7 +1376,7 @@ export function ListScreen(props: Props) {
     return m;
   }, [items, frozenEditId]);
   const afterVisible = section
-    ? [...section.tailPlaceholders, ...section.after].filter((id) => !hiddenSet.has(id))
+    ? [...section.tailPlaceholders, ...section.after].filter((id) => !hiddenSet.has(id) && !gapIndex(state, id))
         .length
     : 0;
   const engineView =
@@ -1364,6 +1389,7 @@ export function ListScreen(props: Props) {
     );
   const frozenRows = (ids: string[], firstRank: number) => (
     <FrozenSectionRows
+      state={state}
       ids={ids}
       firstRank={firstRank}
       items={items}
@@ -1533,7 +1559,7 @@ function MergeListView({
         <div className="list-merging">
           <div className="list-section-label">Current sublist</div>
           <CurrentMergeRow
-            label={mergeSliceLabel('Merged so far', state.current.merged.length)}
+            label={mergeSliceLabel('Merged so far', state.current.merged.filter(id => !gapIndex(state, id)).length)}
             slice="merged"
             ids={state.current.merged}
             state={state}
@@ -1544,7 +1570,7 @@ function MergeListView({
             onEdit={openEdit}
           />
           <CurrentMergeRow
-            label={mergeSliceLabel('Left remaining', state.current.left.length)}
+            label={mergeSliceLabel('Left remaining', state.current.left.filter(id => !gapIndex(state, id)).length)}
             slice="left"
             ids={state.current.left}
             state={state}
@@ -1555,7 +1581,7 @@ function MergeListView({
             onEdit={openEdit}
           />
           <CurrentMergeRow
-            label={mergeSliceLabel('Right remaining', state.current.right.length)}
+            label={mergeSliceLabel('Right remaining', state.current.right.filter(id => !gapIndex(state, id)).length)}
             slice="right"
             ids={state.current.right}
             state={state}
@@ -1810,6 +1836,7 @@ function CurrentMergeRow({
           </span>
         )}
         {ids.map((id, ii) => {
+          if (gapIndex(state, id)) return <span className="chip" key={id}>{gapCard(state, id)?.label}</span>;
           const item = state.items[id];
           if (!item) return null;
           const isHidden = hidden.has(id);
@@ -1905,6 +1932,7 @@ function SublistView({
   onEdit: (item: Item) => void;
 }) {
   const isFront = queueIndex < 2;
+  const layout = liveTiers(state, sub);
   return (
     <div className="queue-sublist">
       <div className="queue-sublist-header">
@@ -1916,7 +1944,7 @@ function SublistView({
             </span>
           )}
         </span>
-        {sub.length > 1 && (
+        {sub.length > 1 && !sub.some(id => gapIndex(state, id)) && (
           <button
             className="icon-btn break-btn"
             onClick={() => onBreakApart(queueIndex)}
@@ -1928,6 +1956,7 @@ function SublistView({
       </div>
       <div className="queue-sublist-items">
         {sub.map((id, ii) => {
+          if (gapIndex(state, id)) return boundaryRow(state, id);
           const item = state.items[id];
           if (!item) return null;
           const isHidden = hidden.has(id);
@@ -1936,7 +1965,7 @@ function SublistView({
               key={id}
               className={`queue-item-row ${isHidden ? 'hidden' : ''}`}
             >
-              <span className="rank">{ii + 1}.</span>
+              <span className="rank">{state.tierGaps ? layout.ranks[ii] : ii + 1}.</span>
               <Thumb item={item} />
               <span className="label-cell" title={item.label}>
                 {item.label}
@@ -2030,6 +2059,8 @@ function ConfirmationListView({
   const hiddenRestoreIds = useMemo(() => hiddenSortIds(state), [state]);
   const activePendingId = getActivePendingId(state);
   const remainingIds = getRemainingIds(state);
+  const sorted = liveTiers(state, state.confirmed);
+  const remaining = liveTiers(state, remainingIds, [...(state.section?.before ?? []), ...state.confirmed]);
 
   return (
     <>
@@ -2044,8 +2075,9 @@ function ConfirmationListView({
         />
       )}
       <CompletedRankingSection
-        tiers={state.tiers}
-        onTierEdit={onTierEdit}
+        live={!state.done && state.tiers ? state : undefined}
+        tiers={state.done ? state.tiers : undefined}
+        onTierEdit={state.done ? onTierEdit : undefined}
         rankedIds={state.confirmed}
         items={state.items}
         hidden={hidden}
@@ -2058,11 +2090,13 @@ function ConfirmationListView({
       {remainingIds.length > 0 && (
         <>
           <div className="list-section-label" style={{ marginTop: 16 }}>
-            Remaining ({remainingIds.length})
+            Remaining ({remaining.count})
           </div>
           <div className="queue-sublist">
             <div className="queue-sublist-items">
+              {remaining.first}
               {remainingIds.map((id, ii) => {
+                if (gapIndex(state, id)) return remaining.divider(id, id === activePendingId ? 'current' : undefined);
                 const item = state.items[id];
                 if (!item) return null;
                 const isHidden = hidden.has(id);
@@ -2072,7 +2106,7 @@ function ConfirmationListView({
                     key={id}
                     className={`queue-item-row ${isHidden ? 'hidden' : ''} ${isCurrent ? 'confirmation-row--probe' : ''}`}
                   >
-                    <span className="rank">{state.confirmed.length + ii + 1}.</span>
+                    <span className="rank">{sorted.count + remaining.ranks[ii]!}.</span>
                     <Thumb item={item} />
                     <span className="label-cell" title={item.label}>
                       {item.label}
@@ -2354,6 +2388,7 @@ function InsertionListView({
   }, [state.items, editingId]);
 
   const insertingId = state.current?.insertingId;
+  const sorted = liveTiers(state, state.sorted);
   const fromSublists = insertionSortFromSublists(state.pendingRunIds);
   const pendingGroups = useMemo(
     () => groupInsertionPending(state.pending, state.pendingRunIds, state.activeRunId),
@@ -2391,8 +2426,8 @@ function InsertionListView({
         <>
           <div className="list-section-label">
             {fromSublists
-              ? mergeSliceLabel('Anchor sublist (sorted)', state.sorted.length)
-              : `Sorted (${state.sorted.length})`}
+              ? mergeSliceLabel('Anchor sublist (sorted)', sorted.count)
+              : `Sorted (${sorted.count})`}
           </div>
           <p
             style={{
@@ -2420,13 +2455,15 @@ function InsertionListView({
           </p>
           <div className="queue-sublist">
             <div className="queue-sublist-items">
+              {sorted.first}
               {state.sorted.map((id, ii) => {
+                if (gapIndex(state, id)) return sorted.divider(id);
                 const item = state.items[id];
                 if (!item) return null;
                 const isHidden = hidden.has(id);
                 return (
                   <div key={id} className={`queue-item-row ${isHidden ? 'hidden' : ''}`}>
-                    <span className="rank">{ii + 1}.</span>
+                    <span className="rank">{sorted.ranks[ii]}.</span>
                     <Thumb item={item} />
                     <span className="label-cell" title={item.label}>
                       {item.label}

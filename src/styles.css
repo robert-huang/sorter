@@ -5739,6 +5739,14 @@ a:where(.anime-to-anime-anilist-link):visited {
 /* When the item has no image (and no failed image to fall back from), the
    .image-wrap is omitted entirely and the label fills the card, centered.
    No initials placeholder. */
+.divider-choice {
+  display: block;
+  margin: 12px auto 0;
+  max-width: 24ch;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
 .item-card.text-only .label {
   flex: 1;
   display: flex;
@@ -6800,6 +6808,11 @@ a:where(.anime-to-anime-anilist-link):visited {
 
 .section-resort-full .queue-sublist {
   margin-bottom: 0;
+}
+
+/* Nested scrollers already start below the toolbar. */
+:is(.section-resort-full, .compare-confirmation-list) .queue-sublist-items > .tier-divider {
+  top: 0;
 }
 
 /* Two row heights: a placeholder for the range, not a list of its items. */

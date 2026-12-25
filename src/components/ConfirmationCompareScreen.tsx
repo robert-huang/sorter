@@ -1,3 +1,5 @@
+import { gapCard, gapIndex } from '../lib/tiers';
+import { liveTiers } from './LiveTiers';
 import {
   useCallback,
   useEffect,
@@ -114,7 +116,7 @@ export function ConfirmationCompareScreen({
   // Insert: left hero = probe, right = inserting candidate (same card as confirm).
   const heroId = isInsertPhase
     ? pair?.rightId ?? null
-    : state.confirmed[state.confirmed.length - 1] ?? null;
+    : pair?.leftId ?? null;
   const rightCardId = isInsertPhase
     ? pair?.leftId ?? null
     : pair?.rightId ?? null;
@@ -123,10 +125,11 @@ export function ConfirmationCompareScreen({
       ? { leftId: heroId, rightId: rightCardId }
       : null;
 
-  const heroItem = heroId ? state.items[heroId] : null;
-  const rightItem = rightCardId ? state.items[rightCardId] : null;
+  const heroItem = heroId ? state.items[heroId] ?? gapCard(state, heroId) : null;
+  const rightItem = rightCardId ? state.items[rightCardId] ?? gapCard(state, rightCardId) : null;
 
   const listIds = state.confirmed;
+  const layout = liveTiers(state, listIds);
   const showList = listIds.length > 0;
 
   const prevPairRef = useRef<{ leftId: ItemId; rightId: ItemId } | null>(null);
@@ -563,7 +566,9 @@ export function ConfirmationCompareScreen({
               }
             >
               <div className="queue-sublist-items">
+                {layout.first}
                 {listIds.map((id, index) => {
+                  if (gapIndex(state, id)) return layout.divider(id, insertCtx?.probeId === id ? 'probe' : undefined);
                   const item = state.items[id];
                   if (!item) return null;
                   const isProbe = insertCtx?.probeId === id;
@@ -573,7 +578,7 @@ export function ConfirmationCompareScreen({
                       key={id}
                       className={rowClassName(state, id, index, hidden)}
                     >
-                      <span className="rank">{index + 1}.</span>
+                      <span className="rank">{isHidden ? '—' : `${layout.ranks[index]}.`}</span>
                       <ListThumb item={item} />
                       <span className="label-cell" title={item.label}>
                         {item.label}

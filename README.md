@@ -101,7 +101,7 @@ Candidates are items kept with a sort but not ranked: they aren't compared and d
 - **Where they show.** LIST has a collapsible **Candidate items (N)** section above Hidden items; RESULT has **N candidates for future placement**, styled like the hidden-items section.
 - **Place** ranks a candidate with insert comparisons (on a finished sort it asks first). **Remove** moves it to Hidden items, where it can be reinserted, dismissed or made a candidate again. Both are undoable.
 - **Versions** record candidates alongside the ranking. Version history counts **PLACED** (a candidate entered the ranking), **CANDIDATE** (an item became a candidate) and removed candidates, and an expanded version lists its candidates.
-- Saves with candidates use **v5**, or **v6** if they also contain [tiers](#tiered-rankings). See [Save-file format & migration](#save-file-format--migration).
+- Saves with candidates use **v5**, or **v6/v7** if they also contain [tiers](#tiered-rankings). See [Save-file format & migration](#save-file-format--migration).
 
 ## CSV format
 
@@ -604,7 +604,7 @@ On a finished ranking, open **Manage tiers** at the bottom of LIST or RESULT:
 
 **Gear → Slots → Sort options → Show rank within tier** is off by default. Turn it on to see the tier rank first and the overall rank in parentheses on LIST, RESULT and in version history. For example, `1 (44)` means first in the tier and 44th overall. This setting does not change the ranking or exports.
 
-Candidates and hidden items do not count toward tier sizes. An inserted item takes the tier of the next ranked item, or the last tier if added at the end. Re-sorting a section keeps the tier sizes.
+Candidates and hidden items do not count toward tier sizes. When confirming or inserting, pick the title to put it above a divider, or pick the divider to put the title below it. Dividers do not take up ranks. A section re-sort compares only dividers between the selected titles. Tier sizes follow the new positions of those dividers. In split lists, each heading counts only the titles shown in that group.
 
 Ranking links retain tiers; template links do not. Markdown and text exports group items under tier headings. [CSV](#csv-format) stores each ranked item's tier label. Use JSON to keep empty tiers, tier IDs, undo and version history.
 
@@ -1266,6 +1266,7 @@ Browser saves in IndexedDB and downloaded JSON files use the same version number
 - **v4** — renames `unplaced → toBeInserted` on merge progress for vocabulary consistency with the rest of the Insert-flavored API.
 - **v5** — same shape as v4 plus `unplacedIds` ([candidates](#candidates)) on `progress` and/or on versions. Used for saves with candidates but no tiers. A v4-only build would load such a file and drop the candidates on its next save, so the bump makes older builds refuse it instead. Optional insertion run fields were added without a bump because a build that drops them only loses a speed-up. `versions` was also added without a bump, so a build from before version history drops the history on its next save; every build since reads it, so a bump now would only make those builds refuse files they handle correctly.
 - **v6** — written when progress, undo or history contains tiers, with or without candidates. Each tier is `{id, label, count}` in ranking order. During an unfinished re-sort `tierOrder` preserves the prior ranked population. Untiered slots still use v4 or v5.
+- **v7** — used when the active sort or undo history contains comparable tier dividers. `tierGaps` identifies the temporary dividers in engine order. They are not catalogue items and do not appear in completed rankings or version history. In-progress v6 saves retain their original placement rules.
 
 Loaders accept any version 1–6. The upgrade path is deliberately minimal and shape-driven: missing fields default-fill rather than being translated from legacy names. The per-version acceptable losses are:
 

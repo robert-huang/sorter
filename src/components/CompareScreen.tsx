@@ -1,3 +1,4 @@
+import { gapCard } from '../lib/tiers';
 import {
   useCallback,
   useEffect,
@@ -178,7 +179,7 @@ export function CompareScreen({
     return null;
   })();
   const insertingLabel = insertingId
-    ? state.items[insertingId]?.label ?? insertingId
+    ? (state.items[insertingId] ?? gapCard(state, insertingId))?.label ?? insertingId
     : null;
 
   // -------- pair-change animation pipeline --------
@@ -651,8 +652,8 @@ export function CompareScreen({
     );
   }
 
-  const left = visualPair ? state.items[visualPair.leftId] : undefined;
-  const right = visualPair ? state.items[visualPair.rightId] : undefined;
+  const left = visualPair ? state.items[visualPair.leftId] ?? gapCard(state, visualPair.leftId) : undefined;
+  const right = visualPair ? state.items[visualPair.rightId] ?? gapCard(state, visualPair.rightId) : undefined;
   if (!left || !right) {
     return (
       <div className="page">
@@ -723,11 +724,11 @@ export function CompareScreen({
       swapsCompareSides,
     );
   const peekRightItems = visualPeekRightIds
-    .map((id) => state.items[id])
+    .map((id) => state.items[id] ?? gapCard(state, id))
     .filter((it): it is Item => !!it);
   const peekRightOverflow = visualPeekRightOverflow;
   const peekLeftItems = visualPeekLeftIds
-    .map((id) => state.items[id])
+    .map((id) => state.items[id] ?? gapCard(state, id))
     .filter((it): it is Item => !!it);
   const peekLeftOverflow = visualPeekLeftOverflow;
 

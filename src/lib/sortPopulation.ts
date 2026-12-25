@@ -65,7 +65,9 @@ export function isItemInActiveRanking(
  * over after dismiss / forget.
  */
 export function activeSortItemCount(state: SortProgress): number {
-  return activeRankingIds(state).size;
+  const ids = activeRankingIds(state);
+  for (const id of state.tierGaps ?? []) ids.delete(id);
+  return ids.size;
 }
 
 /** LIST header alias — same count, accepts full in-memory state. */

@@ -166,6 +166,8 @@ interface SortProgressBase {
   tiers?: import('./tiers').Tier[];
   /** Ranked population before a temporary insertion or re-sort. */
   tierOrder?: ItemId[];
+  /** Temporary engine tokens, in boundary order. Never part of the item catalogue. */
+  tierGaps?: ItemId[];
   comparisons: number;
   done: boolean;
   hidden: ItemId[];
@@ -443,7 +445,7 @@ export interface CommaInLabelWarning {
  *     the candidates on their next save, so the bump makes them refuse instead.
  */
 export interface SaveFile {
-  version: 1 | 2 | 3 | 4 | 5 | 6;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   createdAt: string;
   items: Record<ItemId, Item>;
   progress: SortProgress;

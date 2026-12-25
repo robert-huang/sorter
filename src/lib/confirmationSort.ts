@@ -1,3 +1,4 @@
+import { gapFields, gapIndex, tieredOrder, type Tier } from './tiers';
 import {
   type InsertOptions,
   adoptInsertFrameResult,
@@ -249,6 +250,7 @@ export function snapshotProgress(
   state: ConfirmationState,
 ): ConfirmationProgress {
   return {
+    ...gapFields(state),
     engine: 'confirmation',
     confirmed: state.confirmed.slice(),
     queue: state.queue.slice(),
@@ -296,7 +298,7 @@ export function restoreProgress(
 
 // ---------- seed ----------
 
-export function seedConfirmation(items: Item[]): ConfirmationState {
+export function seedConfirmation(items: Item[], tiers?: Tier[]): ConfirmationState {
   const itemsDict: Record<ItemId, Item> = {};
   for (const it of items) itemsDict[it.id] = it;
 
@@ -318,6 +320,7 @@ export function seedConfirmation(items: Item[]): ConfirmationState {
 
   if (items.length === 1) {
     const progress: ConfirmationProgress = {
+      ...(tiers ? { tiers } : {}),
       engine: 'confirmation',
       confirmed: [items[0].id],
       queue: [],
@@ -332,11 +335,15 @@ export function seedConfirmation(items: Item[]): ConfirmationState {
     return { ...progress, items: itemsDict };
   }
 
+  const ids = items.map(item => item.id);
+  const expanded = tiers && tiers.length > 1 ? tieredOrder(ids, tiers, itemsDict) : undefined;
+  const order = expanded?.order ?? ids;
   const progress: ConfirmationProgress = {
     engine: 'confirmation',
-    confirmed: [items[0].id],
-    queue: items.slice(2).map((it) => it.id),
-    candidate: items[1].id,
+    ...(tiers ? { tiers, tierOrder: ids, tierGaps: expanded?.tierGaps } : {}),
+    confirmed: [order[0]!],
+    queue: order.slice(2),
+    candidate: order[1]!,
     phase: 'confirm',
     insertFrame: null,
     comparisons: 0,
@@ -344,6 +351,7 @@ export function seedConfirmation(items: Item[]): ConfirmationState {
     hidden: [],
     totalComparisonsEverNeeded: 0,
   };
+  skipAdjacentGaps(progress);
   progress.totalComparisonsEverNeeded =
     comparisonsRemainingFromProgress(progress);
   return { ...progress, items: itemsDict };
@@ -369,6 +377,18 @@ function markDoneIfFinished(progress: ConfirmationProgress): void {
   }
 }
 
+/** Boundaries are ordered relative to one another, so never ask the user to compare two. */
+function skipAdjacentGaps(progress: ConfirmationProgress): void {
+  if (!progress.tierGaps) return;
+  const hidden = new Set(progress.hidden);
+  while (progress.candidate && gapIndex(progress, progress.candidate) &&
+    gapIndex(progress, progress.confirmed[visibleFrontierIndex(progress.confirmed, hidden)]!)) {
+    progress.confirmed.push(progress.candidate);
+    progress.candidate = progress.queue.shift() ?? null;
+  }
+  markDoneIfFinished(progress);
+}
+
 function advanceCandidate(progress: ConfirmationProgress): void {
   if (progress.queue.length === 0) {
     progress.candidate = null;
@@ -377,6 +397,7 @@ function advanceCandidate(progress: ConfirmationProgress): void {
   }
   progress.candidate = progress.queue[0];
   progress.queue = progress.queue.slice(1);
+  skipAdjacentGaps(progress);
 }
 
 function spliceInsertAndResume(progress: ConfirmationProgress, position: number): void {
@@ -392,11 +413,24 @@ function spliceInsertAndResume(progress: ConfirmationProgress, position: number)
   advanceCandidate(progress);
 }
 
-function startInsertPhase(progress: ConfirmationProgress, options?: InsertOptions): void {
+function startInsertPhase(progress: ConfirmationProgress, options?: InsertOptions, restart = false): void {
   const insertingId = progress.candidate;
   if (!insertingId) return;
   const hidden = new Set(progress.hidden);
-  const res = startInsert(progress.confirmed, insertingId, 0, progress.confirmed.length - 1, options, hidden);
+  const boundary = gapIndex(progress, insertingId);
+  const lo = boundary > 1 ? progress.confirmed.indexOf(progress.tierGaps![boundary - 2]!) + 1 : 0;
+  // The candidate already beat the frontier. Don't repeat that comparison.
+  const hi = progress.tierGaps && !restart
+    ? visibleFrontierIndex(progress.confirmed, hidden) - 1
+    : progress.confirmed.length - 1;
+  const res = startInsert(progress.confirmed, insertingId, lo, hi, options, hidden);
+  if ('done' in res) {
+    progress.confirmed.splice(res.position, 0, insertingId);
+    progress.candidate = null;
+    advanceCandidate(progress);
+    return;
+  }
+  progress.insertFrame = res;
   const frame = adoptInsertFrameResult(res, progress.confirmed, hidden, (position) => {
     spliceInsertAndResume(progress, position);
   });
@@ -404,10 +438,6 @@ function startInsertPhase(progress: ConfirmationProgress, options?: InsertOption
     progress.phase = 'insert';
     progress.insertFrame = frame;
     return;
-  }
-  // Zero-comparison insert (shouldn't happen with len>=1 confirmed, but be safe).
-  if ('done' in res) {
-    spliceInsertAndResume(progress, res.position);
   }
 }
 
@@ -529,19 +559,10 @@ export function reorderInConfirmed(
     next.insertFrame = null;
     next.phase = 'confirm';
     next.candidate = insertingId;
-    const hidden = new Set(next.hidden);
-    const res = startInsert(next.confirmed, insertingId, 0, next.confirmed.length - 1, options, hidden);
-    const frame = adoptInsertFrameResult(res, next.confirmed, hidden, (position) => {
-      spliceInsertAndResume(next, position);
-    });
-    if (frame) {
-      next.phase = 'insert';
-      next.insertFrame = frame;
-    } else if ('done' in res) {
-      spliceInsertAndResume(next, res.position);
-    }
+    startInsertPhase(next, options, true);
   }
 
+  if (next.phase === 'confirm') skipAdjacentGaps(next);
   bumpTotalComparisons(next);
   return { ...next, items: state.items };
 }
@@ -678,6 +699,10 @@ export function returnCandidateToQueue(
 
   appendToConfirmationQueue(next, id);
 
+  if (next.tierGaps) {
+    confirmCandidatesWithoutFrontier(next);
+    skipAdjacentGaps(next);
+  }
   bumpTotalComparisons(next);
   return { ...next, items: state.items };
 }
@@ -729,6 +754,7 @@ export function hideItem(
   }
 
   confirmCandidatesWithoutFrontier(next);
+  if (next.phase === 'confirm') skipAdjacentGaps(next);
   markDoneIfFinished(next);
   return { ...next, items: state.items };
 }

@@ -5,7 +5,7 @@
 export type ImportFileKind = 'single-slot' | 'archive';
 
 /** Newest save-file `version` this build reads. */
-export const LATEST_SAVE_FILE_VERSION = 6;
+export const LATEST_SAVE_FILE_VERSION = 7;
 
 export function newerSaveFileMessage(version: number): string {
   return `This save uses format v${version}, which is newer than this version of the sorter supports (up to v${LATEST_SAVE_FILE_VERSION}). Reload or update the app, then try again.`;

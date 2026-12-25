@@ -7,11 +7,13 @@ import {
   type EngineOptions,
 } from './engine';
 import { seedConfirmation } from './confirmationSort';
+import { gapCard, gapFields, gapIndex, openTierGaps } from './tiers';
 import {
   resetBranchedComparisonProgress as resetInsertionBranchedComparisonProgress,
 } from './insertionSort';
 import {
   initSort,
+  seedFromSublists,
   resetBranchedComparisonProgress as resetMergeBranchedComparisonProgress,
 } from './queueMergeSort';
 import { itemAtVersion } from './sortVersionShape';
@@ -93,7 +95,7 @@ export function createConfirmationFromCompletedSort(
     .map((id) => state.items[id])
     .filter((item): item is Item => !!item);
   if (items.length === 0) return null;
-  const seeded = seedConfirmation(items);
+  const seeded = seedConfirmation(items, state.tiers);
   const unplaced = unplacedIdsOf(state);
   if (unplaced.length === 0) return seeded;
   const unplacedItems = Object.fromEntries(unplaced.map((id) => [id, state.items[id]!]));
@@ -126,22 +128,31 @@ export function seedSectionResort(
   if (startIndex < 0 || endIndex >= visible.length || endIndex - startIndex < 1) {
     return null;
   }
-  const order = done.queue[0] ?? [];
+  const expanded = openTierGaps(done);
+  const order = expanded.queue[0] ?? [];
   const first = order.indexOf(visible[startIndex]!);
   const last = order.indexOf(visible[endIndex]!);
   const hidden = new Set(done.hidden);
   const inside = order.slice(first, last + 1);
   const sectionItems = inside
     .filter((id) => !hidden.has(id))
-    .map((id) => done.items[id])
+    .map((id) => done.items[id] ?? gapCard(expanded, id))
     .filter((item): item is Item => !!item);
 
-  const inner: SortState =
-    method === 'merge'
-      ? initSort(sectionItems, { ...options, shuffleAtStart: true })
-      : seedConfirmation(sectionItems);
+  // Only boundaries strictly between selected titles take part. Keep them
+  // together as one ordered run so a merge can't reverse two dividers.
+  const gaps = sectionItems.filter(item => gapIndex(expanded, item.id));
+  const inner: SortState = method === 'confirm'
+    ? seedConfirmation(sectionItems)
+    : gaps.length
+      ? seedFromSublists({
+          sublists: [gaps],
+          extras: sectionItems.filter(item => !gapIndex(expanded, item.id)),
+        }, { ...options, shuffleAtStart: true })
+      : initSort(sectionItems, { ...options, shuffleAtStart: true });
   return {
     ...inner,
+    ...gapFields(expanded),
     hidden: done.hidden.slice(),
     ...unplacedField(done.unplacedIds),
     items: done.items,
@@ -149,7 +160,7 @@ export function seedSectionResort(
       before: order.slice(0, first),
       after: order.slice(last + 1),
       tailPlaceholders: inside.filter((id) => hidden.has(id)),
-      originalOrder: order.slice(),
+      originalOrder: (done.queue[0] ?? []).slice(),
       originalHidden: done.hidden.slice(),
       originalToBeInserted: done.toBeInserted.slice(),
       priorComparisons: done.comparisons,

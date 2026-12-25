@@ -1,4 +1,4 @@
-import type { SortProgress, SortState } from './types';
+import type { Item, SortProgress, SortState } from './types';
 
 export type Tier = { id: string; label: string; count: number };
 
@@ -36,7 +36,79 @@ export function rankedOrder(p: SortProgress): string[] {
         : (p.currentAutoInsert?.target ?? p.queue[0] ?? []);
   const hidden = new Set(p.hidden);
   if (p.engine === 'merge') for (const id of p.toBeInserted ?? []) hidden.add(id);
-  return ids.filter((id) => !hidden.has(id));
+  return ids.filter((id) => !hidden.has(id) && !p.tierGaps?.includes(id));
+}
+
+/** Insert the N−1 boundaries into the engine order, not the catalogue or saved rankings. */
+export function tieredOrder(ids: string[], tiers: Tier[], items: Record<string, Item>, hidden: string[] = []) {
+  const unavailable = new Set(hidden);
+  const tierOrder = ids.filter(id => !unavailable.has(id));
+  const order: string[] = [];
+  const tierGaps: string[] = [];
+  let cursor = 0;
+  for (const [i, tier] of tiers.entries()) {
+    if (i) {
+      let token = `tier-gap:${tier.id}`;
+      while (token in items || tierGaps.includes(token)) token += ':';
+      tierGaps.push(token);
+      order.push(token);
+    }
+    let count = 0;
+    while (cursor < ids.length && count < tier.count) {
+      const id = ids[cursor++]!;
+      order.push(id);
+      if (!unavailable.has(id)) count++;
+    }
+  }
+  order.push(...ids.slice(cursor));
+  return { order, tiers, tierOrder, tierGaps };
+}
+
+export function openTierGaps<S extends SortState>(state: S): S {
+  if (!state.done || !state.tiers || state.tiers.length < 2 || state.tierGaps) return state;
+  const ids = state.engine === 'merge' ? state.queue[0] ?? []
+    : state.engine === 'confirmation' ? state.confirmed : state.sorted;
+  const { order, ...fields } = tieredOrder(ids, state.tiers, state.items, state.hidden);
+  const ranked = state.engine === 'merge' ? { queue: [order] }
+    : state.engine === 'confirmation' ? { confirmed: order } : { sorted: order };
+  return { ...state, ...fields, ...ranked };
+}
+
+export function gapFields(state: SortProgress) {
+  return state.tierGaps ? { tiers: state.tiers, tierGaps: state.tierGaps, tierOrder: state.tierOrder } : {};
+}
+
+export function gapIndex(state: SortProgress, id: string) {
+  return (state.tierGaps?.indexOf(id) ?? -1) + 1;
+}
+
+export function gapCard(state: SortProgress, id: string): (Item & { divider: true }) | undefined {
+  const i = gapIndex(state, id);
+  if (!i || !state.tiers) return;
+  return { id, divider: true, label: `${state.tiers[i-1]!.label} / ${state.tiers[i]!.label} divider` };
+}
+
+/** A completed order determines the new sizes, even when no titles were added. */
+export function closeTierGaps(state: SortState): SortState {
+  if (!state.done || !state.tiers || !state.tierGaps || state.section) return state;
+  const { tierGaps, tierOrder: _base, ...rest } = state;
+  const ids = state.engine === 'merge' ? state.queue[0] ?? []
+    : state.engine === 'confirmation' ? state.confirmed : state.sorted;
+  const tiers = state.tiers.map(t => ({ ...t, count: 0 }));
+  const hidden = new Set(state.hidden);
+  const ranked: string[] = [];
+  let index = 0;
+  for (const id of ids) {
+    if (tierGaps.includes(id)) {
+      index++;
+    } else {
+      ranked.push(id);
+      if (!hidden.has(id)) tiers[index]!.count++;
+    }
+  }
+  if (rest.engine === 'merge') return { ...rest, tiers, queue: [ranked] };
+  if (rest.engine === 'confirmation') return { ...rest, tiers, confirmed: ranked };
+  return { ...rest, tiers, sorted: ranked };
 }
 
 export function tierMap(ids: readonly string[], tiers?: readonly Tier[]) {
@@ -110,9 +182,9 @@ export function replaceOrder(state: SortState, order: string[], tiers?: Tier[]):
   return { ...state, queue: [order], tiers };
 }
 
-// Retain the original ranked population during an incomplete merge. A section
-// re-sort redistributes existing ranks, not the capacity of their tiers.
+// Older unfinished saves have no gap tokens. Keep their original placement rules.
 export function carryTiers(before: SortState, after: SortState): SortState {
+  if (after.tierGaps) return closeTierGaps(after);
   if (!before.tiers || before === after || (after.tiers && after.tiers !== before.tiers))
     return after;
   const base = before.tierOrder ?? rankedOrder(before);

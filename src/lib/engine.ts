@@ -19,6 +19,7 @@ import type { MergeOptions } from './queueMergeSort';
 import { cloneSection, frozenSectionIds, sectionField } from './sectionResortShape';
 import { unplacedField } from './unplacedShape';
 import { activeRankingIds } from './sortPopulation';
+import { carryTiers, closeTierGaps, gapFields, gapIndex, openTierGaps } from './tiers';
 import type {
   ConfirmationProgress,
   ConfirmationState,
@@ -66,7 +67,7 @@ function carrySection<T extends SortState>(prev: SortState, next: T): T {
 
 /** `carrySection`, then splice if the section just finished. No-op for normal sorts. */
 function settleSection<T extends SortState>(prev: SortState, next: T): SortState {
-  if (!prev.section) return next;
+  if (!prev.section) return closeTierGaps(next);
   return finalizeCompletedState(carrySection(prev, next));
 }
 
@@ -201,7 +202,7 @@ export function cancelSectionResort(state: SortState): SortState {
     ...unplacedField(state.unplacedIds),
     items: state.items,
   };
-  return restored;
+  return carryTiers(state, restored);
 }
 
 /** Visible frozen ranking around the live section, for LIST. */
@@ -514,6 +515,7 @@ export function hideItem(
   id: ItemId,
   options?: EngineOptions,
 ): SortState {
+  if (gapIndex(state, id)) return state;
   if (isFrozenId(state, id)) return hideFrozenId(state, id);
   const next = byEngine<SortState>(state, {
     merge: (s) => merge.hideItem(s, id, options),
@@ -576,6 +578,7 @@ export function hideItemUnranked(
   id: ItemId,
   options?: EngineOptions,
 ): SortState {
+  if (gapIndex(state, id)) return state;
   if (isFrozenId(state, id)) return hideFrozenId(withoutFrozenId(state, id), id);
   const hidden = hideItem(state, id, options);
   if (!hidden.hidden.includes(id)) return hidden;
@@ -596,6 +599,7 @@ export function restoreHiddenItem(
   id: ItemId,
   options?: MergeOptions,
 ): SortState {
+  if (state.done && state.hidden.includes(id)) state = openTierGaps(state);
   if (isFrozenId(state, id)) return unhideFrozenId(state, id);
   const next = byEngine<SortState>(state, {
     merge: (s) => merge.restoreHiddenItem(s, id, options),
@@ -883,7 +887,7 @@ export function updateItemId(
   if (trimmed === oldId) return state;
   const existing = state.items[oldId];
   if (!existing) return null;
-  if (state.items[trimmed]) return null;
+  if (state.items[trimmed] || gapIndex(state, trimmed)) return null;
   // Rekey items dict and update the item's own id field to match.
   const { [oldId]: dropped, ...rest } = state.items;
   void dropped;
@@ -948,6 +952,7 @@ export function addItem(
     if (!state.hidden.includes(item.id)) return null;
     return addItem(unhideFrozenId(withoutFrozenId(state, item.id), item.id), item, options);
   }
+  state = openTierGaps(state);
   const next =
     state.engine === 'confirmation'
       ? confirmation.addItem(state, item)
@@ -976,7 +981,7 @@ export function addItems(
   options?: EngineOptions,
 ): AddItemsResult {
   const routed = routeFrozenAdds(state, items);
-  const base = routed.state;
+  const base = openTierGaps(routed.state);
   const result =
     base.engine === 'confirmation'
       ? confirmation.addItems(base, routed.remaining)
@@ -984,7 +989,7 @@ export function addItems(
         ? insertion.addItems(base, routed.remaining, options)
         : merge.addItems(base, routed.remaining, options);
   return {
-    state: finishAddition(base, result.state, options),
+    state: result.state === base ? routed.state : finishAddition(base, result.state, options),
     skipped: [...routed.skipped, ...result.skipped],
     restored: [...routed.restored, ...result.restored],
   };
@@ -997,10 +1002,10 @@ export function appendPreRanked(
   options?: EngineOptions,
 ): AddItemsResult {
   const routed = routeFrozenAdds(state, items);
-  const base = routed.state as MergeState;
+  const base = openTierGaps(routed.state as MergeState);
   const result = merge.appendPreRankedSublist(base, routed.remaining, options);
   return {
-    state: finishAddition(base, result.state, options),
+    state: result.state === base ? routed.state : finishAddition(base, result.state, options),
     skipped: [...routed.skipped, ...result.skipped],
     restored: [...routed.restored, ...result.restored],
   };
@@ -1045,6 +1050,8 @@ export function returnToPending(
   id: ItemId,
   options?: EngineOptions,
 ): SortState {
+  if (gapIndex(state, id)) return state;
+  state = openTierGaps(state);
   if (isFrozenId(state, id)) return moveFrozenIdIntoSection(state, id, options);
   const next =
     state.engine === 'confirmation'
@@ -1066,6 +1073,7 @@ export function reinsertHiddenItem(
   options?: MergeOptions,
 ): SortState {
   if (!state.hidden.includes(id)) return state;
+  state = openTierGaps(state);
   if (isFrozenId(state, id)) return moveFrozenIdIntoSection(state, id, options);
   return settleSection(state, reinsertHiddenItemInEngine(state, id, options));
 }
@@ -1168,9 +1176,9 @@ export function normalizeLoadedState(
 export function finalizeCompletedState(state: SortState): SortState {
   const completed = finalizeEngineCompletion(state);
   if (!completed.done || !completed.section || completed.engine !== 'merge') {
-    return completed;
+    return closeTierGaps(completed);
   }
-  return spliceFinishedSection(completed);
+  return closeTierGaps(spliceFinishedSection(completed));
 }
 
 /**
@@ -1187,7 +1195,7 @@ function spliceFinishedSection(state: MergeState): MergeState {
   const order: ItemId[] = [];
   const parts = [section.before, inner.queue[0] ?? [], section.tailPlaceholders, section.after];
   for (const id of parts.flat()) {
-    if (seen.has(id) || !state.items[id]) continue;
+    if (seen.has(id) || (!state.items[id] && !gapIndex(state, id))) continue;
     seen.add(id);
     order.push(id);
   }
@@ -1275,7 +1283,7 @@ function repairLoadedSection(state: SortState): SortState {
   void _ignore;
   const live = activeRankingIds(engineOnly as SortProgress);
   const keep = (ids: ItemId[]): ItemId[] =>
-    ids.filter((id) => !live.has(id) && !!state.items[id]);
+    ids.filter((id) => !live.has(id) && (!!state.items[id] || gapIndex(state, id)));
   const before = keep(section.before);
   const after = keep(section.after);
   const tailPlaceholders = keep(section.tailPlaceholders);
@@ -1299,6 +1307,7 @@ function finalizeEngineCompletion(state: SortState): SortState {
       ? completedState.sorted.slice()
       : completedState.confirmed.slice();
   const mergeState: MergeState = {
+    ...gapFields(completedState),
     ...(completedState.tiers ? { tiers: completedState.tiers } : {}),
     engine: 'merge',
     queue: [ranking],
