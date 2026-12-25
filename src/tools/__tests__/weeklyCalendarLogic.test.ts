@@ -394,6 +394,31 @@ describe('compareWeeklyCalendarClassicOrder', () => {
 });
 
 describe('finalizeWeeklyCalendarResult', () => {
+  it('filters by tagged season inclusively without changing the calendar fetch key', () => {
+    const raw: WeeklyCalendarRawEntry[] = [
+      { ...entry({ id: 1, title: 'Fall' }), season: 'FALL', seasonYear: 2025 },
+      { ...entry({ id: 2, title: 'Winter' }), season: 'WINTER', seasonYear: 2026 },
+      { ...entry({ id: 3, title: 'Spring' }), season: 'SPRING', seasonYear: 2026 },
+      { ...entry({ id: 4, title: 'Unknown' }), season: null, seasonYear: 2026 },
+    ];
+    const base = { ...DEFAULT_WEEKLY_CALENDAR_FORM, showUnscheduledColumn: true };
+    const range = {
+      ...base,
+      seasonYearMin: encodeSeasonYear('FALL', 2025),
+      seasonYearMax: encodeSeasonYear('WINTER', 2026),
+    };
+    const ids = (form: typeof base) => {
+      const result = finalizeWeeklyCalendarResult(raw, form, null);
+      return result.kind === 'columns' ? collectWeeklyCalendarMediaIds(result).sort() : [];
+    };
+    expect(ids(base)).toEqual([1, 2, 3, 4]);
+    expect(ids(range)).toEqual([1, 2]);
+    expect(ids({ ...range, seasonYearMax: null })).toEqual([1, 2, 3]);
+    expect(ids({ ...range, seasonScope: 'custom' })).toEqual([1, 2]);
+    expect(weeklyCalendarFetchKey(range)).toBe(weeklyCalendarFetchKey(base));
+    expect(describeWeeklyCalendarFilters(range, null)).toContain('seasonYear: Fall 2025–Winter 2026');
+  });
+
   it('resolves next airing weekday into columns', () => {
     const raw: WeeklyCalendarRawEntry = {
       ...entry({ id: 1, title: 'Show', progress: 2 }),

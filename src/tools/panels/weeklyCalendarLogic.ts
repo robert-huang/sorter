@@ -16,8 +16,12 @@ import {
   type ListEntryDates,
 } from '../../lib/importers/anilist/listDateFilter';
 import {
+  DEFAULT_SEASONAL_SEASON_YEAR_FILTER,
+  isSeasonalSeasonYearFilterActive,
+  matchesSeasonYearRange,
   normalizeSeasonalListScore,
   type SeasonalFuzzyDate,
+  type SeasonalSeasonYearFilter,
 } from './seasonalScoresLogic';
 
 export const WEEKLY_CALENDAR_WATCHING_STATUSES = ['CURRENT', 'REPEATING'] as const;
@@ -249,7 +253,7 @@ export type WeeklyCalendarSeasonScope =
   | 'next'
   | 'custom';
 
-export type WeeklyCalendarForm = {
+export type WeeklyCalendarForm = SeasonalSeasonYearFilter & {
   username: string;
   weekStartDay: WeeklyCalendarWeekStartDay;
   timezone: WeeklyCalendarTimezone;
@@ -316,6 +320,8 @@ export function describeWeeklyCalendarFilters(
   extra: readonly string[] = [],
 ): string {
   const allFormats = form.formatFilters.length === WEEKLY_CALENDAR_FORMAT_OPTIONS.length;
+  const seasonBound = (value: number | null) =>
+    value === null ? '…' : formatAnilistSeasonLabel(decodeAnilistSeasonEncoded(value));
   const parts = [
     'Weekly Calendar theme songs',
     form.seasonScope === 'watching' ? 'user list' : seasonLabel,
@@ -323,6 +329,9 @@ export function describeWeeklyCalendarFilters(
     `list: ${activeWeeklyListStatusFilters(form).map(filterValueLabel).join(', ')}`,
     `airing: ${form.mediaStatusFilters.map(filterValueLabel).join(', ')}`,
     allFormats ? null : `formats: ${form.formatFilters.join(', ')}`,
+    isSeasonalSeasonYearFilterActive(form)
+      ? `seasonYear: ${seasonBound(form.seasonYearMin)}–${seasonBound(form.seasonYearMax)}`
+      : null,
     scoreFilterLabel(form),
     listDateFilterLabel(form.listDate),
     ...extra,
@@ -349,6 +358,7 @@ export function defaultWeeklyCalendarCustomSeasonRange(now: Date = new Date()): 
 const defaultCustomSeasonRange = defaultWeeklyCalendarCustomSeasonRange();
 
 export const DEFAULT_WEEKLY_CALENDAR_FORM: WeeklyCalendarForm = {
+  ...DEFAULT_SEASONAL_SEASON_YEAR_FILTER,
   username: '',
   weekStartDay: 'MONDAY',
   timezone: 'eastern',
@@ -1032,6 +1042,8 @@ export type BuildWeeklyCalendarColumnsOptions = {
 
 /** Internal fetch shape — stripped before render. */
 export type WeeklyCalendarRawEntry = WeeklyCalendarEntry & {
+  season?: AnilistMediaSeason | null;
+  seasonYear?: number | null;
   pastAiringAts?: number[];
 };
 
@@ -1093,7 +1105,8 @@ export function finalizeWeeklyCalendarResult(
       entryMatchesWeeklyScoreFilters(entry.score, form) &&
       listDatePasses(entry.listDates, form.listDate) &&
       entryMatchesWeeklyMediaStatusFilters(entry.mediaStatus, form.mediaStatusFilters) &&
-      entryMatchesWeeklyFormatFilters(entry.format, form.formatFilters),
+      entryMatchesWeeklyFormatFilters(entry.format, form.formatFilters) &&
+      matchesSeasonYearRange(entry, form),
   );
 
   if (filtered.length === 0) {

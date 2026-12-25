@@ -714,6 +714,8 @@ const WEEKLY_CALENDAR_MEDIA_FIELDS = `
   title { english romaji native userPreferred }
   coverImage { large }
   format
+  season
+  seasonYear
   ${MEDIA_STATUS_SELECTION}
   episodes
   popularity

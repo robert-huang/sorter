@@ -336,8 +336,10 @@ export function applySeasonalYearFilters(
   );
 }
 
+type SeasonYearFields = Partial<Pick<SeasonalShow, 'season' | 'seasonYear'>>;
+
 /** Encoded (season, seasonYear) for seasonYear range filtering — mirrors AniList import chips. */
-export function encodeSeasonalShowSeasonYear(show: SeasonalShow): number | null {
+export function encodeSeasonalShowSeasonYear<T extends SeasonYearFields>(show: T): number | null {
   const season = show.season;
   const year = show.seasonYear;
   if (season == null || year == null) {
@@ -350,7 +352,9 @@ export function encodeSeasonalShowSeasonYear(show: SeasonalShow): number | null 
 }
 
 /** Distinct encoded season+year tuples in a show list, sorted ascending for the range chip. */
-export function discoverSeasonalSeasonYearEncoded(shows: readonly SeasonalShow[]): number[] {
+export function discoverSeasonalSeasonYearEncoded(
+  shows: readonly SeasonYearFields[],
+): number[] {
   const encoded = new Set<number>();
   for (const show of shows) {
     const value = encodeSeasonalShowSeasonYear(show);
@@ -393,20 +397,18 @@ export function applySeasonalSeasonYearFilters(
   if (!isSeasonalSeasonYearFilterActive(filter)) {
     return shows;
   }
-  const { seasonYearMin, seasonYearMax } = filter;
-  return shows.filter((show) => {
-    const encoded = encodeSeasonalShowSeasonYear(show);
-    if (encoded == null) {
-      return false;
-    }
-    if (seasonYearMin !== null && encoded < seasonYearMin) {
-      return false;
-    }
-    if (seasonYearMax !== null && encoded > seasonYearMax) {
-      return false;
-    }
-    return true;
-  });
+  return shows.filter((show) => matchesSeasonYearRange(show, filter));
+}
+
+export function matchesSeasonYearRange(
+  show: SeasonYearFields,
+  filter: SeasonalSeasonYearFilter,
+): boolean {
+  if (!isSeasonalSeasonYearFilterActive(filter)) return true;
+  const encoded = encodeSeasonalShowSeasonYear(show);
+  return encoded != null &&
+    (filter.seasonYearMin === null || encoded >= filter.seasonYearMin) &&
+    (filter.seasonYearMax === null || encoded <= filter.seasonYearMax);
 }
 
 /** Per-bucket show counts for source-filter chip labels (e.g. Original (12)). */

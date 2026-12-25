@@ -42,6 +42,8 @@ function watchingEntry(id: number) {
       },
       coverImage: { large: `cover-${id}` },
       format: 'TV',
+      season: 'WINTER',
+      seasonYear: 2026,
       status: 'RELEASING',
       episodes: 12,
       popularity: 1000,
@@ -99,7 +101,7 @@ describe('fetchWeeklyCalendarWatchingEntries', () => {
     expect(second[0]).toMatchObject({ progress: 5, format: 'TV' });
     expect(depaginateMock).toHaveBeenCalledTimes(1);
     await expect(
-      persistentCacheGet('weekly-calendar:watching:v5:rh_test'),
+      persistentCacheGet('weekly-calendar:watching:v6:rh_test'),
     ).resolves.toEqual({
       hit: true,
       value: second,
@@ -119,9 +121,9 @@ describe('fetchWeeklyCalendarWatchingEntries', () => {
     expect(depaginateMock).toHaveBeenCalledTimes(2);
   });
 
-  it('ignores cached aired counts derived from watch progress', async () => {
+  it('ignores cached entries missing the season fields', async () => {
     await persistentCacheSet(
-      'weekly-calendar:watching:v4:rh_test',
+      'weekly-calendar:watching:v5:rh_test',
       [{ id: 99, progress: 3, airedCount: 3 }],
       60_000,
     );
@@ -137,7 +139,7 @@ describe('fetchWeeklyCalendarWatchingEntries', () => {
     await bustWeeklyCalendarUserListMemo('rh_test');
 
     await expect(
-      persistentCacheGet('weekly-calendar:watching:v5:rh_test'),
+      persistentCacheGet('weekly-calendar:watching:v6:rh_test'),
     ).resolves.toEqual({ hit: false });
 
     _clearSessionMemoForTesting();
@@ -146,11 +148,11 @@ describe('fetchWeeklyCalendarWatchingEntries', () => {
     expect(depaginateMock).toHaveBeenCalledTimes(2);
   });
 
-  it('requests and maps media format', async () => {
+  it('requests and maps media format and tagged season', async () => {
     const result = await fetchWeeklyCalendarWatchingEntries('rh_test');
 
-    expect(result[0]?.format).toBe('TV');
-    expect(depaginateMock.mock.calls[0]?.[0].query).toMatch(/\bformat\b/);
+    expect(result[0]).toMatchObject({ format: 'TV', season: 'WINTER', seasonYear: 2026 });
+    expect(depaginateMock.mock.calls[0]?.[0].query).toMatch(/\bformat\s+season\s+seasonYear\b/);
   });
 });
 
@@ -164,7 +166,7 @@ describe('fetchWeeklyCalendarSeasonEntries', () => {
     depaginateMock.mockReset();
     depaginateMock.mockImplementation(async ({ variables }) => {
       if (variables && 'seasonYear' in variables) {
-        return [watchingEntry(7).media];
+        return [{ ...watchingEntry(7).media, season: 'SPRING', seasonYear: 2020 }];
       }
       return [
         {
@@ -194,6 +196,8 @@ describe('fetchWeeklyCalendarSeasonEntries', () => {
     expect(first.entries[0]).toMatchObject({
       id: 7,
       airedCount: 5,
+      season: 'SPRING',
+      seasonYear: 2020,
       listStatus: 'COMPLETED',
       score: 90,
       progress: 12,
@@ -204,6 +208,7 @@ describe('fetchWeeklyCalendarSeasonEntries', () => {
       depaginateMock.mock.calls.some(
         ([options]) =>
           options.variables?.season === 'SPRING' &&
+          /\bseason\s+seasonYear\b/.test(options.query) &&
           options.query.includes('previousAiringEpisode { episode }') &&
           options.variables?.seasonYear === 2020,
       ),

@@ -20,7 +20,7 @@ import {
   sessionMemoDeletePrefix,
   withSessionTtlMemo,
 } from '../../lib/importers/anilist/toolsSessionMemo';
-import type { AnilistMediaFormat } from '../../lib/importers/anilist/types';
+import type { AnilistMediaFormat, AnilistMediaSeason } from '../../lib/importers/anilist/types';
 import {
   listEntryDatesFromFuzzy,
   type ListEntryDates,
@@ -67,6 +67,8 @@ type GqlMedia = {
   };
   coverImage?: { large?: string | null } | null;
   format?: AnilistMediaFormat | null;
+  season?: AnilistMediaSeason | null;
+  seasonYear?: number | null;
   status?: string | null;
   episodes?: number | null;
   popularity?: number | null;
@@ -173,6 +175,8 @@ function mapMediaToRawEntry(
     title: pickWeeklyTitle(media),
     coverImage: media.coverImage?.large ?? null,
     format: media.format ?? null,
+    season: media.season ?? null,
+    seasonYear: media.seasonYear ?? null,
     score: normalizeSeasonalListScore(list?.score),
     listStatus: list?.status ?? null,
     listDates: list?.listDates,
@@ -328,9 +332,9 @@ async function fetchSeasonAiringEntriesLive(
   return { entries, seasonLabel };
 }
 
-// Watching and season entries now derive airedCount from broadcasts, not user progress.
+// Both media caches include the tagged season and year. The list map is unchanged.
 export function weeklyCalendarWatchingCacheKey(handle: string): string {
-  return `weekly-calendar:watching:v5:${handle}`;
+  return `weekly-calendar:watching:v6:${handle}`;
 }
 
 function weeklyCalendarListMapCacheKey(handle: string): string {
@@ -342,7 +346,7 @@ function weeklyCalendarSeasonCacheKey(handle: string, seasonSpec: AnilistSeasonA
 }
 
 function weeklyCalendarSeasonCachePrefix(handle: string): string {
-  return `weekly-calendar:season:v6:${handle}:`;
+  return `weekly-calendar:season:v7:${handle}:`;
 }
 
 async function fetchSeasonAiringEntriesCached(

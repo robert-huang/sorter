@@ -18,6 +18,7 @@ import {
   DualRangeSlider,
   ListDateChip,
   ScoreRangeChip,
+  SeasonYearChip,
   toggleInArray,
 } from '../../lib/importers/anilist/filters';
 import { listDateOptions } from '../../lib/importers/anilist/listDateFilter';
@@ -113,6 +114,7 @@ import {
   type WeeklyCalendarSeasonScope,
 } from './weeklyCalendarLogic';
 import {
+  discoverSeasonalSeasonYearEncoded,
   formatSeasonalScoreLabel,
   scoreDisplayToneClass,
 } from './seasonalScoresLogic';
@@ -336,8 +338,8 @@ function WeeklyCalendarCustomSeasonChip({
   const hiLabel = formatAnilistSeasonLabel(decodeAnilistSeasonEncoded(range.maxEncoded));
   const chipLabel =
     range.minEncoded === range.maxEncoded
-      ? `seasonYear · ${loLabel}`
-      : `seasonYear · ${loLabel} - ${hiLabel}`;
+      ? `Load range · ${loLabel}`
+      : `Load range · ${loLabel} - ${hiLabel}`;
 
   return (
     <div ref={rootRef} className="filter-chip active">
@@ -1121,6 +1123,10 @@ export function WeeklyCalendarPanel({
 
   const requestedUsername = form.username.trim().toLowerCase();
   const requestedSourceKey = weeklyCalendarFetchKey(form);
+  const seasonYearOptions = useMemo(
+    () => discoverSeasonalSeasonYearEncoded(rawEntries ?? []),
+    [rawEntries],
+  );
 
   const result = useMemo((): WeeklyCalendarResult | null => {
     if (!rawEntries) {
@@ -1414,12 +1420,15 @@ export function WeeklyCalendarPanel({
       fetchedIdentity === null ||
       requestedUsername !== fetchedIdentity.username ||
       requestedSourceKey !== fetchedIdentity.sourceKey;
+    if (sourceChanged || seasonYearOptions.length === 0) {
+      patchForm({ seasonYearMin: null, seasonYearMax: null });
+    }
     if (sourceChanged) {
       setRawEntries(null);
       setSeasonLabel(null);
       fetchedIdentityRef.current = null;
     }
-  }, [rawEntries, requestedSourceKey, requestedUsername]);
+  }, [rawEntries, requestedSourceKey, requestedUsername, patchForm, seasonYearOptions]);
 
   return (
     <section className="tool-panel">
@@ -1549,6 +1558,12 @@ export function WeeklyCalendarPanel({
               onReplaceAll={(formats) =>
                 patchForm({ formatFilters: [...formats] })
               }
+            />
+            <SeasonYearChip
+              options={seasonYearOptions}
+              min={form.seasonYearMin}
+              max={form.seasonYearMax}
+              onChange={patchForm}
             />
           </div>
         </div>
