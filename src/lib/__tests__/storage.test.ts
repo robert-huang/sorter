@@ -1507,7 +1507,7 @@ describe('loadSaveFromFile', () => {
       undoRing: [],
     });
     await expect(loadSaveFromFile(makeFakeFile(bad))).rejects.toThrow(
-      /format v99, which is newer than this version of the sorter supports \(up to v5\)/,
+      /format v99, which is newer than this version of the sorter supports \(up to v6\)/,
     );
   });
 
@@ -2041,6 +2041,42 @@ describe('per-slot cloud Pull metadata', () => {
 });
 
 describe('multitab slot blob helpers', () => {
+  it('rejects stale save callbacks without replacing the loaded slot’s pending edit', async () => {
+    const a = mintSlot(makeBlob(1), 'A');
+    const b = mintSlot(makeBlob(2), 'B');
+    scheduleAutosave(makeBlob(3), b.id);
+    scheduleAutosave(makeBlob(99), a.id);
+    saveNow(makeBlob(100), a.id);
+    scheduleAutosave(makeBlob(101), null);
+    saveNow(makeBlob(102), null);
+    await flushAutosave();
+    await refreshSorterStorageFromIndexedDb();
+    expect(readSlotBlob(a.id)?.progress.comparisons).toBe(1);
+    expect(readSlotBlob(b.id)?.progress.comparisons).toBe(3);
+  });
+
+  it('keeps the loaded slot when boot effects replay after another tab resumes a slot', async () => {
+    const a = mintSlot(makeBlob(1043), 'November');
+    const b = mintSlot(makeBlob(1294), 'Full list');
+    setActiveSlot(a.id);
+    await flushStateStorageWrites();
+    localStorage.setItem(ACTIVE_SORTER_SLOT_KEY, b.id);
+    await refreshSorterStorageFromIndexedDb();
+    expect(readManifest().activeId).toBe(b.id);
+    scheduleAutosave(makeBlob(1044));
+    await initializeSorterStorage();
+    primeActiveSlot();
+    await flushAutosave();
+    await refreshSorterStorageFromIndexedDb();
+    expect(readSlotBlob(b.id)?.progress.comparisons).toBe(1294);
+    expect(readSlotBlob(a.id)?.progress.comparisons).toBe(1044);
+    saveNow(makeBlob(1045));
+    await flushAutosave();
+    await refreshSorterStorageFromIndexedDb();
+    expect(readSlotBlob(b.id)?.progress.comparisons).toBe(1294);
+    expect(readSlotBlob(a.id)?.progress.comparisons).toBe(1045);
+  });
+
   it('does not redirect pending or subsequent saves to another tab’s active slot', async () => {
     const a = mintSlot(makeBlob(1), 'A');
     const b = mintSlot(makeBlob(2), 'B');

@@ -161,6 +161,8 @@ export function repairCommaSplitRow(row: string[]): CommaInLabelRepair {
 // ---------- parsing ----------
 
 export interface RawRow {
+  csvTier?: string;
+  csvCandidate?: true;
   label: string;
   url?: string;
   imageUrl?: string;
@@ -204,6 +206,8 @@ export function materializeItemFromRawRow(row: RawRow): Item {
     return {
       ...row.itemOverride,
       id: baseId,
+      ...(row.csvTier ? { csvTier: row.csvTier } : {}),
+      ...(row.csvCandidate ? { csvCandidate: true as const } : {}),
       label: row.label,
       url: row.url,
       imageUrl: row.imageUrl,
@@ -212,6 +216,8 @@ export function materializeItemFromRawRow(row: RawRow): Item {
   return enrichItemFromAnilistUrl(
     {
       id: baseId,
+      ...(row.csvTier ? { csvTier: row.csvTier } : {}),
+      ...(row.csvCandidate ? { csvCandidate: true as const } : {}),
       label: row.label,
       url: row.url,
       imageUrl: row.imageUrl,
@@ -297,7 +303,10 @@ export function parseCsvRows(
   const extraColumns: ExtraColumnsWarning[] = [];
   const commaInLabel: CommaInLabelWarning[] = [];
   for (let i = 0; i < dataRows.length; i++) {
-    const row = dataRows[i];
+    const cells = dataRows[i]!;
+    const csvCandidate = cells[3] === 'candidate' && cells.length <= 5;
+    const csvTier = cells.length === 5 && cells[3] === '' ? cells[4]?.trim() : undefined;
+    const row = csvCandidate || csvTier ? cells.slice(0, 3) : cells;
     const repair = repairCommaSplitRow(row);
     const label = repair.label;
     if (!label) continue;
@@ -340,6 +349,8 @@ export function parseCsvRows(
       });
     }
     rows.push({
+      ...(csvTier ? { csvTier } : {}),
+      ...(csvCandidate ? { csvCandidate: true as const } : {}),
       label,
       url,
       imageUrl,

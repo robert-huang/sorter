@@ -1,3 +1,4 @@
+import { readTiers, rankedOrder } from './tiers';
 import type {
   ConfirmationProgress,
   Item,
@@ -130,14 +131,22 @@ function visibleItemCount(blob: Pick<AutosaveBlob, 'progress'>): number {
 }
 
 /** v5 when the blob has candidates anywhere, so builds that would drop them refuse the file. */
-export function saveFileVersion(blob: Pick<AutosaveBlob, 'progress' | 'versions'>): 4 | 5 {
+export function saveFileVersion(
+  blob: Pick<AutosaveBlob, 'progress' | 'versions'> & Partial<Pick<AutosaveBlob, 'undoRing'>>,
+): 4 | 5 | 6 {
+  if (
+    blob.progress.tiers ||
+    blob.versions?.some((v) => v.tiers) ||
+    blob.undoRing?.some((p) => p.tiers)
+  )
+    return 6;
   const hasCandidates =
     (blob.progress.unplacedIds?.length ?? 0) > 0 ||
     (blob.versions ?? []).some((v) => (v.unplacedIds?.length ?? 0) > 0);
   return hasCandidates ? 5 : 4;
 }
 
-function buildSaveFile(blob: AutosaveBlob): SaveFile {
+export function buildSaveFile(blob: AutosaveBlob): SaveFile {
   return {
     version: saveFileVersion(blob),
     createdAt: new Date().toISOString(),
@@ -177,6 +186,10 @@ function upgradeProgress(progress: unknown): SortProgress {
     // Fallback: a fresh empty merge state. Callers handle invalid data
     // upstream so this branch should be unreachable in practice.
     return defaultMergeProgress();
+  }
+  const frame = progress as SortProgress;
+  if (frame.tiers !== undefined) {
+    readTiers(frame.tiers, frame.done ? rankedOrder(frame).length : frame.tierOrder?.length);
   }
   // Cast to a permissive shape: the on-disk schema is JSON.
   const p = progress as {
@@ -580,9 +593,8 @@ export async function initializeSorterStorage(refresh = false): Promise<void> {
   }
   // The shared active id is only a boot hint. A storage event from another
   // tab must never redirect this tab's pending or future autosaves.
-  if (!refresh) {
-    currentActiveId = manifestCache.activeId;
-  } else if (currentActiveId && !knownIds.has(currentActiveId)) {
+  if (!refresh) primeActiveSlot();
+  if (currentActiveId && !knownIds.has(currentActiveId)) {
     cancelPendingAutosave();
     currentActiveId = null;
   }
@@ -710,17 +722,16 @@ function newSlotId(reservedIds: ReadonlySet<string> = new Set()): string {
   return id;
 }
 
-// ---------- active-slot pointer (module-level, mirrors manifest.activeId) ----------
+// ---------- tab-local save target (independent of the shared resume hint) ----------
 
 let currentActiveId: string | null = null;
 
 /**
- * Initialize the in-module active-slot pointer from the manifest. Call once
- * at App boot after migration so subsequent `scheduleAutosave` writes go to
- * the right slot.
+ * Seed a fresh tab only. Replaying startup after a cross-tab refresh must
+ * never rebind a loaded session or its pending save to another tab's slot.
  */
 export function primeActiveSlot(): void {
-  currentActiveId = manifestCache.activeId;
+  currentActiveId ??= manifestCache.activeId;
 }
 
 // ---------- migration ----------
@@ -944,7 +955,8 @@ export function parseSlotBlobRaw(raw: string | null): AutosaveBlob | null {
       file.version !== 2 &&
       file.version !== 3 &&
       file.version !== 4 &&
-      file.version !== 5
+      file.version !== 5 &&
+      file.version !== 6
     ) {
       return null;
     }
@@ -1213,7 +1225,7 @@ export function replaceSlotBlob(
 ): Promise<boolean> {
   const expected = readSlotBlob(id);
   const expectedSlot = manifestCache.slots.find((entry) => entry.id === id);
-  const priorPending = currentActiveId === id ? pendingBlob : null;
+  const priorPending = currentActiveId === id ? pendingSave : null;
   const write = stateWriteQueue.then(async () => {
     const previous = readManifest();
     const slot = manifestCache.slots.find((entry) => entry.id === id);
@@ -1247,7 +1259,7 @@ export function replaceSlotBlob(
     slotBlobCache.set(id, blob);
     slotsWithNonCanonicalVersions.delete(id);
     manifestCache = { ...manifestCache, slots: manifestCache.slots.map(replace) };
-    if (currentActiveId === id && pendingBlob === priorPending) {
+    if (currentActiveId === id && pendingSave === priorPending) {
       resetAutosaveBookkeeping(blob.progress.comparisons);
     }
     return true;
@@ -1463,7 +1475,7 @@ export function _clearPostWriteListeners(): void {
 
 // ---------- autosave (debounced with max-wait) ----------
 
-let pendingBlob: AutosaveBlob | null = null;
+let pendingSave: { slotId: string; blob: AutosaveBlob } | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let lastFlushTime = 0;
 let comparisonsAtLastFlush = 0;
@@ -1593,7 +1605,7 @@ function tryWriteSlotBlobAfterCachePurge(
  * exceed the 20-comparison threshold.
  */
 function resetAutosaveBookkeeping(initialComparisons = 0): void {
-  pendingBlob = null;
+  pendingSave = null;
   if (debounceTimer !== null) {
     clearTimeout(debounceTimer);
     debounceTimer = null;
@@ -1607,7 +1619,7 @@ function cancelPendingAutosave(): void {
     clearTimeout(debounceTimer);
     debounceTimer = null;
   }
-  pendingBlob = null;
+  pendingSave = null;
 }
 
 /**
@@ -1844,16 +1856,16 @@ function commitWriteSuccess(blob: AutosaveBlob, recovery?: AutosaveRecovery): vo
  * If both recoveries fail, surface a terminal AutosaveError so the
  * banner appears.
  *
- * Always clears `pendingBlob` on entry so a follow-up `flushAutosave`
+ * Always clears `pendingSave` on entry so a follow-up `flushAutosave`
  * doesn't re-run the same write (this was a latent duplicate-write bug
  * in the force-flush + flushAutosave sequence — the force-flush path
- * in `scheduleAutosave` wrote synchronously but left `pendingBlob`
+ * in `scheduleAutosave` wrote synchronously but left `pendingSave`
  * set, so the next `flushAutosave` from the caller re-issued the same
  * blob to localStorage).
  */
-function performWrite(blob: AutosaveBlob, options?: { touchLastUsed?: boolean }): void {
-  if (currentActiveId === null) return;
-  pendingBlob = null;
+function performWrite(slotId: string, blob: AutosaveBlob, options?: { touchLastUsed?: boolean }): void {
+  if (slotId !== currentActiveId) return;
+  pendingSave = null;
 
   // No-op write skip: when the autosave-on-state-change effect fires
   // because state/undoRing got rebound to identical content (e.g. the
@@ -1959,7 +1971,7 @@ function scheduleFlush(): void {
   if (debounceTimer !== null) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    if (pendingBlob) performWrite(pendingBlob);
+    if (pendingSave) performWrite(pendingSave.slotId, pendingSave.blob);
   }, AUTOSAVE_DEBOUNCE_MS);
 }
 
@@ -1972,9 +1984,9 @@ function scheduleFlush(): void {
  *
  * No-op if there is no active slot or autosave is unavailable.
  */
-export function scheduleAutosave(blob: AutosaveBlob): void {
-  if (currentActiveId === null) return;
-  pendingBlob = blob;
+export function scheduleAutosave(blob: AutosaveBlob, slotId = currentActiveId): void {
+  if (!slotId || slotId !== currentActiveId) return;
+  pendingSave = { slotId, blob };
   const now = Date.now();
   const timeSinceFlush = now - lastFlushTime;
   const cmpsSinceFlush = blob.progress.comparisons - comparisonsAtLastFlush;
@@ -1986,7 +1998,7 @@ export function scheduleAutosave(blob: AutosaveBlob): void {
       clearTimeout(debounceTimer);
       debounceTimer = null;
     }
-    performWrite(blob);
+    performWrite(slotId, blob);
     return;
   }
   scheduleFlush();
@@ -2001,7 +2013,7 @@ export async function flushAutosave(): Promise<void> {
     clearTimeout(debounceTimer);
     debounceTimer = null;
   }
-  if (pendingBlob) performWrite(pendingBlob);
+  if (pendingSave) performWrite(pendingSave.slotId, pendingSave.blob);
   await flushStateStorageWrites();
 }
 
@@ -2011,14 +2023,13 @@ export async function flushAutosave(): Promise<void> {
  * blob matches what's already on disk. Autosave deliberately skips that
  * meta bump on no-op writes.
  */
-export function saveNow(blob: AutosaveBlob): void {
-  if (currentActiveId === null) return;
+export function saveNow(blob: AutosaveBlob, slotId = currentActiveId): void {
+  if (!slotId || slotId !== currentActiveId) return;
   if (debounceTimer !== null) {
     clearTimeout(debounceTimer);
     debounceTimer = null;
   }
-  pendingBlob = null;
-  performWrite(blob, { touchLastUsed: true });
+  performWrite(slotId, blob, { touchLastUsed: true });
 }
 
 /**
@@ -2092,13 +2103,14 @@ export async function loadDatedSaveFromFile(
   return { blob: parseSaveFile(parsed), savedAt };
 }
 
-function parseSaveFile(parsed: SaveFile): AutosaveBlob {
+export function parseSaveFile(parsed: SaveFile): AutosaveBlob {
   if (
     parsed.version !== 1 &&
     parsed.version !== 2 &&
     parsed.version !== 3 &&
     parsed.version !== 4 &&
-    parsed.version !== 5
+    parsed.version !== 5 &&
+    parsed.version !== 6
   ) {
     const version = (parsed as { version: unknown }).version;
     throw new Error(
@@ -2515,6 +2527,8 @@ export interface Settings {
   autoInsertEnabled?: boolean;
   /** Vary new binary insertion probes around the midpoint. Default off. */
   binarySearchJitter?: boolean;
+  /** Display tier rank followed by overall rank. Default off. */
+  showTierRanks?: boolean;
   /**
    * When true, intercept the browser Back button while work is at risk
    * (sort in progress, START draft, A2A round). Default off.

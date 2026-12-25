@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { carryTiers, replaceOrder } from './lib/tiers';
+import type { TierEdit } from './components/TierEditor';
+import { TierRankProvider } from './components/TierRankSetting';
 import type {
   ConfirmationState,
   InsertionState,
@@ -91,7 +94,6 @@ import {
   discardPendingAutosave,
   migrateLegacyIfNeeded,
   peekEvictionTarget,
-  primeActiveSlot,
   repairManifestIfCorrupt,
   SLOT_CAP,
   refreshSorterStorageFromIndexedDb,
@@ -264,7 +266,6 @@ function buildBlob(
   };
 }
 
-/** Deserialize a slot blob and silently migrate legacy on-disk shapes. */
 /** The parts of a session a version snapshot reads. */
 function ranked(s: SortState): Pick<AutosaveBlob, 'items' | 'progress'> {
   return { items: s.items, progress: engineSnapshotProgress(s) };
@@ -281,8 +282,8 @@ function loadSlotSession(id: string): SavedSession | null {
 }
 
 /**
- * Boot-time read: run legacy migration, prime the in-module active-slot
- * pointer, return the manifest. We deliberately do NOT auto-load the
+ * Boot-time read: run legacy migration and return the manifest.
+ * We deliberately do NOT auto-load the
  * active slot's blob on refresh — the user always lands on START and
  * resumes explicitly via the "last used" CTA or the slot list in the
  * gear menu. This avoids surprising users with a stale session and keeps
@@ -294,7 +295,6 @@ function bootRead(): { manifest: SlotsManifest } {
   // manifest is treated as canonical. Repair only fires when the
   // manifest is present-but-broken; missing is the empty case.
   repairManifestIfCorrupt();
-  primeActiveSlot();
   return { manifest: readManifest() };
 }
 
@@ -305,7 +305,13 @@ export function App() {
   const [stateStorageMessage, setStateStorageMessage] = useState<string | null>(
     null,
   );
-  const [state, setState] = useState<SortState | null>(null);
+  const [state, replaceState] = useState<SortState | null>(null);
+  const setState = useCallback((change: React.SetStateAction<SortState | null>) => {
+    replaceState((before) => {
+      const after = typeof change === 'function' ? change(before) : change;
+      return before && after ? carryTiers(before, after) : after;
+    });
+  }, []);
   const stateRef = useRef<SortState | null>(null);
   stateRef.current = state;
   // Slot whose blob is currently in memory. Tracked explicitly (not via
@@ -322,6 +328,12 @@ export function App() {
   const versionsRef = useRef<readonly SortVersion[]>([]);
   versionsRef.current = versions;
   const [activeTab, setActiveTab] = useState<TabId>('start');
+  useLayoutEffect(() => {
+    if (activeTab !== 'start' && window.scrollY !== 0) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }, [activeTab]);
+
   // The most recent user interaction that *changed the current pair*. The
   // CompareScreen animation reads this so it knows which side to slide the
   // outgoing pair toward (or to snap on undo). Distinct from `state` so the
@@ -574,8 +586,8 @@ export function App() {
   // -------- autosave: schedule on every state change, flush on tab close --------
   useEffect(() => {
     if (!autosaveOn || !state) return;
-    scheduleAutosave(buildBlob(state, undoRing, versions));
-  }, [state, undoRing, versions, autosaveOn]);
+    scheduleAutosave(buildBlob(state, undoRing, versions), loadedSlotId);
+  }, [state, undoRing, versions, autosaveOn, loadedSlotId]);
 
   // -------- versions: freeze on finish / Save version; the newest tracks edits live --------
   // Reordering a finished sort records nothing per move. When editing stops (tab or
@@ -589,7 +601,7 @@ export function App() {
       versionsRef.current = next;
       setVersions(next);
       if (autosaveOnRef.current && from === stateRef.current) {
-        scheduleAutosave(buildBlob(from, undoRingRef.current, next));
+        scheduleAutosave(buildBlob(from, undoRingRef.current, next), loadedSlotIdRef.current);
       }
     },
     [],
@@ -807,21 +819,28 @@ export function App() {
     [pushUndo],
   );
 
+  const editTiers: TierEdit = (tiers, ids) => {
+    if (!state?.done) return;
+    pushUndo(state);
+    replaceState(replaceOrder(state, ids, tiers));
+  };
+
   /** Saves edited history; the newest version becomes the sort's ranking (undoable). */
   const applyVersionHistory = useCallback(
     (next: SortVersion[]) => {
       const newest = next[next.length - 1];
       if (newest) {
-        applyWithUndo((cur) => {
-          const current = snapshotSortVersion(ranked(cur), '');
-          if (!current || sameVersionContent(current, newest)) return cur;
-          return restoreSortFromVersion(cur, newest);
-        });
+        const cur = stateRef.current;
+        const current = cur && snapshotSortVersion(ranked(cur), '');
+        if (cur && current && !sameVersionContent(current, newest)) {
+          pushUndo(cur);
+          replaceState(restoreSortFromVersion(cur, newest));
+        }
       }
       versionsRef.current = next;
       setVersions(next);
     },
-    [applyWithUndo],
+    [pushUndo],
   );
 
   const renameVersion = useCallback((id: string, name: string) => {
@@ -936,7 +955,7 @@ export function App() {
     const session = loadSlotSession(multitabStaleSlotId);
     if (session) {
       setLoadedSlotId(multitabStaleSlotId);
-      setState(session.state);
+      replaceState(session.state);
       setUndoRing(session.undoRing);
       adoptSessionVersions(session);
     } else {
@@ -1055,7 +1074,7 @@ export function App() {
     (side: 'left' | 'right') => {
       const cur = stateRef.current;
       if (!cur) return;
-      const next = enginePickVisualSide(cur, side, engineOptions);
+      const next = carryTiers(cur, enginePickVisualSide(cur, side, engineOptions));
       if (next === cur) return;
       pushUndo(cur);
       stateRef.current = next;
@@ -1383,7 +1402,7 @@ export function App() {
     const restored = engineRestoreProgress(state, snapshot);
 
     setUndoRing(newRing);
-    setState(restored);
+    replaceState(restored);
 
     // LIST/RESULT are for inspecting results or hidden items; comparisons
     // live on RANK. Jump back when undoing a pick (comparisons drop) or when
@@ -1474,7 +1493,7 @@ export function App() {
       setManifest(readManifest());
       if (activate) {
         setLoadedSlotId(result.meta.id);
-        setState(session.state);
+        replaceState(session.state);
         setUndoRing(session.undoRing);
         adoptSessionVersions(session);
         setActiveTab(
@@ -1573,7 +1592,7 @@ export function App() {
       }
 
       if (target === 'new') {
-        const branched = resetBranchedSlotComparisonProgress(next, engineOptions);
+        const branched = resetBranchedSlotComparisonProgress(carryTiers(base, next), engineOptions);
         const session: SavedSession = { state: branched, undoRing: [], versions: [] };
         adoptNewSession(
           session,
@@ -1757,7 +1776,10 @@ export function App() {
         const session: SavedSession = { state: next, undoRing: [], versions: [] };
         adoptNewSession(session, payload.name, 'rank');
       } else {
-        const next = withStartUnplaced(seedAsDoneMerge(payload.items), payload.candidates);
+        const next = {
+          ...withStartUnplaced(seedAsDoneMerge(payload.items), payload.candidates),
+          tiers: payload.tiers,
+        };
         const session: SavedSession = { state: next, undoRing: [], versions: [] };
         adoptNewSession(session, payload.name, 'result');
       }
@@ -2100,7 +2122,7 @@ export function App() {
           // tab's slot while we still autosave here.
           if (loadedSlotIdRef.current === id) {
             if (stateRef.current !== beforePull && stateRef.current) {
-              scheduleAutosave(buildBlob(stateRef.current, undoRingRef.current, versionsRef.current));
+              scheduleAutosave(buildBlob(stateRef.current, undoRingRef.current, versionsRef.current), id);
               flashSkipped(`Kept edits made while pulling ${slot.name}.`);
               return;
             }
@@ -2108,7 +2130,7 @@ export function App() {
             const session = loadSlotSession(id);
             if (session) {
               setLoadedSlotId(id);
-              setState(session.state);
+              replaceState(session.state);
               setUndoRing(session.undoRing);
               adoptSessionVersions(session);
             }
@@ -2560,7 +2582,22 @@ export function App() {
    */
   const onStartAlreadySorted = useCallback(
     (items: Item[], initialTab?: TabId, unplaced?: Item[]) => {
-      const next = withStartUnplaced(seedAsDoneMerge(items), unplaced);
+      const rankedItems = items.filter((i) => !i.csvCandidate);
+      const tiers: import('./lib/tiers').Tier[] = [];
+      if (rankedItems.every((i) => i.csvTier))
+        for (const item of rankedItems) {
+          const last = tiers[tiers.length - 1];
+          if (last?.label === item.csvTier && last) last.count++;
+          else tiers.push({ id: crypto.randomUUID(), label: item.csvTier!, count: 1 });
+        }
+      const clean = ({ csvTier, csvCandidate, ...item }: Item) => item;
+      const next = {
+        ...withStartUnplaced(seedAsDoneMerge(rankedItems.map(clean)), [
+          ...(unplaced ?? []),
+          ...items.filter((i) => i.csvCandidate).map(clean),
+        ]),
+        ...(tiers.length ? { tiers } : {}),
+      };
       const session: SavedSession = { state: next, undoRing: [], versions: [] };
       adoptNewSession(session, autoNameFromBlob(buildBlob(next, [], [])), initialTab);
     },
@@ -2585,9 +2622,10 @@ export function App() {
    */
   const onSwitchSlot = useCallback((id: string) => {
     commitLiveVersion();
-    // Use the returned manifest — readManifest() after flushAutosave can
-    // still see the outgoing activeId if a post-write listener ran first.
-    const m = setActiveSlot(id);
+    // Flush before reading (including a resume of the same slot), but don't
+    // redirect saves until the requested session has successfully loaded.
+    void flushAutosave();
+    if (!readManifest().slots.some((slot) => slot.id === id)) return;
     const session = loadSlotSession(id);
     if (!session) {
       // Bad data — refresh manifest and stay put.
@@ -2595,8 +2633,8 @@ export function App() {
       return;
     }
     setLoadedSlotId(id);
-    setManifest(m);
-    setState(session.state);
+    setManifest(setActiveSlot(id));
+    replaceState(session.state);
     setUndoRing(session.undoRing);
     adoptSessionVersions(session);
     setActiveTab(session.state.done ? 'result' : 'rank');
@@ -2803,9 +2841,9 @@ export function App() {
   // the last autosave.
   const onSaveNow = useCallback(() => {
     if (!state) return;
-    saveNow(buildBlob(state, undoRing, versions));
+    saveNow(buildBlob(state, undoRing, versions), loadedSlotId);
     setManifest(readManifest());
-  }, [state, undoRing, versions]);
+  }, [state, undoRing, versions, loadedSlotId]);
 
   const onLoadFile = useCallback(
     (file: File) => {
@@ -3105,37 +3143,38 @@ export function App() {
       <>
         {startScreenEl}
         <ListScreen
-        state={state}
-        dbSyncRevision={dbSyncRevision}
-        slotId={effectiveLoadedSlotId ?? ''}
-        slotName={loadedSlotName}
-        onRenameSlot={onRenameSlot}
-        onHide={doHide}
-        onUnhide={doUnhide}
-        onReorder={doReorder}
-        onReorderInCurrentMerge={doReorderInCurrentMerge}
-        onReorderInsertTarget={doReorderInsertTarget}
-        onBreakApart={doBreak}
-        onAddItem={doAddItem}
-        onAddItems={doAddItemsList}
-        onAddSlotImports={doAddSlotImports}
-        onAppendPreRanked={doAppendPreRanked}
-        onForget={doForget}
-        onReorderInSorted={doReorderInSorted}
-        onReturnToPending={doReturnToPending}
-        onDismissHidden={doDismissHidden}
-        onRestoreHidden={doRestoreHidden}
-        onReinsertHidden={doReinsertHidden}
-        onForgetHidden={doForgetHidden}
-        onEditItem={doEditItem}
-        onStartSectionResort={startSectionResort}
-        onMoveFrozen={doMoveFrozen}
-        onCancelSectionResort={doCancelSectionResort}
-        onMoveToUnplaced={doMoveToUnplaced}
-        onPlaceUnplaced={doPlaceUnplaced}
-        onHideUnplaced={doHideUnplaced}
-        onAddAsUnplaced={doAddAsUnplaced}
-      />
+          onTierEdit={editTiers}
+          state={state}
+          dbSyncRevision={dbSyncRevision}
+          slotId={effectiveLoadedSlotId ?? ''}
+          slotName={loadedSlotName}
+          onRenameSlot={onRenameSlot}
+          onHide={doHide}
+          onUnhide={doUnhide}
+          onReorder={doReorder}
+          onReorderInCurrentMerge={doReorderInCurrentMerge}
+          onReorderInsertTarget={doReorderInsertTarget}
+          onBreakApart={doBreak}
+          onAddItem={doAddItem}
+          onAddItems={doAddItemsList}
+          onAddSlotImports={doAddSlotImports}
+          onAppendPreRanked={doAppendPreRanked}
+          onForget={doForget}
+          onReorderInSorted={doReorderInSorted}
+          onReturnToPending={doReturnToPending}
+          onDismissHidden={doDismissHidden}
+          onRestoreHidden={doRestoreHidden}
+          onReinsertHidden={doReinsertHidden}
+          onForgetHidden={doForgetHidden}
+          onEditItem={doEditItem}
+          onStartSectionResort={startSectionResort}
+          onMoveFrozen={doMoveFrozen}
+          onCancelSectionResort={doCancelSectionResort}
+          onMoveToUnplaced={doMoveToUnplaced}
+          onPlaceUnplaced={doPlaceUnplaced}
+          onHideUnplaced={doHideUnplaced}
+          onAddAsUnplaced={doAddAsUnplaced}
+        />
       </>
     );
   } else if (activeTab === 'rank') {
@@ -3162,32 +3201,33 @@ export function App() {
       <>
         {startScreenEl}
         <ResultScreen
-        state={state}
-        versionMovementMode={versionMovementMode}
-        dbSyncRevision={dbSyncRevision}
-        slotName={loadedSlotName}
-        slotId={effectiveLoadedSlotId ?? undefined}
-        onUnhide={doUnhide}
-        onRestoreHidden={doRestoreHidden}
-        onForgetHidden={doForgetHidden}
-        onStartOver={requestStartOver}
-        onConfirmSort={requestConfirmSort}
-        onAddOne={doAddItem}
-        onAddMany={doAddItemsList}
-        onAddSlotImports={doAddSlotImports}
-        onAddPreRanked={doAppendPreRanked}
-        versions={versions}
-        onSaveVersion={saveVersionNow}
-        currentIsSavedVersion={currentIsSavedVersion}
-        onOpenVersions={() => commitLiveVersion()}
-        onOpenVersionHistory={openVersionHistory}
-        onStartSectionResort={startSectionResort}
-        onCancelSectionResort={doCancelSectionResort}
-        onMoveToUnplaced={doMoveToUnplaced}
-        onPlaceUnplaced={doPlaceUnplaced}
-        onHideUnplaced={doHideUnplaced}
-        onAddAsUnplaced={doAddAsUnplaced}
-      />
+          onTierEdit={editTiers}
+          state={state}
+          versionMovementMode={versionMovementMode}
+          dbSyncRevision={dbSyncRevision}
+          slotName={loadedSlotName}
+          slotId={effectiveLoadedSlotId ?? undefined}
+          onUnhide={doUnhide}
+          onRestoreHidden={doRestoreHidden}
+          onForgetHidden={doForgetHidden}
+          onStartOver={requestStartOver}
+          onConfirmSort={requestConfirmSort}
+          onAddOne={doAddItem}
+          onAddMany={doAddItemsList}
+          onAddSlotImports={doAddSlotImports}
+          onAddPreRanked={doAppendPreRanked}
+          versions={versions}
+          onSaveVersion={saveVersionNow}
+          currentIsSavedVersion={currentIsSavedVersion}
+          onOpenVersions={() => commitLiveVersion()}
+          onOpenVersionHistory={openVersionHistory}
+          onStartSectionResort={startSectionResort}
+          onCancelSectionResort={doCancelSectionResort}
+          onMoveToUnplaced={doMoveToUnplaced}
+          onPlaceUnplaced={doPlaceUnplaced}
+          onHideUnplaced={doHideUnplaced}
+          onAddAsUnplaced={doAddAsUnplaced}
+        />
       </>
     );
   }
@@ -3210,6 +3250,7 @@ export function App() {
 
   return (
     <ItemDetailContext.Provider value={openItemDetail}>
+    <TierRankProvider>
     <div className="app-shell">
       <AppBannerStack>
       {!autosaveOn && stateStorageMessage && (
@@ -3592,6 +3633,7 @@ export function App() {
       )}
       <AnilistDetailModalStack {...detailModals} />
     </div>
+    </TierRankProvider>
     </ItemDetailContext.Provider>
   );
 }

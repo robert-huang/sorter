@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { bindSettingsImportDropHandlers } from './settingsImportDropH';
 import { HistoryBackGuardSetting } from './HistoryBackGuardSetting';
+import { TierRankSetting } from './TierRankSetting';
 import { SettingsGitHubLink } from './SettingsGitHubLink';
 import { SlotList } from './SlotList';
 import { CloudBackupSection } from './CloudBackupSection';
@@ -256,8 +257,8 @@ export function SettingsMenu({
     writePersistedTab(next);
   }
 
-  // Recompute the popover's max-height whenever it opens (and on resize
-  // while open). useLayoutEffect so the cap is applied before paint and
+  // Follow the gear as it scrolls into and out of the sticky row.
+  // useLayoutEffect so the cap is applied before paint and
   // the popover never flashes overlapping the window edge / tab bar.
   useLayoutEffect(() => {
     if (!open) return;
@@ -278,7 +279,11 @@ export function SettingsMenu({
     }
     measure();
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    window.addEventListener('scroll', measure, { passive: true });
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure);
+    };
   }, [open]);
 
   useEffect(() => {
@@ -598,6 +603,7 @@ export function SettingsMenu({
                       />{' '}
                       Binary search jitter
                     </label>
+                    <TierRankSetting />
                     <div className="filter-chip-range-row settings-option-chips">
                       <span>Movement summary</span>
                       <div className="filter-chip-segmented" role="group" aria-label="Movement summary">

@@ -376,10 +376,13 @@ html {
   text-decoration: underline;
 }
 
-/* Indented past the 150px name column plus the row gap. */
 .sort-history-version-detail {
   flex: 1 0 100%;
-  padding-left: 160px;
+  min-width: 0;
+}
+
+.sort-history-version-detail > :is(.sort-version-ranking, .sort-version-candidates, .sort-version-removed) {
+  padding-left: 0;
 }
 
 .sort-history-version-toggle .sort-version-count + .sort-version-count {
@@ -901,8 +904,7 @@ html {
 
 /* ---------- Header ---------- */
 
-/* Floating tabs card — only the tab strip is floating; everything else below
-   is full-width normal flow. Sticky so it stays visible while scrolling. */
+/* Floating tabs card and cross-app navigation. */
 .tabs-card-wrap {
   display: flex;
   justify-content: center;
@@ -913,6 +915,12 @@ html {
   z-index: 10;
   background: transparent;
   pointer-events: none;
+}
+
+/* Keep scrolled rows and their controls behind the tiered ranking header. */
+.app-shell:has(.result-list > .tier-divider, .queue-sublist-items > .tier-divider) .tabs-card-wrap {
+  background: var(--bg);
+  pointer-events: auto;
 }
 
 .tabs-card {
@@ -1026,6 +1034,40 @@ html {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+/* Start over the toolbar's right column, then stick at the nav links' midline.
+   Keep this outside the scrolling toolbar so its bottom edge can't push it away. */
+.sorter-actions {
+  position: sticky;
+  top: calc(var(--app-banner-height, 0px) + var(--sorter-tabs-height, 70px) / 2);
+  z-index: 11;
+  height: 0;
+  margin: -26px 16px 26px auto;
+  display: flex;
+  align-items: center;
+}
+.sorter-actions .header-toolbar-right { gap: 8px; }
+.sorter-actions .toolbar-button { box-shadow: var(--shadow-md); }
+@media (max-width: 1000px) {
+  .sorter-actions .action-label { display: none; }
+  .sorter-actions .toolbar-button { padding-inline: 8px; }
+}
+@media (max-width: 760px) {
+  .sorter-tabs { padding-bottom: 46px; }
+  .sorter-tabs .app-nav-links--tabs-row { top: calc(100% - 23px); }
+  .sorter-actions { top: calc(var(--app-banner-height, 0px) + var(--sorter-tabs-height, 110px) - 23px); }
+  .sorter-tabs .tab-pill { padding-inline: clamp(4px, 8vw - 20px, 22px); }
+  .sorter-tabs .tabs-card { max-width: 100%; }
+  .sorter-toolbar { grid-template-columns: auto minmax(0, 1fr) 154px; }
+}
+@media (max-width: 480px) {
+  .sorter-tabs .app-nav-links--tabs-row { left: 8px; gap: 4px; }
+  .sorter-tabs .app-nav-link { padding-inline: 6px; }
+  .sorter-actions { margin-right: 8px; }
+  .sorter-actions .header-toolbar-right { gap: 4px; }
+  .sorter-toolbar { padding-inline: 8px; grid-template-columns: 1fr 144px; }
+  .sorter-toolbar .header-toolbar-stats { grid-area: 1 / 1 / 2 / -1; }
 }
 
 .header-toolbar-stats {
@@ -6192,10 +6234,11 @@ a:where(.anime-to-anime-anilist-link):visited {
 /* Overflow tail on merge-frame rows: replaces the 5th+ chip with a
    compact count so long slices stay scannable in the LIST tab. */
 .queue-sublist {
+  --queue-inset: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 10px;
+  padding: var(--queue-inset);
   margin-bottom: 10px;
 }
 
@@ -6222,6 +6265,13 @@ a:where(.anime-to-anime-anilist-link):visited {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* The first LIST tier doubles as the panel header. */
+.queue-sublist:has(> .queue-sublist-items > .tier-divider:first-child) {
+  padding-top: 0;
+  /* Clip only at the panel edge; sticky dividers need square corners over rows. */
+  overflow: clip;
 }
 
 .queue-item-row {
@@ -6278,6 +6328,133 @@ a:where(.anime-to-anime-anilist-link):visited {
   color: var(--text-muted);
 }
 
+.tier-divider, .tier-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+}
+.tier-form { flex-wrap: wrap; }
+.tier-editor { color-scheme: light; }
+[data-theme='dark'] .tier-editor { color-scheme: dark; }
+.tier-editor input:not([type='checkbox']) {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  max-width: 100%;
+}
+.tier-editor input::placeholder { color: var(--text-muted); }
+.tier-editor input:focus-visible { outline: 2px solid var(--accent); }
+.tier-editor input:disabled { color: var(--text-muted); }
+.tier-form input { width: 13em; }
+.tier-form input[type=number] { width: 6em; }
+.tier-add-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.tier-add-row > input { width: 100%; min-width: 0; }
+.tier-add-row label { display: flex; align-items: center; gap: 6px; }
+.tier-edit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(8em, 1fr);
+}
+.tier-edit-row > .btn { justify-self: end; min-width: 8em; }
+.tier-boundary {
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+.tier-boundary span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tier-boundary span:first-child { padding-right: 8px; text-align: right; }
+.tier-boundary span + span { padding-left: 8px; border-left: 1px solid var(--border-strong); }
+@media (max-width: 480px) {
+  .tier-add-row { gap: 4px; padding-inline: 0; }
+  .tier-add-row input[type=number] { width: 5em; }
+  .tier-add-row .btn { padding-inline: 8px; }
+  .tier-edit-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .tier-edit-row > .btn { grid-column: 2; grid-row: 1 / 3; }
+}
+.tier-divider {
+  justify-content: center;
+  gap: 0.35em;
+  border-bottom: 2px solid var(--text-muted);
+  background: var(--surface-2);
+  overflow-anchor: none;
+}
+.tier-divider strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tier-divider small { color: var(--text-muted); }
+.sort-version-ranking > .tier-divider {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.sort-version-ranking > .tier-divider::before,
+.sort-version-ranking > .tier-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.tier-divider + :is(.queue-item-row, .result-row) {
+  margin-top: 4px;
+}
+.tier-rank {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tier-rank small { font-weight: 400; }
+.sort-version-ranking-row .rank-num:has(.tier-rank) { min-width: 10ch; }
+.queue-item-row:has(> .rank > .tier-rank) {
+  grid-template-columns: 80px auto minmax(0, 1fr) auto auto;
+}
+.result-row .tier-rank small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.75;
+}
+@media (max-width: 600px) {
+  .tier-rank small { display: block; }
+  .queue-item-row:has(> .rank > .tier-rank) {
+    grid-template-columns: 42px auto minmax(0, 1fr) auto auto;
+  }
+  .sort-version-ranking-row .rank-num:has(.tier-rank) { min-width: 6ch; }
+}
+.result-list > .tier-divider,
+.queue-sublist-items > .tier-divider {
+  position: sticky;
+  top: calc(var(--app-banner-height, 0px) + var(--sorter-tabs-height, 0px));
+  z-index: 2;
+}
+.result-list > .tier-divider {
+  margin-inline: calc(-1 * var(--ranking-inset));
+}
+.queue-sublist-items > .tier-divider {
+  margin-inline: calc(-1 * var(--queue-inset));
+  --tier-arrow-inset: clamp(4px, 50% - 110px, 86px + var(--queue-inset));
+  padding-inline: calc(var(--tier-arrow-inset) + 50px);
+  min-height: 36px;
+}
+.queue-sublist-items .tier-arrows {
+  position: absolute;
+  right: var(--tier-arrow-inset);
+  padding-right: 0;
+}
+.queue-sublist-items .is-floating .tier-arrows { visibility: hidden; }
+.tier-arrows { margin-left: auto; padding-right: 78px; display: flex; gap: 2px; }
+
 .queue-item-row .actions {
   display: flex;
   align-items: center;
@@ -6286,7 +6463,8 @@ a:where(.anime-to-anime-anilist-link):visited {
 }
 
 /* Square glyph hit targets (ⓘ ↑ ↓ ✎ × ↻) on LIST rows. */
-.queue-item-row .actions .icon-btn:not(.icon-btn-text) {
+.queue-item-row .actions .icon-btn:not(.icon-btn-text),
+.tier-arrows .icon-btn {
   display: grid;
   place-items: center;
   box-sizing: border-box;
@@ -6464,7 +6642,7 @@ a:where(.anime-to-anime-anilist-link):visited {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: var(--ranking-inset);
 }
 .result-header h2 {
   margin: 0;
@@ -6489,6 +6667,10 @@ a:where(.anime-to-anime-anilist-link):visited {
   gap: 8px;
 }
 
+.page-section.result-ranking-panel {
+  --ranking-inset: 16px;
+  padding-inline: var(--ranking-inset);
+}
 .page-section.result-ranking-panel,
 .page-section.result-hidden-section {
   margin-bottom: 12px;
@@ -10202,12 +10384,19 @@ a:where(.anime-to-anime-anilist-link):visited {
   position: sticky;
   bottom: 12px;
   z-index: 2;
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-  width: fit-content;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  pointer-events: none;
   /* Negative margins cancel the padding so the resting layout matches no box. */
   margin: 12px auto -8px;
+}
+
+.bump-chart-generate-buttons {
+  grid-column: 2;
+  pointer-events: auto;
+  display: flex;
+  gap: 10px;
   padding: 8px 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -10216,7 +10405,31 @@ a:where(.anime-to-anime-anilist-link):visited {
     border-color 120ms ease;
 }
 
-.bump-chart-generate-row.is-floating {
+.bump-chart-tier-filter {
+  grid-column: 3;
+  justify-self: start;
+  margin-left: 10px;
+  color: var(--text-muted);
+  font-size: 0.875em;
+  cursor: pointer;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 680px) {
+  .bump-chart-tier-filter {
+    grid-column: 1 / -1;
+    justify-self: center;
+    margin: 4px 0 0;
+  }
+}
+
+.bump-chart-tier-filter input { margin: 0; cursor: pointer; }
+.bump-chart-tier-filter:is(:hover, :focus-within) { color: var(--text); }
+
+.bump-chart-generate-row.is-floating .bump-chart-generate-buttons {
   border-color: var(--border);
   background: var(--surface);
 }
@@ -10326,6 +10539,19 @@ a:where(.anime-to-anime-anilist-link):visited {
     var(--bump-label-width);
   min-height: 64px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.bump-chart-row.bump-chart-tier {
+  min-height: 29px;
+  align-items: center;
+  border-bottom: 3px solid var(--text-muted);
+}
+.bump-chart-tier-name {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding-left: 10px;
+  font-size: 13px;
+  font-weight: 800;
 }
 
 .bump-chart-grid--timeline .bump-chart-row {

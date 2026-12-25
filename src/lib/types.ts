@@ -43,6 +43,9 @@ export type ItemSource =
   | { kind: 'anilist-staff'; externalId: number };
 
 export interface Item {
+  /** Staging only, consumed when importing a completed CSV ranking. */
+  csvTier?: string;
+  csvCandidate?: true;
   id: ItemId;
   label: string;
   url?: string;
@@ -160,6 +163,9 @@ export interface AutoInsertFrame {
 
 /** Fields shared between MergeProgress and InsertionProgress. */
 interface SortProgressBase {
+  tiers?: import('./tiers').Tier[];
+  /** Ranked population before a temporary insertion or re-sort. */
+  tierOrder?: ItemId[];
   comparisons: number;
   done: boolean;
   hidden: ItemId[];
@@ -421,7 +427,7 @@ export interface CommaInLabelWarning {
  *     blob outright, whereas additive optional fields are forward- and
  *     backward-compatible.
  *
- * Loaders accept any version 1–5 but the upgrade path is shape-driven
+ * Loaders accept any version 1–6 but the upgrade path is shape-driven
  * and minimal: missing fields default-fill rather than getting
  * translated from their legacy names. See `upgradeProgress` in
  * storage.ts for the per-version acceptable-loss summary. On the next
@@ -430,13 +436,14 @@ export interface CommaInLabelWarning {
  * `versions` is likewise optional and additive (stays on v4). Older v4 files stored a
  * whole snapshot per version item; `normalizeSortVersions` repairs those on read.
  *
+ * v6: tiers in progress, undo or version history take precedence over v4/v5.
  * v5: same shape as v4 plus `unplacedIds` (candidates) on progress and/or versions.
  *     Written only when there are candidates (`saveFileVersion`); otherwise v4.
  *     Unlike the additive fields above, v4 builds would load these files and drop
  *     the candidates on their next save, so the bump makes them refuse instead.
  */
 export interface SaveFile {
-  version: 1 | 2 | 3 | 4 | 5;
+  version: 1 | 2 | 3 | 4 | 5 | 6;
   createdAt: string;
   items: Record<ItemId, Item>;
   progress: SortProgress;
@@ -462,6 +469,7 @@ export type StoredSortVersion = Omit<SortVersion, 'items'> & {
  * or on Save version; the newest may instead be `live`, tracking edits to the finished sort.
  */
 export interface SortVersion {
+  tiers?: import('./tiers').Tier[];
   id: string;
   createdAt: string;
   /** Best→worst. */

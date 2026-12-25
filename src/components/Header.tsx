@@ -270,7 +270,10 @@ export function Header({
   });
 
   useLayoutEffect(() => {
+    const wrap = tabsCardRef.current?.parentElement;
+    const shell = wrap?.closest<HTMLElement>('.app-shell');
     function measure(): void {
+      if (wrap) shell?.style.setProperty('--sorter-tabs-height', `${wrap.offsetHeight}px`);
       const card = tabsCardRef.current;
       const pill = pillRefs.current[activeTab];
       if (!card || !pill) return;
@@ -279,18 +282,20 @@ export function Header({
       setIndicator({ left: pill.offsetLeft, width: pill.offsetWidth });
     }
     measure();
-    const card = tabsCardRef.current;
-    if (!card || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(card);
-    return () => ro.disconnect();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    if (tabsCardRef.current) ro?.observe(tabsCardRef.current);
+    if (wrap) ro?.observe(wrap);
+    return () => {
+      ro?.disconnect();
+      shell?.style.removeProperty('--sorter-tabs-height');
+    };
   }, [activeTab]);
 
   // Keep the sticky tabs outside the short toolbar header; otherwise the
   // header's bottom edge pushes them away as soon as the toolbar scrolls out.
   return (
     <>
-      <div className="tabs-card-wrap">
+      <div className="tabs-card-wrap sorter-tabs">
         <div className="app-nav-links--tabs-row">
           <AppNavFab
             href={ANIME_TO_ANIME_HREF}
@@ -324,7 +329,7 @@ export function Header({
           ))}
         </div>
       </div>
-      <header className="header-toolbar">
+      <header className="header-toolbar sorter-toolbar">
         <div className="header-toolbar-left">
           <button
             className="toolbar-button"
@@ -336,6 +341,8 @@ export function Header({
           </button>
         </div>
         <div className="header-toolbar-stats">{statText}</div>
+      </header>
+      <div className="sorter-actions">
         <div className="header-toolbar-right">
           <button
             className={`toolbar-button${savedTick ? ' saved' : ''}`}
@@ -346,11 +353,11 @@ export function Header({
           >
             {savedTick ? (
               <>
-                <CheckIcon size={14} /> Saved
+                <CheckIcon size={14} /> <span className="action-label">Saved</span>
               </>
             ) : (
               <>
-                <FloppyIcon size={14} /> Save
+                <FloppyIcon size={14} /> <span className="action-label">Save</span>
               </>
             )}
           </button>
@@ -359,8 +366,9 @@ export function Header({
             onClick={onDownload}
             disabled={!hasState}
             title="Download active slot as a JSON file"
+            aria-label="Download"
           >
-            ⬇ Download
+            ⬇ <span className="action-label">Download</span>
           </button>
           <button
             className="toolbar-button gear"
@@ -419,7 +427,7 @@ export function Header({
             canViewVersions={hasVersions}
           />
         </div>
-      </header>
+      </div>
     </>
   );
 }

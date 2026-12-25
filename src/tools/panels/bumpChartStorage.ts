@@ -39,6 +39,7 @@ export type BumpChartColumnSnapshot = BumpChartSideSnapshot & {
 };
 
 export type BumpChartWorkspaceSnapshot = {
+  tierChangesOnly?: boolean;
   version: 2;
   view: 'staging' | 'chart';
   columns: BumpChartColumnSnapshot[];
@@ -135,6 +136,9 @@ function parseWorkspaceSnapshot(
       view: candidate.view!,
       columns: columns as BumpChartColumnSnapshot[],
       bestMatchByTitle: candidate.bestMatchByTitle !== false,
+      ...('tierChangesOnly' in candidate && candidate.tierChangesOnly === true
+        ? { tierChangesOnly: true }
+        : {}),
       lastImportTab: parseImportTab(candidate.lastImportTab),
     };
   }
@@ -151,6 +155,9 @@ function parseWorkspaceSnapshot(
         { ...after, id: 'current', kind: 'current' },
       ],
       bestMatchByTitle: candidate.bestMatchByTitle !== false,
+      ...('tierChangesOnly' in candidate && candidate.tierChangesOnly === true
+        ? { tierChangesOnly: true }
+        : {}),
       lastImportTab: parseImportTab(candidate.lastImportTab),
     };
   }

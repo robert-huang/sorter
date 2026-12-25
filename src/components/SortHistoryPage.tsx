@@ -105,6 +105,7 @@ function stagedFromRankingImport(imp: SlotRankingImport): StagedSource | null {
     imp.items,
     createdAt,
     (imp.unplacedItems ?? []).filter(({ id }) => !rankedIds.has(id)),
+    imp.tiers,
   );
   if (!ranked) return null;
   const snapshot = { ...ranked, ...withSortVersionName(imp.versionName) };
@@ -247,6 +248,7 @@ const VERSION_COUNT_SYMBOLS: Readonly<
   removed: { badge: "REMOVED" },
   unplaced: { badge: "CANDIDATE" },
   placed: { badge: "PLACED" },
+  tier: { badge: "TIER" },
   renamed: { badge: "RENAMED" },
 };
 

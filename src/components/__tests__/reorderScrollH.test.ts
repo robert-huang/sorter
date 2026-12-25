@@ -150,7 +150,7 @@ describe('reorderKeepingControlPosition', () => {
     expect(target.style.transform).toBe('');
   });
 
-  it('settles an interrupted transition without losing the pointer anchor', () => {
+  it.each(['before first frame', 'mid-animation'])('keeps the pointer anchor when interrupted %s', (timing) => {
     const container = document.createElement('div');
     const source = document.createElement('div');
     const target = document.createElement('div');
@@ -197,10 +197,12 @@ describe('reorderKeepingControlPosition', () => {
       },
       { direction: 1 },
     );
-    runFrame(1, 0);
-    runFrame(2, 80);
-    expect(scrolledTop).toBeGreaterThan(0);
-    expect(scrolledTop).toBeLessThan(50);
+    if (timing === 'mid-animation') {
+      runFrame(1, 0);
+      runFrame(2, 80);
+      expect(scrolledTop).toBeGreaterThan(0);
+      expect(scrolledTop).toBeLessThan(50);
+    }
 
     reorderKeepingControlPosition(control, vi.fn());
 

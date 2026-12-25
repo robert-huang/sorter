@@ -36,12 +36,13 @@ describe('peekImportFileKind', () => {
     expect(peekImportFileKind('not json')).toBeNull();
   });
 
-  it('accepts v5 and reports a newer save version separately', () => {
+  it('accepts v5 and v6 and reports a newer save version separately', () => {
     const save = (version: number) => JSON.stringify({ version, items: {}, progress: {} });
     expect(peekImportFileKind(save(5))).toBe('single-slot');
-    expect(peekImportFileKind(save(6))).toBeNull();
-    expect(peekNewerSaveFileVersion(save(6))).toBe(6);
+    expect(peekImportFileKind(save(6))).toBe('single-slot');
+    expect(peekImportFileKind(save(7))).toBeNull();
+    expect(peekNewerSaveFileVersion(save(7))).toBe(7);
     expect(peekNewerSaveFileVersion(save(5))).toBeNull();
-    expect(peekNewerSaveFileVersion('{"version":6}')).toBeNull();
+    expect(peekNewerSaveFileVersion('{"version":7}')).toBeNull();
   });
 });

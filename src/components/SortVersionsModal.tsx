@@ -9,6 +9,9 @@ import {
 } from '../lib/sortVersions';
 import type { SortVersion } from '../lib/types';
 import { Modal } from './Modal';
+import { tierMap } from '../lib/tiers';
+import { tierRows } from './TierEditor';
+import { useRankLabel } from './TierRankSetting';
 interface Props {
   /** Oldest first, as stored. */
   versions: readonly SortVersion[];
@@ -53,18 +56,22 @@ export function VersionRanking({
         removedCandidates: diff.unplacedRemoved,
       };
     }, [prev, version, mode]);
+  const old = tierMap(prev?.rankedIds ?? [], prev?.tiers);
+  const current = tierMap(version.rankedIds, version.tiers);
+  const rankLabel = useRankLabel(version.tiers);
   const candidates = version.unplacedIds ?? [];
   return (
     <>
     <ol className="sort-version-ranking">
-      {version.rankedIds.map((id, i) => {
+      {tierRows(version.rankedIds.map((id, i) => {
         const isNew = prev !== null && added.has(id);
         const change = rankChangeLabel(moves.get(id), isNew);
         const delta = moves.get(id) ?? 0;
         return (
           <li key={id} className="sort-version-ranking-row">
-            <span className="rank-num">{i + 1}</span>
+            <span className="rank-num">{rankLabel(i)}</span>
             <span className="sort-version-ranking-label">{version.items[id]?.label ?? id}</span>
+            {old.has(id)&&current.has(id)&&old.get(id)?.label!==current.get(id)?.label&&<span>{old.get(id)?.label} → {current.get(id)?.label}</span>}
             {change && (
               <span
                 className={`sort-version-change${delta > 0 ? ' up' : ''}${delta < 0 ? ' down' : ''}${isNew ? ' new' : ''}${delta && !movers.has(id) ? ' is-shift' : ''}`}
@@ -88,7 +95,7 @@ export function VersionRanking({
             )}
           </li>
         );
-      })}
+      }), version.tiers, undefined, 'results')}
     </ol>
     {candidates.length > 0 && (
       <ul className="sort-version-candidates" aria-label="Candidates in this version">

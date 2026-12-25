@@ -338,11 +338,14 @@ export function getPeekLeftOverflowCount(
 // ---------- snapshot / restore ----------
 
 export function snapshotProgress(state: SortState): SortProgress {
-  return byEngine<SortProgress>(state, {
+  const snap = byEngine<SortProgress>(state, {
     merge: (s) => merge.snapshotProgress(s),
     insertion: (s) => insertion.snapshotProgress(s),
     confirmation: (s) => confirmation.snapshotProgress(s),
   });
+  return state.tiers
+    ? { ...snap, tiers: state.tiers, ...(state.tierOrder ? { tierOrder: state.tierOrder } : {}) }
+    : snap;
 }
 
 /** True when two undo frames carry identical engine progress. */
@@ -350,6 +353,7 @@ export function undoSnapshotsEqual(
   a: SortProgress,
   b: SortProgress,
 ): boolean {
+  if (JSON.stringify(a.tiers) !== JSON.stringify(b.tiers)) return false;
   if (a.engine !== b.engine) return false;
   if (a.comparisons !== b.comparisons || a.done !== b.done) return false;
   if (a.engine === 'confirmation') {
@@ -740,6 +744,7 @@ export function rewriteIdInProgress(
   if (oldId === newId) return progress;
   const mapId = (id: ItemId): ItemId => (id === oldId ? newId : id);
   const mapArr = (ids: ItemId[]): ItemId[] => ids.map(mapId);
+  if (progress.tierOrder) progress = { ...progress, tierOrder: mapArr(progress.tierOrder) };
   if (progress.section) {
     const s = progress.section;
     progress = {
@@ -1294,6 +1299,7 @@ function finalizeEngineCompletion(state: SortState): SortState {
       ? completedState.sorted.slice()
       : completedState.confirmed.slice();
   const mergeState: MergeState = {
+    ...(completedState.tiers ? { tiers: completedState.tiers } : {}),
     engine: 'merge',
     queue: [ranking],
     current: null,

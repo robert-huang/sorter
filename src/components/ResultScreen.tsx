@@ -19,11 +19,14 @@ import {
 import { AddItemsModal } from './AddItemsModal';
 import { CopyIcon, DownloadIcon } from './icons';
 import { ItemThumb } from './ItemThumb';
+import { TierEditor, tierRows, type TierEdit } from './TierEditor';
+import { useRankLabel } from './TierRankSetting';
 import { ShareLinkModal } from './ShareLinkModal';
 import { SortVersionsModal } from './SortVersionsModal';
 
 interface Props {
   state: SortState;
+  onTierEdit?: TierEdit;
   /** Bumps when the AniList source DB changes (import, pull, etc.). */
   dbSyncRevision: number;
   /**
@@ -97,8 +100,20 @@ interface Props {
 }
 
 
+import { tierMap, type Tier } from '../lib/tiers';
+function groupedText(rows: string[], tiers?: Tier[], md = false) {
+  if (!tiers) return rows.join('\n');
+  let at = 0;
+  return tiers
+    .map((t) => {
+      const group = rows.slice(at, at + t.count);
+      at += t.count;
+      return [md ? `## ${t.label}` : t.label, ...group].join('\n');
+    })
+    .join('\n\n');
+}
 /** Ranked rows, then candidate rows marked by a fourth `candidate` cell. */
-export function buildCsv(items: Item[], candidates: readonly Item[] = []): string {
+export function buildCsv(items: Item[], candidates: readonly Item[] = [], tiers?: Tier[]): string {
   const escape = (v: string | undefined): string => {
     if (v === undefined) return '';
     if (/[",\n]/.test(v)) {
@@ -107,19 +122,40 @@ export function buildCsv(items: Item[], candidates: readonly Item[] = []): strin
     return v;
   };
   const row = (it: Item): string => `${escape(it.label)},${escape(it.url)},${escape(it.imageUrl)}`;
+  if (tiers) {
+    const map = tierMap(
+      items.map((i) => i.id),
+      tiers,
+    );
+    return [
+      ...items.map((i) => `${row(i)},,${escape(map.get(i.id)?.label)}`),
+      ...candidates.map((i) => `${row(i)},candidate,`),
+    ].join('\n');
+  }
   return [...items.map(row), ...candidates.map((it) => `${row(it)},candidate`)].join('\n');
 }
 
 /** The ranking as a numbered Markdown list, then any candidates as a bulleted section. */
-export function buildMarkdown(items: Item[], candidates: readonly Item[] = []): string {
-  const ranked = items.map((it, i) => `${i + 1}. ${it.label}`).join('\n');
+export function buildMarkdown(
+  items: Item[],
+  candidates: readonly Item[] = [],
+  tiers?: Tier[],
+): string {
+  const ranked = groupedText(
+    items.map((it, i) => `${i + 1}. ${it.label}`),
+    tiers,
+    true,
+  );
   if (candidates.length === 0) return ranked;
   return `${ranked}\n\n**Candidates**\n${candidates.map((it) => `- ${it.label}`).join('\n')}`;
 }
 
 /** One label per line, then any candidates under a "Candidates" line. */
-export function buildText(items: Item[], candidates: readonly Item[] = []): string {
-  const ranked = items.map((it) => it.label).join('\n');
+export function buildText(items: Item[], candidates: readonly Item[] = [], tiers?: Tier[]): string {
+  const ranked = groupedText(
+    items.map((it) => it.label),
+    tiers,
+  );
   if (candidates.length === 0) return ranked;
   return `${ranked}\n\nCandidates\n${candidates.map((it) => it.label).join('\n')}`;
 }
@@ -165,6 +201,7 @@ function CopyButton({
 }
 
 export function ResultScreen({
+  onTierEdit,
   state,
   slotName,
   slotId,
@@ -199,29 +236,23 @@ export function ResultScreen({
   const [sectionOpen, setSectionOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const rankLabel = useRankLabel(state.tiers);
 
   // existingIds powers AddItemsModal de-dup hints. Only ids in ranking
   // slots / in-flight inserts count — not stale catalog leftovers.
   const existingIds = useMemo(() => activeRankingIds(state), [state]);
   const hiddenRestoreIds = useMemo(() => hiddenSortIds(state), [state]);
   const rankingSlots = useMemo(() => rankingSlotIds(state), [state]);
-  const unplaced = useMemo(
-    () => unplacedIdsOf(state).map((id) => state.items[id]!),
-    [state],
-  );
+  const unplaced = useMemo(() => unplacedIdsOf(state).map((id) => state.items[id]!), [state]);
 
   if (!state.done) {
     return (
       <div className="page">
         <div className="page-section" style={{ textAlign: 'center' }}>
-          <h2>
-            {state.section
-              ? sectionResortLabel(state.section)
-              : 'Sort not finished yet'}
-          </h2>
+          <h2>{state.section ? sectionResortLabel(state.section) : 'Sort not finished yet'}</h2>
           <p style={{ color: 'var(--text-muted)' }}>
-            ~{comparisonsRemaining(state)} comparisons left · {state.comparisons}{' '}
-            comparison{state.comparisons === 1 ? '' : 's'} made
+            ~{comparisonsRemaining(state)} comparisons left · {state.comparisons} comparison
+            {state.comparisons === 1 ? '' : 's'} made
           </p>
           {state.section && onCancelSectionResort && (
             <button className="btn" onClick={onCancelSectionResort}>
@@ -238,9 +269,9 @@ export function ResultScreen({
     .filter(Boolean);
   const hiddenIds = state.hidden;
 
-  const md = buildMarkdown(ranking, unplaced);
-  const txt = buildText(ranking, unplaced);
-  const csv = buildCsv(ranking, unplaced);
+  const md = buildMarkdown(ranking, unplaced, state.tiers);
+  const txt = buildText(ranking, unplaced, state.tiers);
+  const csv = buildCsv(ranking, unplaced, state.tiers);
 
   async function copy(value: string, label: 'csv' | 'md' | 'txt'): Promise<void> {
     try {
@@ -260,9 +291,7 @@ export function ResultScreen({
           <div className="result-export">
             <button
               className="btn result-export-btn"
-              onClick={() =>
-                downloadText(csv, `sorter-ranking.csv`, 'text/csv')
-              }
+              onClick={() => downloadText(csv, `sorter-ranking.csv`, 'text/csv')}
               aria-label="Download CSV"
               title="Download CSV"
             >
@@ -317,25 +346,25 @@ export function ResultScreen({
           </div>
         </div>
         <ol className="result-list">
-          {ranking.map((it, i) => (
-            <li key={it.id} className="result-row">
-              <div className="rank-num">{i + 1}</div>
-              <ItemThumb item={it} as="div" className="image-wrap" />
-              <div className="label-cell">{it.label}</div>
-              <div>
-                {it.url && (
-                  <a
-                    href={it.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={it.url}
-                  >
-                    🔗
-                  </a>
-                )}
-              </div>
-            </li>
-          ))}
+          {tierRows(
+            ranking.map((it, i) => (
+              <li key={it.id} className="result-row">
+                <div className="rank-num">{rankLabel(i)}</div>
+                <ItemThumb item={it} as="div" className="image-wrap" />
+                <div className="label-cell">{it.label}</div>
+                <div>
+                  {it.url && (
+                    <a href={it.url} target="_blank" rel="noopener noreferrer" title={it.url}>
+                      🔗
+                    </a>
+                  )}
+                </div>
+              </li>
+            )),
+            state.tiers,
+            undefined,
+            'results',
+          )}
         </ol>
       </div>
 
@@ -387,10 +416,7 @@ export function ResultScreen({
 
       {hiddenIds.length > 0 && (
         <div className="page-section result-hidden-section">
-          <button
-            className="result-hidden-toggle"
-            onClick={() => setShowHidden((v) => !v)}
-          >
+          <button className="result-hidden-toggle" onClick={() => setShowHidden((v) => !v)}>
             {showHidden ? '▾' : '▸'} {hiddenIds.length} item
             {hiddenIds.length === 1 ? '' : 's'} removed during sorting
           </button>
@@ -406,15 +432,8 @@ export function ResultScreen({
                     <div className="rank-num" style={{ color: 'var(--text-faint)' }}>
                       —
                     </div>
-                    <ItemThumb
-                      item={item ?? { id, label }}
-                      as="div"
-                      className="image-wrap"
-                    />
-                    <div
-                      className="label-cell"
-                      style={{ textDecoration: 'line-through' }}
-                    >
+                    <ItemThumb item={item ?? { id, label }} as="div" className="image-wrap" />
+                    <div className="label-cell" style={{ textDecoration: 'line-through' }}>
                       {label}
                       {!canRestore && (
                         <span style={{ color: 'var(--text-faint)' }}>
@@ -427,13 +446,9 @@ export function ResultScreen({
                       {canRestore && (
                         <button
                           className="btn"
-                          onClick={() =>
-                            inRanking ? onUnhide(id) : onRestoreHidden(id)
-                          }
+                          onClick={() => (inRanking ? onUnhide(id) : onRestoreHidden(id))}
                           title={
-                            inRanking
-                              ? 'Show in final ranking again'
-                              : 'Queue for sorting again'
+                            inRanking ? 'Show in final ranking again' : 'Queue for sorting again'
                           }
                         >
                           Restore
@@ -442,11 +457,7 @@ export function ResultScreen({
                       <button
                         className="btn danger"
                         onClick={() => onForgetHidden(id)}
-                        title={
-                          inRanking
-                            ? 'Remove from the sort entirely'
-                            : 'Clear from hidden'
-                        }
+                        title={inRanking ? 'Remove from the sort entirely' : 'Clear from hidden'}
                       >
                         Dismiss
                       </button>
@@ -473,6 +484,12 @@ export function ResultScreen({
             Re-sort a section
           </button>
         )}
+        <TierEditor
+          tiers={state.tiers}
+          ids={ranking.map((i) => i.id)}
+          items={state.items}
+          onEdit={onTierEdit}
+        />
         {onMoveToUnplaced && (
           <button
             className="btn"
@@ -560,6 +577,7 @@ export function ResultScreen({
       )}
       {shareOpen && (
         <ShareLinkModal
+          tiers={state.tiers}
           ranking={ranking}
           candidates={unplaced}
           slotName={slotName}

@@ -1,5 +1,9 @@
+import { boundaryAt, dividerMove, type Tier } from '../lib/tiers';
+import { TierEditor, tierRows, type TierEdit } from './TierEditor';
+import { useRankLabel } from './TierRankSetting';
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -88,12 +92,26 @@ function completedRankingIds(state: SortState): string[] {
   return state.queue[0];
 }
 
+function ListTierEditor({ state, onTierEdit }: Pick<Props, 'state' | 'onTierEdit'>) {
+  if (!state.done || !onTierEdit) return null;
+  return (
+    <TierEditor
+      tiers={state.tiers}
+      ids={getRanking(state)}
+      items={state.items}
+      onEdit={onTierEdit}
+    />
+  );
+}
+
 /**
  * Unified LIST view for a finished sort — same label, help text, and row
  * actions (↑/↓, ↻, ×) whether the slot finished on merge or insertion.
  */
 function CompletedRankingSection({
-  rankedIds,
+  tiers,
+  onTierEdit,
+  rankedIds: allIds,
   items,
   hidden,
   onHide,
@@ -103,6 +121,8 @@ function CompletedRankingSection({
   onReturnToPending,
 }: {
   rankedIds: string[];
+  tiers?: Tier[];
+  onTierEdit?: TierEdit;
   items: Record<string, Item>;
   hidden: Set<string>;
   onHide: HideItemHandler;
@@ -111,6 +131,32 @@ function CompletedRankingSection({
   onReorder: (itemIndex: number, dir: -1 | 1) => void;
   onReturnToPending: (id: string) => void;
 }) {
+  const rankedIds = tiers ? allIds.filter((id) => !hidden.has(id)) : allIds;
+  const rankLabel = useRankLabel(tiers);
+  const listRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list || !tiers) return;
+    // The first row stays in normal flow while its divider sticks. Compare
+    // layout offsets so reorder animations don't change the threshold.
+    const dividers = list.querySelectorAll<HTMLElement>('.tier-divider');
+    const update = () => {
+      dividers.forEach((divider) => {
+        const row = divider.nextElementSibling;
+        const floating = row instanceof HTMLElement && row.classList.contains('queue-item-row')
+          && divider.offsetTop + divider.offsetHeight >= row.offsetTop + row.offsetHeight;
+        divider.classList.toggle('is-floating', floating);
+      });
+    };
+    update();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(list);
+    window.addEventListener('scroll', update, { passive: true });
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('scroll', update);
+    };
+  }, [tiers, allIds, hidden]);
   return (
     <>
       <div className="list-section-label">
@@ -123,85 +169,87 @@ function CompletedRankingSection({
           marginTop: 0,
         }}
       >
-        Nudge an item with{' '} <strong>↑ / ↓</strong>, pull it back to re-insert with{' '}
+        Nudge an item with <strong>↑ / ↓</strong>, pull it back to re-insert with{' '}
         <strong>↻</strong>, or <strong>× Remove</strong> to drop it from the rank.
       </p>
       <div className="queue-sublist">
-        <div className="queue-sublist-items">
-          {rankedIds.map((id, ii) => {
-            const item = items[id];
-            if (!item) return null;
-            const isHidden = hidden.has(id);
-            return (
-              <div
-                key={id}
-                className={`queue-item-row ${isHidden ? 'hidden' : ''}`}
-              >
-                <span className="rank">{ii + 1}.</span>
-                <Thumb item={item} />
-                <span className="label-cell" title={item.label}>
-                  {item.label}
-                </span>
-                <span className="actions">
-                  <ItemRowActions
-                    item={item}
-                    variant="row"
-                    onEdit={onEdit}
-                    reorder={
-                      !isHidden && rankedIds.length > 1 ? (
-                        <>
-                          <button
-                            className="icon-btn"
-                            onClick={(event) =>
-                              reorderFromControl(event, -1, () =>
-                                onReorder(ii, -1),
-                              )
-                            }
-                            disabled={ii === 0}
-                            title="Nudge up"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            className="icon-btn"
-                            onClick={(event) =>
-                              reorderFromControl(event, 1, () =>
-                                onReorder(ii, 1),
-                              )
-                            }
-                            disabled={ii === rankedIds.length - 1}
-                            title="Nudge down"
-                          >
-                            ↓
-                          </button>
-                          <button
-                            className="icon-btn"
-                            onClick={() => onReturnToPending(id)}
-                            title="Pull this item back out and re-insert it (fresh binary search)"
-                          >
-                            <CircularArrowGlyph />
-                          </button>
-                        </>
-                      ) : null
-                    }
-                    trailing={
-                      <HideOrRestoreButton
-                        id={id}
-                        isHidden={isHidden}
-                        allowRestore
-                        onHide={onHide}
-                        onUnhide={onUnhide}
-                      />
-                    }
-                  />
-                </span>
-              </div>
-            );
-          })}
+        <div className="queue-sublist-items" ref={listRef}>
+          {tierRows(
+            rankedIds.map((id, ii) => {
+              const boundary = (dir: -1 | 1) => (tiers ? boundaryAt(tiers, ii, dir) : -1);
+              const nudge = (dir: -1 | 1) => {
+                const index = boundary(dir);
+                if (index > 0 && tiers && onTierEdit)
+                  onTierEdit(dividerMove(tiers, index, dir === 1 ? -1 : 1), rankedIds);
+                else if (allIds.length !== rankedIds.length && onTierEdit) {
+                  const order = rankedIds.slice();
+                  [order[ii], order[ii + dir]] = [order[ii + dir]!, order[ii]!];
+                  onTierEdit(tiers, order);
+                } else onReorder(ii, dir);
+              };
+              const item = items[id];
+              if (!item) return null;
+              const isHidden = hidden.has(id);
+              return (
+                <div key={id} className={`queue-item-row ${isHidden ? 'hidden' : ''}`}>
+                  <span className="rank">{rankLabel(ii, '.')}</span>
+                  <Thumb item={item} />
+                  <span className="label-cell" title={item.label}>
+                    {item.label}
+                  </span>
+                  <span className="actions">
+                    <ItemRowActions
+                      item={item}
+                      variant="row"
+                      onEdit={onEdit}
+                      reorder={
+                        !isHidden && (rankedIds.length > 1 || (tiers?.length ?? 0) > 1) ? (
+                          <>
+                            <button
+                              className="icon-btn"
+                              onClick={(event) => reorderFromControl(event, -1, () => nudge(-1))}
+                              disabled={ii === 0 && boundary(-1) < 0}
+                              title="Nudge up"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              className="icon-btn"
+                              onClick={(event) => reorderFromControl(event, 1, () => nudge(1))}
+                              disabled={ii === rankedIds.length - 1 && boundary(1) < 0}
+                              title="Nudge down"
+                            >
+                              ↓
+                            </button>
+                            <button
+                              className="icon-btn"
+                              onClick={() => onReturnToPending(id)}
+                              title="Pull this item back out and re-insert it (fresh binary search)"
+                            >
+                              <CircularArrowGlyph />
+                            </button>
+                          </>
+                        ) : null
+                      }
+                      trailing={
+                        <HideOrRestoreButton
+                          id={id}
+                          isHidden={isHidden}
+                          allowRestore
+                          onHide={onHide}
+                          onUnhide={onUnhide}
+                        />
+                      }
+                    />
+                  </span>
+                </div>
+              );
+            }),
+            tiers,
+            (next) => onTierEdit?.(next, rankedIds),
+          )}
           {rankedIds.length === 0 && (
-            <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-              (no sorted items yet)
-            </div>
+            <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>(no sorted items yet)</div>
           )}
         </div>
       </div>
@@ -408,6 +456,7 @@ function HiddenItemsSection({
 }
 
 interface Props {
+  onTierEdit?: TierEdit;
   state: SortState;
   /** Bumps when the AniList source DB changes (import, pull, etc.). */
   dbSyncRevision: number;
@@ -419,11 +468,7 @@ interface Props {
   onUnhide: (id: string) => void;
   onReorder: (queueIndex: number, itemIndex: number, dir: -1 | 1) => void;
   /** Merge-only: nudge an item within one slice of the in-flight merge frame. */
-  onReorderInCurrentMerge: (
-    slice: CurrentMergeSlice,
-    itemIndex: number,
-    dir: -1 | 1,
-  ) => void;
+  onReorderInCurrentMerge: (slice: CurrentMergeSlice, itemIndex: number, dir: -1 | 1) => void;
   /**
    * Merge-only: swap two absolute positions in the active insert target
    * (the "insert-into" list during auto- or manual-insert). Cancels and
@@ -1419,6 +1464,7 @@ export function ListScreen(props: Props) {
 // ============================================================================
 
 function MergeListView({
+  onTierEdit,
   state,
   slotId,
   dbSyncRevision,
@@ -1454,7 +1500,7 @@ function MergeListView({
   // edit open and another autosave/restore changes the underlying
   // dict.
   const [editingId, setEditingId] = useState<string | null>(null);
-  const editingItem = editingId ? state.items[editingId] ?? null : null;
+  const editingItem = editingId ? (state.items[editingId] ?? null) : null;
   const openEdit = (it: Item) => setEditingId(it.id);
   const hidden = useMemo(() => new Set(state.hidden), [state.hidden]);
   const existingIds = useMemo(() => activeRankingIds(state), [state]);
@@ -1533,6 +1579,8 @@ function MergeListView({
 
       {state.done ? (
         <CompletedRankingSection
+          tiers={state.tiers}
+          onTierEdit={onTierEdit}
           rankedIds={completedRankingIds(state)}
           items={state.items}
           hidden={hidden}
@@ -1575,9 +1623,7 @@ function MergeListView({
 
       {state.toBeInserted.length > 0 && (
         <div className="list-to-be-inserted">
-          <div className="list-section-label">
-            To be inserted ({state.toBeInserted.length})
-          </div>
+          <div className="list-section-label">To be inserted ({state.toBeInserted.length})</div>
           <p
             style={{
               fontSize: 13,
@@ -1585,32 +1631,24 @@ function MergeListView({
               marginTop: 0,
             }}
           >
-            These items are queued for binary insertion into the ranking.
-            Use <strong>× Remove</strong> to move them back to Hidden
-            items.
+            These items are queued for binary insertion into the ranking. Use{' '}
+            <strong>× Remove</strong> to move them back to Hidden items.
           </p>
           {state.toBeInserted.map((id) => {
             const item = state.items[id];
             if (!item) return null;
             const queued = state.pendingManualInserts.includes(id);
-            const inserting =
-              state.currentManualInsert?.insertingId === id;
+            const inserting = state.currentManualInsert?.insertingId === id;
             return (
               <div key={id} className="queue-item-row">
                 <Thumb item={item} />
                 <span className="label-cell" title={item.label}>
                   {item.label}
                   {inserting && (
-                    <span style={{ color: 'var(--text-faint)' }}>
-                      {' '}
-                      · inserting now
-                    </span>
+                    <span style={{ color: 'var(--text-faint)' }}> · inserting now</span>
                   )}
                   {queued && !inserting && (
-                    <span style={{ color: 'var(--text-faint)' }}>
-                      {' '}
-                      · queued for insertion
-                    </span>
+                    <span style={{ color: 'var(--text-faint)' }}> · queued for insertion</span>
                   )}
                 </span>
                 <span className="actions">
@@ -1622,9 +1660,7 @@ function MergeListView({
                       <button
                         className="icon-btn danger"
                         onClick={() => onHide(id)}
-                        onContextMenu={(event) =>
-                          hideUnrankedOnContextMenu(event, id, onHide)
-                        }
+                        onContextMenu={(event) => hideUnrankedOnContextMenu(event, id, onHide)}
                         title={REMOVE_ITEM_TOOLTIP}
                         aria-label={`Remove ${item.label}`}
                       >
@@ -1653,6 +1689,7 @@ function MergeListView({
             Re-sort a section
           </button>
         )}
+        <ListTierEditor state={state} onTierEdit={onTierEdit} />
         {state.done && onMoveToUnplaced && (
           <button
             className="btn"
@@ -1963,6 +2000,7 @@ function SublistView({
 // ============================================================================
 
 function ConfirmationListView({
+  onTierEdit,
   state,
   slotId,
   dbSyncRevision,
@@ -1977,7 +2015,7 @@ function ConfirmationListView({
 }: Props & { state: ConfirmationState }) {
   const [addOpen, setAddOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const editingItem = editingId ? state.items[editingId] ?? null : null;
+  const editingItem = editingId ? (state.items[editingId] ?? null) : null;
   const openEdit = (it: Item) => setEditingId(it.id);
   const hidden = useMemo(() => new Set(state.hidden), [state.hidden]);
   const otherIds = useMemo(() => {
@@ -2001,13 +2039,13 @@ function ConfirmationListView({
           onOpenEdit={openEdit}
           onHideRemaining={onHide}
           onHideTarget={onHide}
-          onReorderTarget={(indexA, indexB) =>
-            onReorderInSorted(indexA, indexB > indexA ? 1 : -1)
-          }
+          onReorderTarget={(indexA, indexB) => onReorderInSorted(indexA, indexB > indexA ? 1 : -1)}
           onReturnTargetToPending={onReturnToPending}
         />
       )}
       <CompletedRankingSection
+        tiers={state.tiers}
+        onTierEdit={onTierEdit}
         rankedIds={state.confirmed}
         items={state.items}
         hidden={hidden}
@@ -2040,9 +2078,7 @@ function ConfirmationListView({
                       {item.label}
                     </span>
                     <span className="actions">
-                      {isCurrent && (
-                        <span className="list-merge-context-tag">current</span>
-                      )}
+                      {isCurrent && <span className="list-merge-context-tag">current</span>}
                     </span>
                   </div>
                 );
@@ -2055,6 +2091,7 @@ function ConfirmationListView({
         <button type="button" className="btn" onClick={() => setAddOpen(true)}>
           + Add item(s)
         </button>
+        <ListTierEditor state={state} onTierEdit={onTierEdit} />
       </div>
 
       {addOpen && (
@@ -2285,6 +2322,7 @@ function InsertionPendingGroupView({
 }
 
 function InsertionListView({
+  onTierEdit,
   state,
   slotId,
   dbSyncRevision,
@@ -2301,7 +2339,7 @@ function InsertionListView({
   // See MergeListView's editingId comment — we track by id so the modal
   // re-reads from the (potentially-updated) items dict.
   const [editingId, setEditingId] = useState<string | null>(null);
-  const editingItem = editingId ? state.items[editingId] ?? null : null;
+  const editingItem = editingId ? (state.items[editingId] ?? null) : null;
   const openEdit = (it: Item) => setEditingId(it.id);
   const hidden = useMemo(() => new Set(state.hidden), [state.hidden]);
   const existingIds = useMemo(() => activeRankingIds(state), [state]);
@@ -2318,18 +2356,10 @@ function InsertionListView({
   const insertingId = state.current?.insertingId;
   const fromSublists = insertionSortFromSublists(state.pendingRunIds);
   const pendingGroups = useMemo(
-    () =>
-      groupInsertionPending(
-        state.pending,
-        state.pendingRunIds,
-        state.activeRunId,
-      ),
+    () => groupInsertionPending(state.pending, state.pendingRunIds, state.activeRunId),
     [state.pending, state.pendingRunIds, state.activeRunId],
   );
-  const pendingEpisodeCount = pendingGroups.reduce(
-    (count, group) => count + group.ids.length,
-    0,
-  );
+  const pendingEpisodeCount = pendingGroups.reduce((count, group) => count + group.ids.length, 0);
 
   return (
     <>
@@ -2339,15 +2369,15 @@ function InsertionListView({
           onOpenEdit={openEdit}
           onHideRemaining={onHide}
           onHideTarget={onHide}
-          onReorderTarget={(indexA, indexB) =>
-            onReorderInSorted(indexA, indexB > indexA ? 1 : -1)
-          }
+          onReorderTarget={(indexA, indexB) => onReorderInSorted(indexA, indexB > indexA ? 1 : -1)}
           onReturnTargetToPending={onReturnToPending}
         />
       )}
 
       {state.done ? (
         <CompletedRankingSection
+          tiers={state.tiers}
+          onTierEdit={onTierEdit}
           rankedIds={completedRankingIds(state)}
           items={state.items}
           hidden={hidden}
@@ -2373,20 +2403,18 @@ function InsertionListView({
           >
             {fromSublists ? (
               <>
-                The first pre-ranked sublist, frozen best→worst. Other
-                sublists wait in the queue below and binary-insert one sublist at
-                a time. You can still nudge with <strong>↑ / ↓</strong>,
-                re-insert with <strong>↻</strong>, or <strong>× Remove</strong>{' '}
-                any row.
+                The first pre-ranked sublist, frozen best→worst. Other sublists wait in the queue
+                below and binary-insert one sublist at a time. You can still nudge with{' '}
+                <strong>↑ / ↓</strong>, re-insert with <strong>↻</strong>, or{' '}
+                <strong>× Remove</strong> any row.
               </>
             ) : (
               <>
-                The ranking locked in so far, best to worst — items
-                binary-insert into this list one at a time. You can nudge an
-                item with <strong>↑ / ↓</strong> or pull it back to re-insert
-                with <strong>↻</strong> — both cancel and restart the current
-                insert, costing up to ⌈log₂(N+1)⌉ extra comparisons. Use{' '}
-                <strong>× Remove</strong> to drop an item from the rank.
+                The ranking locked in so far, best to worst — items binary-insert into this list one
+                at a time. You can nudge an item with <strong>↑ / ↓</strong> or pull it back to
+                re-insert with <strong>↻</strong> — both cancel and restart the current insert,
+                costing up to ⌈log₂(N+1)⌉ extra comparisons. Use <strong>× Remove</strong> to drop
+                an item from the rank.
               </>
             )}
           </p>
@@ -2397,10 +2425,7 @@ function InsertionListView({
                 if (!item) return null;
                 const isHidden = hidden.has(id);
                 return (
-                  <div
-                    key={id}
-                    className={`queue-item-row ${isHidden ? 'hidden' : ''}`}
-                  >
+                  <div key={id} className={`queue-item-row ${isHidden ? 'hidden' : ''}`}>
                     <span className="rank">{ii + 1}.</span>
                     <Thumb item={item} />
                     <span className="label-cell" title={item.label}>
@@ -2417,9 +2442,7 @@ function InsertionListView({
                               <button
                                 className="icon-btn"
                                 onClick={(event) =>
-                                  reorderFromControl(event, -1, () =>
-                                    onReorderInSorted(ii, -1),
-                                  )
+                                  reorderFromControl(event, -1, () => onReorderInSorted(ii, -1))
                                 }
                                 disabled={ii === 0}
                                 title="Nudge up (cancels and restarts the current insert)"
@@ -2429,9 +2452,7 @@ function InsertionListView({
                               <button
                                 className="icon-btn"
                                 onClick={(event) =>
-                                  reorderFromControl(event, 1, () =>
-                                    onReorderInSorted(ii, 1),
-                                  )
+                                  reorderFromControl(event, 1, () => onReorderInSorted(ii, 1))
                                 }
                                 disabled={ii === state.sorted.length - 1}
                                 title="Nudge down (cancels and restarts the current insert)"
@@ -2478,9 +2499,7 @@ function InsertionListView({
             {fromSublists
               ? `Queue (${pendingEpisodeCount} item${
                   pendingEpisodeCount === 1 ? '' : 's'
-                } in ${pendingGroups.length} group${
-                  pendingGroups.length === 1 ? '' : 's'
-                })`
+                } in ${pendingGroups.length} group${pendingGroups.length === 1 ? '' : 's'})`
               : mergeSliceLabel('Pending', pendingEpisodeCount)}
           </div>
           {fromSublists && (
@@ -2491,9 +2510,9 @@ function InsertionListView({
                 marginTop: 0,
               }}
             >
-              Pre-ranked sublists keep their internal order; only comparisons
-              between sublists are needed. Unranked items are singleton queue
-              entries, and every queued entity stays in shuffled order.
+              Pre-ranked sublists keep their internal order; only comparisons between sublists are
+              needed. Unranked items are singleton queue entries, and every queued entity stays in
+              shuffled order.
             </p>
           )}
           {fromSublists ? (
@@ -2542,6 +2561,7 @@ function InsertionListView({
         <button className="btn" onClick={() => setAddOpen(true)}>
           + Add item(s)
         </button>
+        <ListTierEditor state={state} onTierEdit={onTierEdit} />
       </div>
 
       {addOpen && (

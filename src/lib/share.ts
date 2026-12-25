@@ -31,7 +31,9 @@ const SHARE_VERSION = 1;
  */
 type SharedItemV1 = { i: string; l: string; u?: string; m?: string };
 
+import { readTiers, type Tier } from './tiers';
 interface SharedPayloadV1 {
+  t?: Tier[];
   v: 1;
   n?: string;
   i: SharedItemV1[];
@@ -52,6 +54,7 @@ export type SharedKind = 'ranking' | 'template';
  * the discriminator).
  */
 export interface SharedRanking {
+  tiers?: Tier[];
   name: string;
   items: Item[];
   kind: SharedKind;
@@ -122,6 +125,7 @@ export function encodeShareLink(
   name?: string,
   kind: SharedKind = 'ranking',
   candidates: readonly Item[] = [],
+  tiers?: Tier[],
 ): string {
   const toWire = (it: Item): SharedItemV1 => {
     const out: SharedItemV1 = { i: it.id, l: it.label };
@@ -135,6 +139,7 @@ export function encodeShareLink(
     v: SHARE_VERSION,
     i: (kind === 'template' ? [...items, ...extra] : items).map(toWire),
   };
+  if (kind === 'ranking' && tiers) payload.t = readTiers(tiers, items.length);
   if (name) payload.n = name;
   if (kind !== 'ranking') payload.k = kind;
   if (kind === 'ranking' && extra.length > 0) payload.c = extra.map(toWire);
@@ -189,10 +194,16 @@ export function decodeShareLink(encoded: string): SharedRanking | null {
   const items = decodeItems(p.i);
   const decodedCandidates = kind === 'ranking' ? decodeItems(p.c ?? []) : [];
   if (!items || !decodedCandidates) return null;
+  try {
+    readTiers(p.t, items.length);
+  } catch {
+    return null;
+  }
   const ranked = new Set(items.map((it) => it.id));
   const candidates = decodedCandidates.filter((it) => !ranked.has(it.id));
   if (items.length === 0 && candidates.length === 0) return null;
   return {
+    ...(kind === 'ranking' && p.t ? { tiers: p.t } : {}),
     name: typeof p.n === 'string' && p.n.length > 0 ? p.n : 'Shared sort',
     items,
     kind,

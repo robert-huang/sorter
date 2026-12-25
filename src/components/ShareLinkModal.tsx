@@ -4,6 +4,7 @@ import { encodeShareLink, shareUrlFor, type SharedKind } from '../lib/share';
 import { Modal } from './Modal';
 
 interface Props {
+  tiers?: import('../lib/tiers').Tier[];
   ranking: Item[];
   /** Unranked candidates; kept apart in a ranking link, sorted with the rest in a starting list. */
   candidates?: readonly Item[];
@@ -37,7 +38,7 @@ const LONG_URL_WARN_BYTES = 50_000;
  * detects `#share=...` and pops a SharedImportModal offering to import
  * the ranking as a new slot.
  */
-export function ShareLinkModal({ ranking, candidates = [], slotName, onClose }: Props) {
+export function ShareLinkModal({ tiers, ranking, candidates = [], slotName, onClose }: Props) {
   // Default to 'ranking' since that's the legacy behavior — the user
   // got here from a button labeled "Share this ranking" on the RESULT
   // screen. Template mode is an opt-in flip.
@@ -47,8 +48,8 @@ export function ShareLinkModal({ ranking, candidates = [], slotName, onClose }: 
   // a JSON.stringify + base64); the URL only grows by ~10 bytes for
   // the 'k:"template"' field anyway.
   const encoded = useMemo(
-    () => encodeShareLink(ranking, slotName, kind, candidates),
-    [ranking, slotName, kind, candidates],
+    () => encodeShareLink(ranking, slotName, kind, candidates, tiers),
+    [ranking, slotName, kind, candidates, tiers],
   );
   const url = useMemo(() => shareUrlFor(encoded), [encoded]);
   const [copied, setCopied] = useState(false);
@@ -109,10 +110,9 @@ export function ShareLinkModal({ ranking, candidates = [], slotName, onClose }: 
     <Modal label="Share ranking" onClose={onClose} className="modal-wide">
       <h3>Share this {kind === 'ranking' ? 'ranking' : 'list'}</h3>
       <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 0 }}>
-        Anyone who opens this link imports it as a new slot in their own
-        browser. The link encodes only labels, URLs, and images &mdash;
-        not your sort history, hidden items, or undo state. Nothing is
-        sent to a server.
+        Anyone who opens this link imports it as a new slot in their own browser.
+        Ranking links include tiers and candidates. Neither link includes sort history,
+        hidden items or undo state. Nothing is sent to a server.
       </p>
       <fieldset className="share-kind-fieldset">
         <legend className="share-kind-legend">Share as</legend>
@@ -127,9 +127,10 @@ export function ShareLinkModal({ ranking, candidates = [], slotName, onClose }: 
           <span>
             <strong>Final ranking</strong>
             <span style={{ color: 'var(--text-muted)' }}>
-              {' '}&mdash; recipient gets the items in your sorted order as a
-              completed sort{candidates.length > 0 && ', with your candidates kept unranked'}. Best
-              when you want to show off the result.
+              {' '}
+              &mdash; recipient gets the items in your sorted order as a completed sort
+              {candidates.length > 0 && ', with your candidates kept unranked'}. Best when you want
+              to show off the result.
             </span>
           </span>
         </label>
@@ -144,9 +145,9 @@ export function ShareLinkModal({ ranking, candidates = [], slotName, onClose }: 
           <span>
             <strong>Starting list</strong>
             <span style={{ color: 'var(--text-muted)' }}>
-              {' '}&mdash; recipient gets the same items but sorts them
-              themselves. Best when comparing rankings or running a group
-              poll.
+              {' '}
+              &mdash; recipient gets the same items but sorts them themselves. Best when comparing
+              rankings or running a group poll.
             </span>
           </span>
         </label>
@@ -166,8 +167,8 @@ export function ShareLinkModal({ ranking, candidates = [], slotName, onClose }: 
         </span>
         {isLong && (
           <span className="share-info-warn">
-            ⚠ Long URL &mdash; may fail to paste in some chat / mail apps.
-            Consider sharing a Download (JSON) instead.
+            ⚠ Long URL &mdash; may fail to paste in some chat / mail apps. Consider sharing a
+            Download (JSON) instead.
           </span>
         )}
       </div>

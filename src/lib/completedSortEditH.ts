@@ -71,6 +71,7 @@ export function restoreSortFromVersion(state: SortState, version: SortVersion): 
   const { unplacedIds: _current, ...rest } = done;
   return {
     ...rest,
+    tiers: version.tiers,
     queue: [[...version.rankedIds, ...extras]],
     hidden,
     ...unplacedField(unplaced),

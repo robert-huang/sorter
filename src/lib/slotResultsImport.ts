@@ -30,6 +30,8 @@ export interface SlotImportEntry {
   /** Populated only when status is `importable`. */
   items: Item[] | null;
   /** Candidates of the current ranking; only when importable and non-empty. */
+  tiers?: SortVersion['tiers'];
+  tierSource?: string;
   unplacedItems?: Item[];
   /** Recorded rankings carried by the save, oldest first; only when importable. */
   versions?: SortVersion[];
@@ -41,6 +43,8 @@ export interface SlotRankingImport {
   slotName: string;
   items: Item[];
   /** Candidates at that point; read by the Bump Chart and version history imports. */
+  tiers?: SortVersion['tiers'];
+  tierSource?: string;
   unplacedItems?: Item[];
   /** Version date, or the save's last-modified time for its current ranking. */
   createdAt?: string;
@@ -82,6 +86,7 @@ export function versionImportsForSlot(
       source,
       slotName: `${slotName} · ${sortVersionLabel(v, sharesDate)}`,
       items,
+      ...(v.tiers ? { tiers: v.tiers, tierSource: entry.meta.id } : {}),
       ...(unplacedItems.length > 0 ? { unplacedItems } : {}),
       createdAt: v.createdAt,
       versionId: v.id,
@@ -223,6 +228,7 @@ function withEntryVersions(entry: SlotImportEntry, blob: AutosaveBlob): SlotImpo
   );
   return {
     ...entry,
+    ...(blob.progress.tiers ? { tiers: blob.progress.tiers, tierSource: entry.meta.id } : {}),
     ...(unplacedItems.length > 0 ? { unplacedItems } : {}),
     ...(blob.versions?.length ? { versions: blob.versions } : {}),
   };

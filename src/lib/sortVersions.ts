@@ -1,3 +1,4 @@
+import { tierMap } from './tiers';
 import { extractCompletedRankingItems } from './slotResultsImport';
 import {
   formatSortVersionDate,
@@ -35,6 +36,7 @@ export function snapshotFromRankedItems(
   ranked: readonly Item[],
   createdAt: string,
   unplaced: readonly Item[] = [],
+  tiers?: SortVersion['tiers'],
 ): SortVersion | null {
   if (ranked.length === 0 && unplaced.length === 0) return null;
   const items: Record<ItemId, SortVersionItem> = {};
@@ -42,6 +44,7 @@ export function snapshotFromRankedItems(
   return {
     id: newSortVersionId(),
     createdAt,
+    ...(tiers ? { tiers } : {}),
     rankedIds: ranked.map((it) => it.id),
     ...(unplaced.length > 0 ? { unplacedIds: unplaced.map((it) => it.id) } : {}),
     items,
@@ -56,6 +59,7 @@ export function snapshotSortVersion(blob: RankedBlob, createdAt: string): SortVe
     extractCompletedRankingItems(blob as AutosaveBlob),
     createdAt,
     unplaced,
+    blob.progress.tiers,
   );
 }
 
@@ -271,6 +275,17 @@ export function diffSortVersions(
   return { added, removed, moved, renamed, unplaced, placed, unplacedRemoved };
 }
 
+function tierMoves(prev: SortVersion, next: SortVersion) {
+  if (!prev.tiers || !next.tiers) return [];
+  const before = tierMap(prev.rankedIds, prev.tiers);
+  const after = tierMap(next.rankedIds, next.tiers);
+  return next.rankedIds.flatMap((id) => {
+    const a = before.get(id),
+      b = after.get(id);
+    return a && b && a.id !== b.id ? [{ id, from: a.label, to: b.label }] : [];
+  });
+}
+
 /** e.g. "3 new, 1 removed, 1 renamed · Steins;Gate ↑4, Your Name ↓2". */
 export function summarizeSortVersionDiff(
   prev: SortVersion | null,
@@ -281,6 +296,15 @@ export function summarizeSortVersionDiff(
   if (!prev) return 'First version';
   const diff = diffSortVersions(prev, next, mode);
   const counts: string[] = [];
+  if (prev.tiers && next.tiers) {
+    const changed = tierMoves(prev, next);
+    if (changed.length) counts.push(`${changed.length} changed tier`);
+    else if (
+      JSON.stringify(prev.tiers.map((t) => [t.id, t.label])) !==
+      JSON.stringify(next.tiers.map((t) => [t.id, t.label]))
+    )
+      counts.push('Tiers edited');
+  } else if (prev.tiers || next.tiers) counts.push(next.tiers ? 'Tiers added' : 'Tiers removed');
   if (diff.added.length) counts.push(`${diff.added.length} new`);
   const removedCount = diff.removed.length + diff.unplacedRemoved.length;
   if (removedCount) counts.push(`${removedCount} removed`);
@@ -315,18 +339,24 @@ export function sortVersionChangeTooltip(
   const label = (version: SortVersion, id: ItemId): string => version.items[id]?.label ?? id;
   const nextRank = new Map(next.rankedIds.map((id, i) => [id, i + 1]));
   const lines = [
+    ...tierMoves(prev, next).map((m) => `${label(next, m.id)} · tier ${m.from} → ${m.to}`),
     ...diff.moved.map(
-      (m) => `${label(next, m.id)} ${m.delta > 0 ? '↑' : '↓'}${Math.abs(m.delta)} (#${m.from} → #${m.to})`,
+      (m) =>
+        `${label(next, m.id)} ${m.delta > 0 ? '↑' : '↓'}${Math.abs(m.delta)} (#${m.from} → #${m.to})`,
     ),
     ...diff.added.map((id) => `${label(next, id)} · new (#${nextRank.get(id)})`),
-    ...diff.removed.map((id) => `${label(prev, id)} · removed (was #${prev.rankedIds.indexOf(id) + 1})`),
+    ...diff.removed.map(
+      (id) => `${label(prev, id)} · removed (was #${prev.rankedIds.indexOf(id) + 1})`,
+    ),
     ...diff.unplaced.map((id) => {
       const was = prev.rankedIds.indexOf(id);
       return was >= 0
         ? `${label(next, id)} · moved to candidates (was #${was + 1})`
         : `${label(next, id)} · new candidate`;
     }),
-    ...diff.placed.map((id) => `${label(next, id)} · placed from candidates (#${nextRank.get(id)})`),
+    ...diff.placed.map(
+      (id) => `${label(next, id)} · placed from candidates (#${nextRank.get(id)})`,
+    ),
     ...diff.unplacedRemoved.map((id) => `${label(prev, id)} · removed (was a candidate)`),
     ...diff.renamed.map((id) => `${label(next, id)} · renamed (was "${label(prev, id)}")`),
   ];
@@ -336,13 +366,7 @@ export function sortVersionChangeTooltip(
 }
 
 export type SortVersionCountKind =
-  | 'up'
-  | 'down'
-  | 'added'
-  | 'removed'
-  | 'unplaced'
-  | 'placed'
-  | 'renamed';
+  'up' | 'down' | 'added' | 'removed' | 'unplaced' | 'placed' | 'tier' | 'renamed';
 export type SortVersionCount = { kind: SortVersionCountKind; count: number };
 
 /** Non-zero change counts in display order; null for the first version. */
@@ -360,6 +384,7 @@ export function sortVersionDiffCounts(
     { kind: 'added', count: diff.added.length },
     { kind: 'removed', count: diff.removed.length + diff.unplacedRemoved.length },
     { kind: 'placed', count: diff.placed.length },
+    { kind: 'tier', count: tierMoves(prev, next).length },
     { kind: 'unplaced', count: diff.unplaced.length },
     { kind: 'renamed', count: diff.renamed.length },
   ];
@@ -374,6 +399,7 @@ export const SORT_VERSION_COUNT_WORDS: Readonly<Record<SortVersionCountKind, str
   removed: 'removed',
   unplaced: 'candidate',
   placed: 'placed',
+  tier: 'changed tier',
   renamed: 'renamed',
 };
 

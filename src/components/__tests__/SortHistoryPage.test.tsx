@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TierRankProvider, TierRankSetting } from '../TierRankSetting';
 import { seedAsSorted } from '../../lib/insertionSort';
 import { _resetStateStorageForTesting } from '../../lib/stateStorageDb';
 import {
@@ -290,6 +291,40 @@ describe('SortHistoryPage', () => {
 
     const applied = onApply.mock.calls[0]![0] as SortVersion[];
     expect(applied.map((v) => [v.rankedIds, v.unplacedIds])).toEqual([[[A.id, B.id], [C.id]]]);
+  });
+
+  it('shows tier counts without editing controls on saved rankings', async () => {
+    const version: SortVersion = {
+      id: 'saved',
+      createdAt: '2026-05-17T04:00:00Z',
+      rankedIds: [A.id, B.id, C.id],
+      items: { [A.id]: A, [B.id]: B, [C.id]: C },
+      tiers: [
+        { id: 'top', label: '10', count: 2 },
+        { id: 'next', label: '9.5', count: 1 },
+      ],
+    };
+    const renderHistory = (key: string) => act(() => {
+      root.render(
+        <TierRankProvider key={key}>
+          <TierRankSetting />
+          <SortHistoryPage versions={[version]} onApply={vi.fn()} onRename={vi.fn()} onClose={vi.fn()} />
+        </TierRankProvider>,
+      );
+    });
+    renderHistory('initial');
+    await act(async () => container.querySelector<HTMLButtonElement>('.sort-history-version-toggle')!.click());
+    expect(Array.from(container.querySelectorAll('.tier-divider'), (row) => row.textContent))
+      .toEqual(['10 (2)', '9.5 (1)']);
+    expect(container.textContent).not.toContain('Manage tiers');
+    expect(container.querySelector('.tier-arrows')).toBeNull();
+    const ranks = () => Array.from(container.querySelectorAll('.rank-num'), (row) => row.textContent);
+    expect(ranks()).toEqual(['1', '2', '3']);
+    await act(async () => container.querySelector<HTMLInputElement>('.settings-item input')!.click());
+    expect(ranks()).toEqual(['1 (1)', '2 (2)', '1 (3)']);
+    renderHistory('remounted');
+    await act(async () => container.querySelector<HTMLButtonElement>('.sort-history-version-toggle')!.click());
+    expect(ranks()).toEqual(['1 (1)', '2 (2)', '1 (3)']);
   });
 
   it('redates and deletes recorded versions, re-sorting on save', async () => {

@@ -428,6 +428,7 @@ function workspaceFromState(
   chart: GeneratedBumpChart | null,
   bestMatchByTitle: boolean,
   lastImportTab: AddItemsModalTab,
+  tierChangesOnly = false,
 ): BumpChartWorkspaceSnapshot {
   return {
     version: 2,
@@ -441,6 +442,7 @@ function workspaceFromState(
           ...(column.name ? { name: column.name } : {}),
         })),
     bestMatchByTitle,
+    ...(tierChangesOnly ? { tierChangesOnly } : {}),
     lastImportTab,
   };
 }
@@ -545,9 +547,17 @@ function InteractiveItemLabel({
 const FLOATING_ROW_BOTTOM_PX = 12;
 
 /** Sticky action row that only draws its backdrop while stuck over content. */
-function FloatingActionRow({ children }: { children: ReactNode }) {
+function FloatingActionRow({ children, beside }: { children: ReactNode; beside?: ReactNode }) {
+  const rowRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [isFloating, setIsFloating] = useState(false);
+  const hasFilter = Boolean(beside);
+
+  useEffect(() => {
+    if (hasFilter && rowRef.current) {
+      return attachBumpChartTooltips(rowRef.current, BUMP_CHART_TOOLTIP_DELAY_MS);
+    }
+  }, [hasFilter]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -571,9 +581,11 @@ function FloatingActionRow({ children }: { children: ReactNode }) {
   return (
     <>
       <div
+        ref={rowRef}
         className={`bump-chart-generate-row${isFloating ? ' is-floating' : ''}`}
       >
-        {children}
+        <div className="bump-chart-generate-buttons">{children}</div>
+        {beside}
       </div>
       <div ref={sentinelRef} aria-hidden="true" />
     </>
@@ -2136,7 +2148,7 @@ async function renderChartPng(
   });
 
   for (const orderName of node.querySelectorAll<HTMLElement>(
-    '.bump-chart-order-name',
+    '.bump-chart-order-name, .bump-chart-tier-name',
   )) {
     drawElementText(context, orderName, rootRect);
   }
@@ -2275,6 +2287,7 @@ function remeasuredAfter(restore: () => void): () => void {
   };
 }
 
+import { tierBands, tierChanges } from './bumpTiers';
 type RenderedTimelineColumn = {
   id: string;
   kind: 'previous' | 'current';
@@ -2380,6 +2393,19 @@ const TimelineRow = memo(function TimelineRow({
   simplified: boolean;
   rows: BumpChartRows;
 }) {
+  const heading = rows.tierHeaders?.get(rowIndex);
+  if (heading)
+    return (
+      <div
+        className="bump-chart-row bump-chart-tier"
+        ref={(el) => {
+          rowRefs.current[rowIndex] = el;
+        }}
+        style={{ gridTemplateColumns }}
+      >
+        <span className="bump-chart-tier-name">{heading}</span>
+      </div>
+    );
   const lineageAt = (columnIndex: number, itemIndex: number) =>
     timeline.lineageByOccurrence.get(`${columnIndex}:${itemIndex}`);
   // A grouped candidate has no node of its own, so the ranked side names the item.
@@ -2412,7 +2438,7 @@ const TimelineRow = memo(function TimelineRow({
         const sourceEntry = column.items[itemIndex];
         const entry = displayItemsByColumn[columnIndex]?.[itemIndex];
         const lineage = lineageAt(columnIndex, itemIndex);
-        const rank = isUnplacedOccurrence(rows, columnIndex, itemIndex) ? null : itemIndex + 1;
+        const rank = isUnplacedOccurrence(rows, columnIndex, itemIndex) ? null : entry?.originalRank??itemIndex + 1;
         const candidateGroup = rows.grouped && rowIndex === rows.bandStart && entry != null;
         const renamed =
           lineage != null &&
@@ -2682,7 +2708,7 @@ const TimelineSegments = memo(function TimelineSegments({
 });
 
 function BumpChart({
-  columns,
+  filteredTimeline,columns,
   bestMatchByTitle,
   chartStyle,
   candidateLayout,
@@ -2690,6 +2716,7 @@ function BumpChart({
   onEdit,
   chartRef,
 }: {
+  filteredTimeline?:BumpTimeline;
   columns: readonly RenderedTimelineColumn[];
   bestMatchByTitle: boolean;
   chartStyle: BumpChartStyle;
@@ -2700,6 +2727,7 @@ function BumpChart({
 }) {
   const timeline = useMemo(
     () =>
+      filteredTimeline ??
       buildBumpTimeline(
         columns.map((column) => ({
           id: column.id,
@@ -2707,7 +2735,7 @@ function BumpChart({
         })),
         { bestMatchByTitle },
       ),
-    [bestMatchByTitle, columns],
+    [bestMatchByTitle, columns, filteredTimeline],
   );
   const displayItemsByColumn = useMemo(
     () =>
@@ -3020,7 +3048,7 @@ function BumpChart({
         };
       });
       const centers = bumpRowCenterOffsets(0, rowRects);
-      const firstRow = rowElements[0];
+      const firstRow = rowElements.find((r) => r?.querySelector('[data-bump-column-cell]'));
       if (!firstRow) return;
       const columnXs = columns.map((_, columnIndex) => {
         const cell = firstRow.querySelector<HTMLElement>(
@@ -3146,7 +3174,11 @@ function BumpChart({
                       data-bump-order-id={column.id}
                       title={column.name}
                     >
-                      <span className="bump-chart-order-name">{column.name}</span>
+                      <span className="bump-chart-order-name">
+                        {rows.tierHeaders && !column.items.some((entry) => entry.tier)
+                          ? `Rank only · ${column.name}`
+                          : column.name}
+                      </span>
                     </div>
                   );
                   return columnIndex === 0
@@ -3667,6 +3699,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
     useState<BumpColumnDraft[]>(defaultDraftColumns);
   const [importColumnId, setImportColumnId] = useState<string | null>(null);
   const [importTab, setImportTab] = useState<AddItemsModalTab>('single');
+  const [tierChangesOnly, setTierChangesOnly] = useState(false);
   const [chart, setChart] = useState<GeneratedBumpChart | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [pendingImports, setPendingImports] = useState(0);
@@ -3708,6 +3741,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
       chart,
       toolsPreferences.bumpChartBestMatchByTitle,
       importTab,
+      tierChangesOnly,
     );
   }
 
@@ -3720,6 +3754,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
       const localStateIsUnchanged =
         localWorkspaceRevisionRef.current === hydrationStartRevision;
       if (workspace && localStateIsUnchanged) {
+        setTierChangesOnly(!!workspace.tierChangesOnly);
         const source =
           workspace.view === 'chart' ? 'From chart' : 'Cached chart';
         setColumns(
@@ -3762,6 +3797,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
       chart,
       toolsPreferences.bumpChartBestMatchByTitle,
       importTab,
+      tierChangesOnly,
     );
     latestWorkspaceRef.current = snapshot;
     const timer = window.setTimeout(() => {
@@ -3774,6 +3810,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
     chart,
     columns,
     importTab,
+    tierChangesOnly,
     storageHydrated,
     toolsPreferences.bumpChartBestMatchByTitle,
   ]);
@@ -3875,7 +3912,12 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
             imports.map(async (entry) => ({
               ...entry,
               items: await hydrateBumpChartItems(
-                bumpItemsFromSortResults(entry.items, entry.unplacedItems),
+                bumpItemsFromSortResults(
+                  entry.items,
+                  entry.unplacedItems,
+                  entry.tiers,
+                  entry.tierSource,
+                ),
               ),
             })),
           )
@@ -3937,7 +3979,12 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
               source: entry.source,
               slotName: entry.versionName ?? entry.slotName,
               items: await hydrateBumpChartItems(
-                bumpItemsFromSortResults(entry.items, entry.unplacedItems),
+                bumpItemsFromSortResults(
+                  entry.items,
+                  entry.unplacedItems,
+                  entry.tiers,
+                  entry.tierSource,
+                ),
               ),
             })),
           )
@@ -4032,7 +4079,12 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
                 await appendGroup(
                   importColumnId,
                   entry.source,
-                  bumpItemsFromSortResults(entry.items, entry.unplacedItems),
+                  bumpItemsFromSortResults(
+                    entry.items,
+                    entry.unplacedItems,
+                    entry.tiers,
+                    entry.tierSource,
+                  ),
                   entry.slotName,
                 );
               }
@@ -4133,7 +4185,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
   const draftItemsByColumn = new Map(
     columns.map((column) => [column.id, itemsInDraft(column.draft)]),
   );
-  const visibleChartColumns = useMemo(
+  const fullColumns = useMemo(
     () =>
       chart?.columns.map((column) => ({
         column,
@@ -4146,6 +4198,33 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
         ),
       })) ?? [],
     [chart],
+  );
+  const projection = useMemo(() => {
+    if (!tierChangesOnly || !chart) return null;
+    const originals = fullColumns.map(({ column, visible }) => ({
+      id: column.id,
+      items: visible.map((v) => v.entry),
+    }));
+    if (!originals.some((c) => c.items.some((i) => i.tier))) return null;
+    return tierChanges(
+      originals,
+      buildBumpTimeline(originals, {
+        bestMatchByTitle: toolsPreferences.bumpChartBestMatchByTitle,
+      }),
+    );
+  }, [tierChangesOnly, chart, fullColumns, toolsPreferences.bumpChartBestMatchByTitle]);
+  const visibleChartColumns = useMemo(
+    () =>
+      !projection
+        ? fullColumns
+        : fullColumns.map(({ column, visible }, c) => ({
+            column,
+            visible: projection.indexes[c]!.map((i) => ({
+              ...visible[i]!,
+              entry: { ...visible[i]!.entry, originalRank: i + 1 },
+            })),
+          })),
+    [fullColumns, projection],
   );
   const renderedChartColumns = useMemo(
     () =>
@@ -4284,6 +4363,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
   };
 
   const clearStaged = (): void => {
+    setTierChangesOnly(false);
     stagingRevisionRef.current += 1;
     markWorkspaceMutation();
     setColumns(defaultDraftColumns());
@@ -4310,6 +4390,17 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
         };
       }),
     };
+    try {
+      tierBands(
+        nextChart.columns.map((c) => ({
+          items: c.items.filter((i) => !c.hiddenItemIds.has(i.item.id)),
+        })),
+      );
+    } catch (error) {
+      generationInFlightRef.current = false;
+      setImportError((error as Error).message);
+      return;
+    }
     startGenerationTransition(() => {
       setChart(nextChart);
       setColumns(defaultDraftColumns());
@@ -4436,6 +4527,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
     markWorkspaceMutation();
     setColumns(defaultDraftColumns());
     setChart(chartFromSnapshot(workspace));
+    setTierChangesOnly(!!workspace.tierChangesOnly);
     setBumpChartBestMatchByTitle(workspace.bestMatchByTitle);
     setImportColumnId(null);
     setImportError(null);
@@ -4464,6 +4556,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
       })),
     );
     setChart(null);
+    setTierChangesOnly(!!workspace.tierChangesOnly);
     setBumpChartBestMatchByTitle(workspace.bestMatchByTitle);
     setImportColumnId(null);
     setImportError(null);
@@ -4487,6 +4580,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
         chart,
         toolsPreferences.bumpChartBestMatchByTitle,
         importTab,
+        tierChangesOnly,
       ),
       replaceId,
     );
@@ -4772,7 +4866,24 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
               </button>
             </div>
           </div>
-          <FloatingActionRow>
+          <FloatingActionRow
+            beside={[...draftItemsByColumn.values()].some((items) => items.some((i) => i.tier)) && (
+              <label
+                className="bump-chart-tier-filter"
+                data-bump-tooltip={'Show only items that changed tiers\nRank changes within a tier don’t count.\nAvailable when at least one staged ranking uses tiers.'}
+              >
+                <input
+                  type="checkbox"
+                  checked={tierChangesOnly}
+                  onChange={(e) => {
+                    markWorkspaceMutation();
+                    setTierChangesOnly(e.target.checked);
+                  }}
+                />
+                Only show tier changes
+              </label>
+            )}
+          >
             <button
               type="button"
               className="btn"
@@ -4874,7 +4985,8 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
             </div>
           )}
           {exportError && <p className="tool-error">{exportError}</p>}
-          <BumpChart
+          {projection && !projection.timeline.lineages.length ? <p>No items changed tiers.</p> : <BumpChart
+            filteredTimeline={projection?.timeline}
             columns={renderedChartColumns}
             bestMatchByTitle={toolsPreferences.bumpChartBestMatchByTitle}
             chartStyle={toolsPreferences.bumpChartStyle}
@@ -4895,7 +5007,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
                 item,
               });
             }}
-          />
+          />}
         </>
       )}
 

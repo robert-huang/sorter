@@ -96,6 +96,8 @@ function rankingImportsForEntry(
   slotName: string,
   items: Item[],
   includeCandidates: boolean,
+  overrides: SlotImportOverlayMap,
+  excluded: SlotImportExcludedRows,
 ): SlotRankingImport[] {
   if (picks?.size) {
     const imports = versionImportsForSlot(entry, picks, source, slotName);
@@ -104,11 +106,25 @@ function rankingImportsForEntry(
       : imports.map(({ unplacedItems: _unplaced, ...rest }) => rest);
   }
   if (items.length === 0) return [];
+  const kept = new Set(items.map((i) => i.id));
+  let offset = 0;
+  const tiers = entry.tiers?.map((t) => {
+    const count =
+      entry.items?.slice(offset, offset + t.count).filter((item, index) => {
+        const key = slotImportOverlayKey(entry.meta.id, offset + index);
+        return (
+          !excluded.has(key) && kept.has(applySlotImportItemOverride(item, overrides.get(key)).id)
+        );
+      }).length ?? 0;
+    offset += t.count;
+    return { ...t, count };
+  });
   return [
     {
       source,
       slotName,
       items,
+      ...(entry.tiers ? { tierSource: entry.meta.id, tiers } : {}),
       ...(includeCandidates && entry.unplacedItems ? { unplacedItems: entry.unplacedItems } : {}),
       createdAt: entry.meta.updatedAt,
       ...(entry.versions ? { versions: entry.versions } : {}),
@@ -401,8 +417,10 @@ export function SortResultsImportMode({
         entry.meta.name,
         effectiveItemsForEntry(entry),
         includeCandidates[entry.meta.id] ?? true,
+        overrides,
+        excluded,
       ),
-    [pickVersions, versionPicks, effectiveItemsForEntry, includeCandidates],
+    [pickVersions, versionPicks, effectiveItemsForEntry, includeCandidates, overrides, excluded],
   );
 
   const addableCount = useMemo(() => {
@@ -1182,6 +1200,8 @@ function CloudResultsPicker({
         name,
         effectiveItemsForEntry(entry),
         includeCandidates[entry.meta.id] ?? true,
+        overrides,
+        excluded,
       );
     },
     [rowNameFor, pickVersions, versionPicks, effectiveItemsForEntry, includeCandidates],

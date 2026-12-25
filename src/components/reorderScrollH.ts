@@ -138,9 +138,9 @@ function animateReorderTransition(
   scrollContainer: HTMLElement | null | undefined,
   left: number,
   top: number,
-  startTime: number,
   sequence: number,
 ): void {
+  let startTime: number | undefined;
   let appliedLeft = 0;
   let appliedTop = 0;
   let finished = false;
@@ -182,6 +182,7 @@ function animateReorderTransition(
       restore();
       return;
     }
+    startTime ??= frameTime;
     const linearProgress = Math.min(
       Math.max((frameTime - startTime) / REORDER_ANIMATION_DURATION_MS, 0),
       1,
@@ -210,7 +211,9 @@ function animateReorderTransition(
       }
     }
   };
-  updateTransition(startTime);
+  // A second click can arrive before the first frame. Register the transition
+  // immediately so cancellation restores the initial transforms in that case.
+  transition.frame = requestAnimationFrame(updateTransition);
 }
 
 /**
@@ -279,19 +282,15 @@ export function reorderKeepingControlPosition(
       // Paint the inverted positions before the browser composites the
       // post-reorder layout; the rAF loop uses the frame timestamp as t=0.
       applyReorderTransforms(targets, 1);
-      requestAnimationFrame((frameTime) => {
-        if (sequence !== reorderSequence) return;
-        animateReorderTransition(
-          targets,
-          movedControl,
-          before,
-          scrollContainer,
-          leftDelta,
-          topDelta,
-          frameTime,
-          sequence,
-        );
-      });
+      animateReorderTransition(
+        targets,
+        movedControl,
+        before,
+        scrollContainer,
+        leftDelta,
+        topDelta,
+        sequence,
+      );
     } else {
       scrollByOffset(scrollContainer, leftDelta, topDelta);
     }

@@ -11,7 +11,11 @@ import {
 import { foldJapaneseRomanization } from '../../lib/importers/anilist/themeSongs/themeSongMatching';
 import type { Item } from '../../lib/types';
 
+import { tierBands } from './bumpTiers';
+import { tierMap, type Tier } from '../../lib/tiers';
 export type BumpChartItem = {
+  tier?: { id: string; label: string; source?: string };
+  originalRank?: number;
   item: Item;
   /** Present for saved results and source-matched rows; absent for plain pasted rows. */
   logicalId?: string;
@@ -159,6 +163,11 @@ export function bumpConnectionMovement(
   ) {
     return null;
   }
+  if(rows?.ranks && connection.pairIndex!=null){
+    const left=rows.ranks[connection.pairIndex]?.[connection.leftIndex];
+    const right=rows.ranks[(connection.endPairIndex??connection.pairIndex)+1]?.[connection.rightIndex];
+    if(left!=null && right!=null)return left-right;
+  }
   return connection.leftIndex - connection.rightIndex;
 }
 
@@ -169,6 +178,8 @@ export function bumpConnectionMovement(
  * row and ends every column's candidates on the last row.
  */
 export type BumpChartRows = {
+  tierHeaders?: Map<number, string>;
+  ranks?: number[][];
   rowCount: number;
   /** First row after the gap row; null without candidates. */
   bandStart: number | null;
@@ -189,7 +200,14 @@ export function bumpChartRows(
     const first = items.findIndex(({ unplaced }) => unplaced);
     return first < 0 ? items.length : first;
   });
-  const maxRanked = Math.max(0, ...rankedCountByColumn);
+  const bands = tierBands(columns);
+  const maxRanked = bands
+    ? bands.rows.reduce(
+        (max, col, c) =>
+          col.slice(0, rankedCountByColumn[c]).reduce((n, r) => Math.max(n, r + 1), max),
+        0,
+      )
+    : Math.max(0, ...rankedCountByColumn);
   const maxUnplaced = Math.max(
     0,
     ...columns.map(({ items }, index) => items.length - rankedCountByColumn[index]!),
@@ -203,7 +221,7 @@ export function bumpChartRows(
     const firstCandidateRow = rowCount - (items.length - ranked);
     return items.map((_, itemIndex) =>
       itemIndex < ranked
-        ? itemIndex
+        ? bands?.rows[columnIndex]?.[itemIndex] ?? itemIndex
         : grouped
           ? bandStart!
           : firstCandidateRow + itemIndex - ranked,
@@ -220,6 +238,12 @@ export function bumpChartRows(
     rowCount,
     bandStart,
     grouped: grouped && bandStart != null,
+    ...(bands
+      ? {
+          tierHeaders: bands.headers,
+          ranks: columns.map((c) => c.items.map((it, i) => it.originalRank ?? i + 1)),
+        }
+      : {}),
     rankedCountByColumn,
     rowByColumn,
     itemIndexByRow,
@@ -367,6 +391,8 @@ export function displayBumpChartItems(
 export function bumpItemsFromRows(rows: readonly RawRow[]): BumpChartItem[] {
   return dedupRows([...rows]).items.map((item) => ({
     item,
+    ...(item.csvTier ? { tier: { label: item.csvTier, id: item.csvTier } } : {}),
+    ...(item.csvCandidate ? { unplaced: true as const } : {}),
     logicalId: isAnilistSourceMatched(item) ? item.id : undefined,
   }));
 }
@@ -374,7 +400,13 @@ export function bumpItemsFromRows(rows: readonly RawRow[]): BumpChartItem[] {
 export function bumpItemsFromSortResults(
   items: readonly Item[],
   unplacedItems: readonly Item[] = [],
+  tiers?: Tier[],
+  source?: string,
 ): BumpChartItem[] {
+  const membership = tierMap(
+    items.map((i) => i.id),
+    tiers,
+  );
   const seen = new Set<string>();
   const out: BumpChartItem[] = [];
   const add = (item: Item, unplaced: boolean): void => {
@@ -382,11 +414,12 @@ export function bumpItemsFromSortResults(
       return;
     }
     seen.add(item.id);
+    const tier = membership.get(item.id);
     out.push({
       item,
+      ...(tier ? { tier: { id: tier.id, label: tier.label, source } } : {}),
       logicalId: item.id,
-      inferLegacyCustomLabel:
-        isAnilistSourceMatched(item) && !item.anilistLabelSource,
+      inferLegacyCustomLabel: isAnilistSourceMatched(item) && !item.anilistLabelSource,
       ...(unplaced ? { unplaced: true as const } : {}),
     });
   };
@@ -400,6 +433,8 @@ export function bumpItemsFromImportedItems(
 ): BumpChartItem[] {
   return items.map((item) => ({
     item,
+    ...(item.csvTier ? { tier: { label: item.csvTier, id: item.csvTier } } : {}),
+    ...(item.csvCandidate ? { unplaced: true as const } : {}),
     logicalId: isAnilistSourceMatched(item) ? item.id : undefined,
   }));
 }
@@ -1138,7 +1173,7 @@ export function isFlatTimelineSegment(
       rows.rowByColumn[segment.pairIndex + 1]?.[segment.rightIndex]
     : segment.leftIndex === segment.rightIndex;
   return (
-    sameRow &&
+    sameRow && (!rows?.ranks || !bumpConnectionMovement(segment,rows)) &&
     (segment.matchBasis == null ||
       segment.matchBasis === 'logical-id' ||
       segment.matchBasis === 'source-id')

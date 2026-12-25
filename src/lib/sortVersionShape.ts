@@ -1,3 +1,4 @@
+import { readTiers } from './tiers';
 import {
   isCustomAnilistItemLabel,
   resolveAnilistItemLabel,
@@ -135,9 +136,10 @@ export function versionItemIds(v: Pick<SortVersion, 'rankedIds' | 'unplacedIds'>
 
 /** Same ranking, same unplaced list, and the same user-chosen names, images and URLs. */
 export function sameVersionContent(
-  a: Pick<SortVersion, 'rankedIds' | 'unplacedIds' | 'items'>,
-  b: Pick<SortVersion, 'rankedIds' | 'unplacedIds' | 'items'>,
+  a: Pick<SortVersion, 'rankedIds' | 'unplacedIds' | 'items' | 'tiers'>,
+  b: Pick<SortVersion, 'rankedIds' | 'unplacedIds' | 'items' | 'tiers'>,
 ): boolean {
+  if (JSON.stringify(a.tiers) !== JSON.stringify(b.tiers)) return false;
   if (a.rankedIds.length !== b.rankedIds.length) return false;
   const aIds = versionItemIds(a);
   const bIds = versionItemIds(b);
@@ -212,6 +214,7 @@ function parseVersion(raw: unknown): ParsedVersion | null {
     id: typeof id === 'string' && id ? id : newSortVersionId(),
     createdAt,
     rankedIds: ids,
+    ...(raw.tiers !== undefined ? { tiers: readTiers(raw.tiers, ids.length) } : {}),
     ...(unplaced.length > 0 ? { unplacedIds: unplaced } : {}),
     entries: entries as Record<ItemId, Record<string, unknown>>,
     legacy,
