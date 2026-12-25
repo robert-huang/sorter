@@ -114,6 +114,7 @@ export function ToolsApp() {
     () => !!readSettings().historyBackGuard,
   );
   const [activeTool, setActiveTool] = useState<ToolId>(() => loadActiveTool());
+  const [bannerHost, setBannerHost] = useState<HTMLDivElement | null>(null);
   const detailModals = useAnilistDetailModalStack();
   const mediaRelationsRefreshRef = useRef<
     ((mediaId: number, response: ToolsMediaRelationsResponse) => void) | null
@@ -221,6 +222,7 @@ export function ToolsApp() {
           </div>
         )}
         {apiWaitBanner}
+        <div ref={setBannerHost} />
       </AppBannerStack>
       <ToolsHeader
         theme={theme}
@@ -260,7 +262,7 @@ export function ToolsApp() {
           <ReorderFavouritesPanel {...panelProps} />
         </div>
         <div hidden={activeTool !== 'bump-chart'}>
-          <BumpChartPanel {...panelProps} />
+          <BumpChartPanel {...panelProps} bannerHost={activeTool === 'bump-chart' ? bannerHost : null} />
         </div>
         <div hidden={activeTool !== 'update-list-entry'}>
           <UpdateListEntryPanel {...panelProps} />

@@ -11,7 +11,8 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
+import { RemoveGlyph } from '../../components/RemoveGlyph';
 import {
   attachBumpChartTooltips,
   BUMP_CHART_ACTION_SELECTOR,
@@ -2287,7 +2288,7 @@ function remeasuredAfter(restore: () => void): () => void {
   };
 }
 
-import { tierBands, tierChanges } from './bumpTiers';
+import { tierOrder, tierChanges } from './bumpTiers';
 type RenderedTimelineColumn = {
   id: string;
   kind: 'previous' | 'current';
@@ -3685,7 +3686,7 @@ function SavedBumpCharts({
   );
 }
 
-export function BumpChartPanel(panelProps: ToolPanelProps) {
+export function BumpChartPanel(panelProps: ToolPanelProps & { bannerHost?: HTMLElement | null }) {
   const displayLabelRevision = useToolsDisplayLabelRevision();
   const {
     prefs: toolsPreferences,
@@ -3700,6 +3701,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
   const [importColumnId, setImportColumnId] = useState<string | null>(null);
   const [importTab, setImportTab] = useState<AddItemsModalTab>('single');
   const [tierChangesOnly, setTierChangesOnly] = useState(false);
+  const [dismissedConflict, setDismissedConflict] = useState<string | null>(null);
   const [chart, setChart] = useState<GeneratedBumpChart | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [pendingImports, setPendingImports] = useState(0);
@@ -4199,12 +4201,26 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
       })) ?? [],
     [chart],
   );
-  const projection = useMemo(() => {
-    if (!tierChangesOnly || !chart) return null;
-    const originals = fullColumns.map(({ column, visible }) => ({
+  const originals = useMemo(() => fullColumns.map(({ column, visible }) => ({
       id: column.id,
       items: visible.map((v) => v.entry),
-    }));
+    })), [fullColumns]);
+  // Evaluate before filtering: hiding unchanged items must not change the chart layout mode.
+  const conflict = useMemo(() => {
+    const cycle = tierOrder(originals).conflict;
+    if (!cycle) return null;
+    const names = fullColumns.map(({ column }, i) =>
+      column.name ?? orderFallbackLabel(i, fullColumns.length));
+    const name = (i: number) => names.indexOf(names[i]!) === names.lastIndexOf(names[i]!)
+      ? names[i] : `${names[i]} (column ${i + 1})`;
+    const [first, ...rest] = cycle;
+    if (first && rest.length && rest.every((edge) => edge.column === rest[0]?.column)) {
+      return `${name(first.column)} places tier ${first.above} above ${first.below}, but ${name(rest[0]!.column)} places ${first.below} above ${first.above}.`;
+    }
+    return cycle.map(({ column, above, below }) => `${name(column)} ranks ${above} above ${below}`).join('; ') + '.';
+  }, [originals, fullColumns]);
+  const projection = useMemo(() => {
+    if (!tierChangesOnly || !chart) return null;
     if (!originals.some((c) => c.items.some((i) => i.tier))) return null;
     return tierChanges(
       originals,
@@ -4212,7 +4228,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
         bestMatchByTitle: toolsPreferences.bumpChartBestMatchByTitle,
       }),
     );
-  }, [tierChangesOnly, chart, fullColumns, toolsPreferences.bumpChartBestMatchByTitle]);
+  }, [tierChangesOnly, chart, originals, toolsPreferences.bumpChartBestMatchByTitle]);
   const visibleChartColumns = useMemo(
     () =>
       !projection
@@ -4232,13 +4248,13 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
         id: column.id,
         kind: column.kind,
         name: column.name ?? orderFallbackLabel(index, allColumns.length),
-        matchingItems: visible.map(({ entry }) => entry),
+        matchingItems: visible.map(({ entry }) => conflict ? { ...entry, tier: undefined } : entry),
         items: displayBumpChartItems(
           visible.map(({ entry }) => entry),
           column.preserveCustomLabels,
         ),
       })),
-    [displayLabelRevision, visibleChartColumns],
+    [displayLabelRevision, visibleChartColumns, conflict],
   );
   const currentDraftColumn = columns[columns.length - 1]!;
 
@@ -4390,18 +4406,8 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
         };
       }),
     };
-    try {
-      tierBands(
-        nextChart.columns.map((c) => ({
-          items: c.items.filter((i) => !c.hiddenItemIds.has(i.item.id)),
-        })),
-      );
-    } catch (error) {
-      generationInFlightRef.current = false;
-      setImportError((error as Error).message);
-      return;
-    }
     startGenerationTransition(() => {
+      setDismissedConflict(null);
       setChart(nextChart);
       setColumns(defaultDraftColumns());
       setImportColumnId(null);
@@ -4526,6 +4532,7 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
     }
     markWorkspaceMutation();
     setColumns(defaultDraftColumns());
+    setDismissedConflict(null);
     setChart(chartFromSnapshot(workspace));
     setTierChangesOnly(!!workspace.tierChangesOnly);
     setBumpChartBestMatchByTitle(workspace.bestMatchByTitle);
@@ -4953,6 +4960,21 @@ export function BumpChartPanel(panelProps: ToolPanelProps) {
               {exportingHtml ? 'Exporting…' : 'Export interactive HTML'}
             </button>
           </div>
+          {panelProps.bannerHost && conflict && dismissedConflict !== conflict && createPortal(
+            <div className="app-banner warn" role="status">
+              <span><strong>Showing ranks only.</strong> {conflict}</span>
+              <button
+                type="button"
+                className="banner-dismiss"
+                aria-label="Dismiss tier order warning"
+                title="Dismiss"
+                onClick={() => setDismissedConflict(conflict)}
+              >
+                <RemoveGlyph size={12} />
+              </button>
+            </div>,
+            panelProps.bannerHost,
+          )}
           {(failedMalExportLabels.length > 0 ||
             fuzzyMalExportLabels.length > 0) && (
             <div className="bump-chart-export-warning" role="status">

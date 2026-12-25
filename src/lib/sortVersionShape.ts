@@ -139,7 +139,9 @@ export function sameVersionContent(
   a: Pick<SortVersion, 'rankedIds' | 'unplacedIds' | 'items' | 'tiers'>,
   b: Pick<SortVersion, 'rankedIds' | 'unplacedIds' | 'items' | 'tiers'>,
 ): boolean {
-  if (JSON.stringify(a.tiers) !== JSON.stringify(b.tiers)) return false;
+  if (a.tiers?.length !== b.tiers?.length || a.tiers?.some((tier, i) =>
+    tier.label !== b.tiers?.[i]?.label || tier.count !== b.tiers?.[i]?.count
+  )) return false;
   if (a.rankedIds.length !== b.rankedIds.length) return false;
   const aIds = versionItemIds(a);
   const bIds = versionItemIds(b);

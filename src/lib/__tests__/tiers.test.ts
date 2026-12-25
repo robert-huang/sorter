@@ -3,7 +3,7 @@ import { boundaryAt, carryTiers, convertMarkers, dividerMove, readTiers, tierMap
 import { seedAsDoneMerge } from '../queueMergeSort';
 import { snapshotProgress, restoreProgress } from '../engine';
 import { buildSaveFile, parseSaveFile } from '../storage';
-import { snapshotSortVersion, appendVersionIfChanged } from '../sortVersions';
+import { snapshotSortVersion, appendVersionIfChanged, sortVersionDiffCounts } from '../sortVersions';
 import { encodeShareLink, decodeShareLink } from '../share';
 import { parseCsvRows, dedupRows } from '../csv';
 import { buildCsv, buildMarkdown, buildText } from '../../components/ResultScreen';
@@ -13,7 +13,7 @@ import {
   bumpItemsFromSortResults,
   buildBumpTimeline,
 } from '../../tools/panels/bumpChartLogic';
-import { tierBands, tierChanges } from '../../tools/panels/bumpTiers';
+import { tierBands, tierChanges, tierOrder } from '../../tools/panels/bumpTiers';
 
 const items = Array.from({ length: 27 }, (_, i) => ({ id: `id${i}`, label: `Item ${i}` }));
 const tiers = [
@@ -121,18 +121,45 @@ describe('tier bands', () => {
     expect(filtered.timeline.lineages[0]?.itemIndexes).toEqual([0, 0, 0]);
     expect(bumpConnectionMovement(filtered.timeline.segments[0]!, rows)).toBe(0);
   });
-  it('ignores missing scores and renames, but includes changes across gaps', () => {
+  it('compares names rather than internal ids in both history and charts', () => {
+    const recreated = tiers.map((t) => ({ ...t, id: 'new-' + t.id }));
+    const before = snapshotSortVersion(blob, '2026-01-01T00:00:00Z')!;
+    expect(appendVersionIfChanged([before], {
+      ...blob, progress: { ...progress, tiers: recreated },
+    }, new Date())).toEqual([before]);
+    const same = [columns[0]!, column('recreated', recreated)];
+    expect(tierBands(same)?.headers.size).toBe(2);
+    expect(tierChanges(same, buildBumpTimeline(same)).timeline.lineages).toHaveLength(0);
+    const renamed = tiers.map((t) => ({ ...t, label: 'new' + t.label }));
+    expect(sortVersionDiffCounts(before, { ...before, tiers: renamed })).toEqual([
+      { kind: 'tier', count: 27 },
+    ]);
+  });
+  it('ignores missing scores, but includes changes across gaps', () => {
     const gap = { id: 'gap', items: [] };
     const renamed = column(
       'rename',
       tiers.map((t) => ({ ...t, label: 'new' + t.label })),
     );
     const same = [columns[0]!, gap, renamed];
-    expect(tierChanges(same, buildBumpTimeline(same)).timeline.lineages).toHaveLength(0);
+    expect(tierChanges(same, buildBumpTimeline(same)).timeline.lineages).toHaveLength(27);
     const changed = [columns[0]!, gap, columns[1]!];
     expect(tierChanges(changed, buildBumpTimeline(changed)).indexes).toEqual([[14], [], [14]]);
-    expect(() => tierBands([columns[0]!, column('conflict', [...tiers].reverse())])).toThrow(
-      /order/,
-    );
+  });
+  it('uses ranks only for conflicting orders and keeps the tier filter independent', () => {
+    const input = [columns[0]!, { id: 'gap', items: [] }, column('conflict', [...tiers].reverse())];
+    expect(tierOrder(input).conflict).toEqual([
+      { column: 2, above: '9.5', below: '10' },
+      { column: 0, above: '10', below: '9.5' },
+    ]);
+    const rows = bumpChartRows(input);
+    expect(rows.tierHeaders).toBeUndefined();
+    expect(rows.rowByColumn[2]?.[14]).toBe(14);
+    expect(tierChanges(input, buildBumpTimeline(input)).timeline.lineages).toHaveLength(24);
+  });
+  it('traces indirect conflicts to the versions that supplied each constraint', () => {
+    const input = [['A', 'B'], ['B', 'C'], ['C', 'A']].map((labels, i) =>
+      column(String(i), labels.map((label, j) => ({ label, id: label, count: j ? 26 : 1 }))));
+    expect(tierOrder(input).conflict?.map((edge) => edge.column)).toEqual([2, 0, 1]);
   });
 });

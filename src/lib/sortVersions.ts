@@ -282,7 +282,7 @@ function tierMoves(prev: SortVersion, next: SortVersion) {
   return next.rankedIds.flatMap((id) => {
     const a = before.get(id),
       b = after.get(id);
-    return a && b && a.id !== b.id ? [{ id, from: a.label, to: b.label }] : [];
+    return a && b && a.label !== b.label ? [{ id, from: a.label, to: b.label }] : [];
   });
 }
 
@@ -300,8 +300,8 @@ export function summarizeSortVersionDiff(
     const changed = tierMoves(prev, next);
     if (changed.length) counts.push(`${changed.length} changed tier`);
     else if (
-      JSON.stringify(prev.tiers.map((t) => [t.id, t.label])) !==
-      JSON.stringify(next.tiers.map((t) => [t.id, t.label]))
+      JSON.stringify(prev.tiers.map((t) => t.label)) !==
+      JSON.stringify(next.tiers.map((t) => t.label))
     )
       counts.push('Tiers edited');
   } else if (prev.tiers || next.tiers) counts.push(next.tiers ? 'Tiers added' : 'Tiers removed');

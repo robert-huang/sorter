@@ -238,9 +238,9 @@ export function bumpChartRows(
     rowCount,
     bandStart,
     grouped: grouped && bandStart != null,
-    ...(bands
+    ...(bands ? { tierHeaders: bands.headers } : {}),
+    ...(bands || columns.some(({ items }) => items.some((item) => item.originalRank != null))
       ? {
-          tierHeaders: bands.headers,
           ranks: columns.map((c) => c.items.map((it, i) => it.originalRank ?? i + 1)),
         }
       : {}),

@@ -1,43 +1,65 @@
 import type { BumpChartItem, BumpTimeline, BumpTimelineColumn } from './bumpChartLogic';
 
 type Columns = readonly { items: readonly BumpChartItem[] }[];
-type Tag = NonNullable<BumpChartItem['tier']>;
-const identity = (t: Tag) => JSON.stringify([t.source, t.id]);
+type Constraint = { column: number; above: string; below: string };
 
-/** Stable slot identity first. Different slots can only share a unique name. */
-export function tierBands(columns: Columns) {
-  const labels = new Map<string, string>();
-  const sources = new Map<string, Map<string, string>>();
-  for (const { items } of columns)
-    for (const { tier: t } of items) {
-      if (!t) continue;
-      const key = identity(t);
-      labels.set(key, t.label);
-      const bySource = sources.get(t.label) ?? new Map<string, string>();
-      const source = t.source ?? '';
-      if (bySource.has(source) && bySource.get(source) !== key)
-        throw Error(`Ambiguous tier: ${t.label}`);
-      bySource.set(source, key);
-      sources.set(t.label, bySource);
+/** Keep the source of each ordering constraint, including indirect conflicts across versions. */
+export function tierOrder(columns: Columns) {
+  const edges = new Map<string, Map<string, Constraint>>();
+  function path(start: string, end: string): Constraint[] | undefined {
+    const parents = new Map<string, Constraint>();
+    const queue = [start];
+    for (const label of queue) {
+      if (label === end) {
+        const result: Constraint[] = [];
+        for (let at = end; at !== start;) {
+          const edge = parents.get(at)!;
+          result.push(edge);
+          at = edge.above;
+        }
+        return result.reverse();
+      }
+      for (const edge of edges.get(label)!.values()) {
+        if (parents.has(edge.below)) continue;
+        parents.set(edge.below, edge);
+        queue.push(edge.below);
+      }
     }
-  if (!labels.size) return;
-  const alias = new Map<string, string>();
-  for (const ids of sources.values()) {
-    const first = [...ids.values()][0]!;
-    for (const id of ids.values()) alias.set(id, alias.get(first) ?? first);
   }
-  const keyOf = (t: Tag) => alias.get(identity(t))!;
-  const edges = new Map<string, Set<string>>(),
-    sizes = new Map<string, number>();
+  for (const [column, { items }] of columns.entries()) {
+    let above: string | undefined;
+    for (const { tier, unplaced } of items) {
+      if (!tier || unplaced || tier.label === above) continue;
+      const below = tier.label;
+      if (!edges.has(below)) edges.set(below, new Map());
+      if (above && !edges.get(above)!.has(below)) {
+        const edge = { column, above, below };
+        const previous = path(below, above);
+        if (previous) return { conflict: [edge, ...previous] };
+        edges.get(above)!.set(below, edge);
+      }
+      above = below;
+    }
+  }
+  const order: string[] = [];
+  while (edges.size) {
+    const incoming = new Set([...edges.values()].flatMap((s) => [...s.keys()]));
+    const first = [...edges.keys()].find((k) => !incoming.has(k))!;
+    order.push(first);
+    edges.delete(first);
+  }
+  return { order };
+}
+
+export function tierBands(columns: Columns) {
+  const { order } = tierOrder(columns);
+  if (!order?.length) return;
+  const sizes = new Map<string, number>();
   const keys = columns.map(({ items }) => {
-    let prev: string | undefined;
     const counts = new Map<string, number>();
     return items.map(({ tier, unplaced }) => {
       if (unplaced || !tier) return null;
-      const key = keyOf(tier);
-      if (!edges.has(key)) edges.set(key, new Set());
-      if (prev && prev !== key) edges.get(prev)!.add(key);
-      prev = key;
+      const key = tier.label;
       counts.set(key, (counts.get(key) ?? 0) + 1);
       sizes.set(key, Math.max(sizes.get(key) ?? 0, counts.get(key)!));
       return key;
@@ -46,15 +68,10 @@ export function tierBands(columns: Columns) {
   const headers = new Map<number, string>(),
     offsets = new Map<string, number>();
   let height = 0;
-  while (edges.size) {
-    const incoming = new Set([...edges.values()].flatMap((s) => [...s]));
-    const first = [...edges.keys()].find((k) => !incoming.has(k));
-    if (!first)
-      throw Error('Tier order conflicts between rankings. Check the order before generating.');
-    headers.set(height++, labels.get(first)!);
-    offsets.set(first, height);
-    height += sizes.get(first)!;
-    edges.delete(first);
+  for (const label of order) {
+    headers.set(height++, label);
+    offsets.set(label, height);
+    height += sizes.get(label)!;
   }
   const rows = keys.map((col) => {
     const next = new Map(offsets);
@@ -75,11 +92,13 @@ export function tierBands(columns: Columns) {
 /** Project the already matched chart. Never match the smaller set again:
  * removing an ambiguous name must not create a new connection. */
 export function tierChanges(columns: BumpTimelineColumn[], full: BumpTimeline) {
-  const keys = tierBands(columns)?.keys;
   const keep = columns.map(() => new Set<number>());
   const changed = full.lineages.filter((lineage) => {
     const tiers = new Set(
-      lineage.itemIndexes.map((i, c) => (i == null ? null : keys?.[c]?.[i])).filter(Boolean),
+      lineage.itemIndexes.map((i, c) => {
+        const item = i == null ? undefined : columns[c]?.items[i];
+        return item?.unplaced ? undefined : item?.tier?.label;
+      }).filter(Boolean),
     );
     if (tiers.size < 2) return false;
     lineage.itemIndexes.forEach((i, c) => {
