@@ -749,7 +749,7 @@ html {
 }
 
 .sort-version-ranking-row .rank-num {
-  min-width: 2.5em;
+  min-width: 10ch;
   color: var(--text-faint);
   text-align: right;
 }
@@ -6440,7 +6440,6 @@ a:where(.anime-to-anime-anilist-link):visited {
   font-variant-numeric: tabular-nums;
 }
 .tier-rank small { font-weight: 400; }
-.sort-version-ranking-row .rank-num:has(.tier-rank) { min-width: 10ch; }
 .queue-item-row:has(> .rank > .tier-rank) {
   grid-template-columns: 80px auto minmax(0, 1fr) auto auto;
 }
@@ -6454,7 +6453,7 @@ a:where(.anime-to-anime-anilist-link):visited {
   .queue-item-row:has(> .rank > .tier-rank) {
     grid-template-columns: 42px auto minmax(0, 1fr) auto auto;
   }
-  .sort-version-ranking-row .rank-num:has(.tier-rank) { min-width: 6ch; }
+  .sort-version-ranking-row .rank-num { min-width: 6ch; }
 }
 .result-list > .tier-divider,
 .queue-sublist-items > .tier-divider {
