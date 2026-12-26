@@ -1,7 +1,23 @@
 import type { BumpChartItem, BumpTimeline, BumpTimelineColumn } from './bumpChartLogic';
+import type { Tier } from '../../lib/tiers';
 
 type Columns = readonly { items: readonly BumpChartItem[] }[];
 type Constraint = { column: number; above: string; below: string };
+
+/** Rebuild display runs from the staged items, without changing their ranks or IDs. */
+export function stagedTierRuns(items: readonly BumpChartItem[]): Tier[] | undefined {
+  if (!items.some(item => item.tier && !item.unplaced)) return;
+  const runs: Tier[] = [];
+  for (const [index, item] of items.entries()) {
+    const label = item.tier?.label;
+    if (index === 0 || label !== items[index - 1]?.tier?.label) {
+      runs.push({ id: String(index), label: label ?? 'Rank only', count: 1 });
+    } else {
+      runs[runs.length - 1]!.count++;
+    }
+  }
+  return runs;
+}
 
 /** Keep the source of each ordering constraint, including indirect conflicts across versions. */
 export function tierOrder(columns: Columns) {
@@ -86,7 +102,16 @@ export function tierBands(columns: Columns) {
       return row;
     });
   });
-  return { headers, rows, keys };
+  // Keep the same row heights across the timeline, but break each divider at
+  // rank-only columns. A new run needs its own label after a gap.
+  const spans: { first: number; last: number }[] = [];
+  keys.forEach((col, index) => {
+    if (!col.some(Boolean)) return;
+    const previous = spans[spans.length - 1];
+    if (previous && previous.last === index - 1) previous.last = index;
+    else spans.push({ first: index, last: index });
+  });
+  return { headers, rows, keys, spans };
 }
 
 /** Project the already matched chart. Never match the smaller set again:

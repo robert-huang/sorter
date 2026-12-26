@@ -179,6 +179,7 @@ export function bumpConnectionMovement(
  */
 export type BumpChartRows = {
   tierHeaders?: Map<number, string>;
+  tierSpans?: { first: number; last: number }[];
   ranks?: number[][];
   rowCount: number;
   /** First row after the gap row; null without candidates. */
@@ -238,7 +239,7 @@ export function bumpChartRows(
     rowCount,
     bandStart,
     grouped: grouped && bandStart != null,
-    ...(bands ? { tierHeaders: bands.headers } : {}),
+    ...(bands ? { tierHeaders: bands.headers, tierSpans: bands.spans } : {}),
     ...(bands || columns.some(({ items }) => items.some((item) => item.originalRank != null))
       ? {
           ranks: columns.map((c) => c.items.map((it, i) => it.originalRank ?? i + 1)),

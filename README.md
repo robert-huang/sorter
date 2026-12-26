@@ -1052,7 +1052,7 @@ Load the selected AniList favourite type, reorder it locally, review the propose
 
 ### Bump Chart
 
-**Compare tiers.** Open a finished sort's [version history](#version-history) and choose **Open in Bump Chart**, or import saved rankings through **Sort results**. Thick dividers separate tiers. Extra space keeps the same tier aligned across dates without changing rank numbers. Columns without tiers are marked **Rank only**.
+**Compare tiers.** Open a finished sort's [version history](#version-history) and choose **Open in Bump Chart**, or import saved rankings through **Sort results**. Expand a tiered list in staging to see its tier labels and counts. Thick dividers separate tiers in the chart. Extra space keeps the same tier aligned across dates without changing rank numbers. In a mixed chart, dividers stop at **Rank only** columns. A missing tier does not count as a score change.
 
 **Only show tier changes** appears next to **Generate chart** when a staged ranking has tiers. It keeps the full timeline of each item seen in at least two different tiers. Moving within a tier, becoming a candidate or missing a snapshot does not qualify on its own. Return to staging to turn the filter off. PNG and standalone HTML exports reflect the displayed chart.
 

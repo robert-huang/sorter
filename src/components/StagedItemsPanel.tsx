@@ -6,6 +6,7 @@ import { DetailButtonSlot } from './DetailButton';
 import { UnplacedIcon } from './icons';
 import { ItemThumb } from './ItemThumb';
 import { RemoveGlyph } from './RemoveGlyph';
+import { tierRows } from './TierEditor';
 
 /**
  * Which engine the current START draft will start in. Non-persisted —
@@ -707,6 +708,7 @@ export function StagedItemsPanel({
       <ul className="staged-panel-groups">
         {combined.map((g) => {
           const isPending = pending.some((p) => p.id === g.id);
+          const chartTiers = variant === 'bump-chart' && g.kind === 'sublist' ? g.tiers : undefined;
           const isOpen = expanded.has(g.id);
           const groupMarked = g.markedForRemoval === true;
           const itemMarks = g.markedItemIds;
@@ -786,7 +788,7 @@ export function StagedItemsPanel({
                       ? 'candidate'
                       : 'unplaced'
                     : g.kind === 'sublist'
-                      ? 'ranked'
+                      ? chartTiers ? 'tiered' : 'ranked'
                       : 'unranked'}
                 </span>
                 {g.id === insertionAnchorGroupId && (
@@ -883,7 +885,7 @@ export function StagedItemsPanel({
                   id={`staged-group-items-${g.id}`}
                   className={`staged-panel-items kind-${g.kind}`}
                 >
-                  {g.items.map((it, idx) => {
+                  {tierRows(g.items.map((it, idx) => {
                     const occs = duplicates.get(it.id);
                     const isDuplicate = occs !== undefined;
                     // The winner is the FIRST occurrence in iteration
@@ -1052,7 +1054,7 @@ export function StagedItemsPanel({
                         )}
                       </li>
                     );
-                  })}
+                  }), chartTiers, undefined, 'results')}
                 </ol>
               )}
             </li>

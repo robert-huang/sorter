@@ -631,6 +631,7 @@ function BumpStage({
     id: group.id,
     kind: 'sublist',
     source: group.source,
+    tiers: stagedTierRuns(group.items),
     items: displayBumpChartItems(
       group.items,
       draft.preserveCustomLabels,
@@ -1882,17 +1883,22 @@ async function renderChartPng(
         rowRect.height,
       );
     }
-    const rowStyle = getComputedStyle(row);
-    const borderBottomWidth = Number.parseFloat(rowStyle.borderBottomWidth);
-    if (!(borderBottomWidth > 0)) continue;
-    context.strokeStyle = rowStyle.borderBottomColor;
-    context.lineWidth = borderBottomWidth;
-    context.beginPath();
-    const borderY =
-      rowRect.bottom - rootRect.top - borderBottomWidth / 2;
-    context.moveTo(0, borderY);
-    context.lineTo(width, borderY);
-    context.stroke();
+    const dividers = row.classList.contains('bump-chart-tier')
+      ? row.querySelectorAll<HTMLElement>('.bump-chart-tier-name')
+      : [row];
+    for (const divider of dividers) {
+      const style = getComputedStyle(divider);
+      const thickness = Number.parseFloat(style.borderBottomWidth);
+      if (!(thickness > 0)) continue;
+      const rect = divider === row ? rowRect : divider.getBoundingClientRect();
+      context.strokeStyle = style.borderBottomColor;
+      context.lineWidth = thickness;
+      context.beginPath();
+      const borderY = rect.bottom - rootRect.top - thickness / 2;
+      context.moveTo(rect.left - rootRect.left, borderY);
+      context.lineTo(rect.right - rootRect.left, borderY);
+      context.stroke();
+    }
   }
 
   const svg = node.querySelector<SVGSVGElement>('.bump-chart-svg');
@@ -2140,7 +2146,7 @@ async function renderChartPng(
   });
 
   for (const orderName of node.querySelectorAll<HTMLElement>(
-    '.bump-chart-order-name, .bump-chart-tier-name',
+    '.bump-chart-order-name, .bump-chart-tier-label',
   )) {
     drawElementText(context, orderName, rootRect);
   }
@@ -2208,6 +2214,15 @@ async function renderChartPng(
     context.restore();
   }
 
+  for (const marker of node.querySelectorAll<HTMLElement>('.bump-chart-tier-break')) {
+    const rect = marker.getBoundingClientRect();
+    const radius = rect.width / 2;
+    context.fillStyle = getComputedStyle(marker).backgroundColor;
+    context.beginPath();
+    context.arc(rect.left - rootRect.left + radius, rect.top - rootRect.top + radius, radius, 0, 2 * Math.PI);
+    context.fill();
+    drawElementText(context, marker, rootRect);
+  }
   context.strokeStyle = rootStyle.borderColor;
   context.lineWidth = 1;
   context.strokeRect(0.5, 0.5, width - 1, height - 1);
@@ -2279,7 +2294,7 @@ function remeasuredAfter(restore: () => void): () => void {
   };
 }
 
-import { tierOrder, tierChanges } from './bumpTiers';
+import { stagedTierRuns, tierOrder, tierChanges } from './bumpTiers';
 type RenderedTimelineColumn = {
   id: string;
   kind: 'previous' | 'current';
@@ -2359,6 +2374,21 @@ function CandidateGroup({
   );
 }
 
+function TierBreak({ side, name }: { side: 'left' | 'right'; name: string }) {
+  const hint = `${name} has no tier data. Only ranks are shown.`;
+  return (
+    <span
+      className={`bump-chart-tier-break bump-chart-tier-break--${side}`}
+      data-bump-tooltip={hint}
+      role="img"
+      aria-label={hint}
+      tabIndex={0}
+    >
+      ?
+    </span>
+  );
+}
+
 /** One chart row. Memoized so hover focus changes skip the whole grid. */
 const TimelineRow = memo(function TimelineRow({
   rowIndex,
@@ -2395,7 +2425,17 @@ const TimelineRow = memo(function TimelineRow({
         }}
         style={{ gridTemplateColumns }}
       >
-        <span className="bump-chart-tier-name">{heading}</span>
+        {rows.tierSpans?.map(({ first, last }) => (
+          <span
+            key={first}
+            className="bump-chart-tier-name"
+            style={{ gridColumn: `${2 * first + 1} / ${2 * last + 2}` }}
+          >
+            <span className="bump-chart-tier-label">{heading}</span>
+            {first > 0 && <TierBreak side="left" name={columns[first - 1]!.name} />}
+            {last < columns.length - 1 && <TierBreak side="right" name={columns[last + 1]!.name} />}
+          </span>
+        ))}
       </div>
     );
   const lineageAt = (columnIndex: number, itemIndex: number) =>
@@ -3167,7 +3207,7 @@ function BumpChart({
                       title={column.name}
                     >
                       <span className="bump-chart-order-name">
-                        {rows.tierHeaders && !column.items.some((entry) => entry.tier)
+                        {rows.tierHeaders && !column.matchingItems.some(entry => entry.tier && !entry.unplaced)
                           ? `Rank only · ${column.name}`
                           : column.name}
                       </span>

@@ -111,6 +111,17 @@ describe('tier bands', () => {
     items: bumpItemsFromSortResults(items, [], t, 'slot'),
   });
   const columns = [column('before', tiers), column('after', moved), column('back', tiers)];
+  it('breaks dividers at rank-only orders without assigning their items a tier', () => {
+    const plain = { id: 'plain', items: bumpItemsFromSortResults(items) };
+    const mixed = [columns[0]!, plain, columns[1]!, columns[2]!];
+    const rows = bumpChartRows(mixed);
+    expect(rows.tierSpans).toEqual([{ first: 0, last: 0 }, { first: 2, last: 3 }]);
+    expect(rows.ranks?.[1]).toEqual(items.map((_, i) => i + 1));
+    expect(bumpChartRows([plain]).tierHeaders).toBeUndefined();
+    expect(tierChanges(mixed, buildBumpTimeline(mixed)).indexes).toEqual([[14], [14], [14], [14]]);
+    const pair = mixed.slice(0, 2);
+    expect(tierChanges(pair, buildBumpTimeline(pair)).timeline.lineages).toHaveLength(0);
+  });
   it('pads bands, retains the raw rank and matches before filtering', () => {
     const rows = bumpChartRows(columns);
     expect(rows.tierHeaders?.get(16)).toBe('9.5');

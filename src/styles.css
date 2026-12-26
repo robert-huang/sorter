@@ -8042,6 +8042,16 @@ a:where(.anime-to-anime-anilist-link):visited {
   overflow-y: auto;
 }
 
+.bump-chart-staging-area .staged-panel-items > .tier-divider {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  margin-inline: -10px;
+  padding: 3px 6px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+  font-size: 12px;
+}
+
 .staged-panel-item {
   display: flex;
   align-items: center;
@@ -10561,16 +10571,37 @@ a:where(.anime-to-anime-anilist-link):visited {
 
 .bump-chart-row.bump-chart-tier {
   min-height: 29px;
-  align-items: center;
-  border-bottom: 3px solid var(--text-muted);
+  border-bottom: 0;
 }
 .bump-chart-tier-name {
-  grid-column: 1 / -1;
-  justify-self: start;
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-bottom: 3px solid var(--text-muted);
+  overflow-wrap: anywhere;
+  min-width: 0;
   padding-left: 10px;
   font-size: 13px;
   font-weight: 800;
 }
+
+.bump-chart-tier-break {
+  position: absolute;
+  bottom: -10px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  color: var(--surface);
+  font-size: 12px;
+  line-height: 1;
+  cursor: help;
+}
+.bump-chart-tier-break--left { left: -8.5px; }
+.bump-chart-tier-break--right { right: -8.5px; }
 
 .bump-chart-grid--timeline .bump-chart-row {
   z-index: auto;

@@ -320,6 +320,44 @@ async function importCompletedSlot(
 }
 
 describe('BumpChartPanel staging flow', () => {
+  it('shows tier counts in staging and ends chart dividers before a rank-only order', async () => {
+    const items = ['Steins;Gate', 'Toradora!', 'Chihayafuru'].map((label, i) => ({
+      item: { id: `item-${i}`, label }, logicalId: `item-${i}`,
+    }));
+    await saveActiveBumpChartWorkspace({
+      version: 2, view: 'staging', bestMatchByTitle: true, lastImportTab: 'sortresults',
+      columns: [
+        {
+          ...emptyWorkspaceColumn('previous-1', 'previous'),
+          items: items.map((entry, i) => ({
+            ...entry, tier: { id: i ? 'b' : 'a', label: i ? '9.5' : '10' },
+          })),
+        },
+        { ...emptyWorkspaceColumn('current', 'current'), name: 'Original', items },
+      ],
+    });
+    await act(async () => {
+      root.render(<BumpChartPanel dbSyncRevision={0} onOpenMedia={vi.fn()} onOpenStaff={vi.fn()} />);
+    });
+    await act(async () => {
+      container.querySelectorAll<HTMLButtonElement>('.staged-panel-group-row').forEach(b => b.click());
+    });
+    const groups = container.querySelectorAll('.staged-panel-items');
+    expect(Array.from(groups[0]!.querySelectorAll('.tier-divider'), el => el.textContent))
+      .toEqual(['10 (1)', '9.5 (2)']);
+    expect(groups[1]!.querySelector('.tier-divider')).toBeNull();
+    expect(Array.from(groups[0]!.querySelectorAll('.staged-panel-item-rank'), el => el.textContent))
+      .toEqual(['1', '2', '3']);
+    await act(async () => button('Generate chart').click());
+    expect(container.textContent).toContain('Rank only · Original');
+    const dividers = container.querySelectorAll<HTMLElement>('.bump-chart-tier-name');
+    expect(Array.from(dividers, el => el.style.gridColumn)).toEqual(['1 / 2', '1 / 2']);
+    expect(container.querySelector('.bump-chart-tier-break--left')).toBeNull();
+    const breaks = container.querySelectorAll<HTMLElement>('.bump-chart-tier-break--right');
+    expect(breaks).toHaveLength(2);
+    expect(breaks[0]!.dataset.bumpTooltip).toBe('Original has no tier data. Only ranks are shown.');
+  });
+
   it('hydrates a canonical id and keeps the Bump logical id synchronized', () => {
     const hydrated = {
       id: 'anilist:123',
