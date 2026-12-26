@@ -97,7 +97,8 @@ function TierBoundary({ ids, items, rank }: Pick<Props, 'ids' | 'items'> & { ran
 function Setup({ tiers, ids, items, onEdit, close }: Props & { close: () => void }) {
   const [draft, setDraft] = useState(tiers ?? []);
   const [label, setLabel] = useState('');
-  const [rank, setRank] = useState(draft.length ? ids.length + 1 : 1);
+  const [rankText, setRankText] = useState(String(ids.length + 1));
+  const rank = draft.length ? Number(rankText) : 1;
   const [markers, setMarkers] = useState(new Map<string, string>());
   const [prefix, setPrefix] = useState('');
   const converting = markers.size > 0;
@@ -125,7 +126,7 @@ function Setup({ tiers, ids, items, onEdit, close }: Props & { close: () => void
       }
     setDraft(next);
     setLabel('');
-    setRank(ids.length + 1);
+    setRankText(String(ids.length + 1));
   };
   let start = 1;
   return (
@@ -181,8 +182,8 @@ function Setup({ tiers, ids, items, onEdit, close }: Props & { close: () => void
                 min={1}
                 max={ids.length + 1}
                 disabled={!draft.length}
-                value={draft.length ? rank : 1}
-                onChange={(e) => setRank(Number(e.target.value))}
+                value={draft.length ? rankText : 1}
+                onChange={(e) => setRankText(e.target.value)}
               />
             </label>
             <button

@@ -42,18 +42,38 @@ export function attachTooltips(
   function render() {
     const text = current?.getAttribute(attribute);
     if (!current || !text || !root.contains(current)) return hide();
-    const heading = chart || current.hasAttribute('data-tooltip-heading') ||
-      (current.hasAttribute('data-tooltip-wide') && text.includes('\n\n'));
+    const explicitHeading = current.getAttribute('data-tooltip-heading');
+    const heading = chart || (explicitHeading === null
+      ? current.hasAttribute('data-tooltip-wide') && text.includes('\n\n')
+      : explicitHeading !== 'false');
     tip.classList.toggle('tooltip-plain', !heading);
     tip.classList.toggle('tooltip-wide', current.hasAttribute('data-tooltip-wide'));
     const [first, ...lines] = text.split('\n');
-    tip.textContent = heading ? first : text;
+    tip.textContent = heading ? first : '';
+    let body = tip;
     if (heading && lines.length) {
-      const details = document.createElement('div');
-      details.className = 'bump-chart-tooltip-items';
-      details.textContent = lines.join('\n');
-      tip.append(details);
+      body = document.createElement('div');
+      body.className = 'bump-chart-tooltip-items';
+      tip.append(body);
     }
+    const content = heading ? lines.join('\n') : text;
+    let cursor = 0;
+    // Ranges are relative to the body (after the optional heading and blank line).
+    const base = heading && content.startsWith('\n') ? 1 : 0;
+    const ranges = current.getAttribute('data-tooltip-highlights');
+    if (ranges) {
+      for (const match of ranges.matchAll(/(\d+):(\d+):(up|down|new|removed)/g)) {
+        const start = base + Number(match[1]);
+        const end = start + Number(match[2]);
+        if (start < cursor || end > content.length) continue;
+        const span = document.createElement('span');
+        span.className = `tooltip-movement ${match[3]}`;
+        span.textContent = content.slice(start, end);
+        body.append(content.slice(cursor, start), span);
+        cursor = end;
+      }
+    }
+    if (cursor < content.length) body.append(content.slice(cursor));
     tip.hidden = false;
     tip.scrollTop = 0;
     place();
@@ -78,7 +98,7 @@ export function attachTooltips(
     current = target;
     keyboard = focus;
     watch.observe(root, { childList: true, subtree: true });
-    watch.observe(target, { attributes: true, attributeFilter: [attribute] });
+    watch.observe(target, { attributes: true, attributeFilter: [attribute, 'data-tooltip-highlights', 'data-tooltip-heading'] });
     timer = window.setTimeout(render, target.hasAttribute('data-tooltip-help') ? 450 : delayMs);
   }
   function over(event: MouseEvent) {

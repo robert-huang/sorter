@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installAppTooltips } from '../../lib/appTooltips';
+import { snapshotFromRankedItems, sortVersionChangeTooltipProps } from '../../lib/sortVersions';
 import { TooltipButton } from '../TooltipButton';
 
 describe('shared tooltips', () => {
@@ -23,6 +24,52 @@ describe('shared tooltips', () => {
   function hover(target: Element) {
     target.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
   }
+
+  it.each([4, 30])('colours only generated tier arrows and rank deltas (limit %i)', async limit => {
+    const items = ['Alpha ↑99', 'Beta', 'Gamma', 'Delta'].map(label => ({ id: label, label }));
+    const tiers = [{ id: 'a', label: 'S', count: 2 }, { id: 'b', label: 'A', count: 2 }];
+    const prev = snapshotFromRankedItems(items, '2026-01-01', [], tiers)!;
+    const next = snapshotFromRankedItems(
+      [items[2]!, items[1]!, items[3]!, items[0]!], '2026-01-02', [], tiers,
+    )!;
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(
+      <button data-tooltip-wide {...sortVersionChangeTooltipProps(prev, next, 'raw', limit)}>History</button>,
+    ));
+    const button = host.querySelector('button')!;
+    hover(button);
+    vi.advanceTimersByTime(250);
+    const marks = (dir: string) => Array.from(tip.querySelectorAll(`.tooltip-movement.${dir}`), el => el.textContent);
+    expect(marks('up')).toEqual(limit === 4 ? ['→', '↑2'] : ['→', '↑2', '↑1']);
+    expect(marks('down')).toEqual(['→', '↓3']);
+    expect(tip.textContent).toContain('Alpha ↑99 ↓3 (#1 → #4)');
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent)
+      .toBe(button.dataset.tooltip);
+    act(() => root.unmount());
+  });
+
+  it('highlights new labels and strikes only removed titles, including candidates', async () => {
+    const a = { id: 'a', label: 'Old ranking' };
+    const b = { id: 'b', label: 'New ranking' };
+    const c = { id: 'c', label: 'Old candidate' };
+    const d = { id: 'd', label: 'New candidate' };
+    const prev = snapshotFromRankedItems([a], '2026-01-01', [c])!;
+    const next = snapshotFromRankedItems([b], '2026-01-02', [d])!;
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(
+      <button {...sortVersionChangeTooltipProps(prev, next)}>History</button>,
+    ));
+    hover(host.querySelector('button')!);
+    vi.advanceTimersByTime(250);
+    expect(Array.from(tip.querySelectorAll('.new'), el => el.textContent)).toEqual(['new', 'new']);
+    expect(Array.from(tip.querySelectorAll('.removed'), el => el.textContent))
+      .toEqual(['Old ranking', 'Old candidate']);
+    act(() => root.unmount());
+  });
 
   it('uses separate delays and respects native actions inside a data cell', () => {
     document.body.insertAdjacentHTML('afterbegin',

@@ -3,7 +3,7 @@ import {
   DEFAULT_SORT_VERSION_MOVEMENT_MODE,
   diffSortVersions,
   formatSortVersionDate,
-  sortVersionChangeTooltip,
+  sortVersionChangeTooltipProps,
   summarizeSortVersionDiff,
   type SortVersionMovementMode,
 } from '../lib/sortVersions';
@@ -194,7 +194,7 @@ export function SortVersionsModal({
                   type="button"
                   className="sort-versions-toggle"
                   aria-expanded={expanded}
-                  data-tooltip-wide data-tooltip={sortVersionChangeTooltip(prev, version, movementMode, 10)}
+                  data-tooltip-wide {...sortVersionChangeTooltipProps(prev, version, movementMode, 10)}
                   onClick={() => setExpandedId(expanded ? null : version.id)}
                 >
                   <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>

@@ -759,12 +759,23 @@ html {
   font-size: 12px;
 }
 
-.sort-version-change.up {
+.sort-version-change.up,
+.tooltip-movement.up {
   color: var(--success);
 }
 
-.sort-version-change.down {
+.sort-version-change.down,
+.tooltip-movement.down {
   color: var(--danger);
+}
+
+.tooltip-movement:not(.removed) {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tooltip-movement.removed {
+  text-decoration: line-through;
 }
 
 /* Raw rank change the summary doesn't count as a move. */
@@ -772,7 +783,8 @@ html {
   opacity: 0.4;
 }
 
-.sort-version-change.new {
+.sort-version-change.new,
+.tooltip-movement.new {
   color: var(--new-ink);
 }
 
@@ -6356,6 +6368,10 @@ a:where(.anime-to-anime-anilist-link):visited {
 .tier-editor input::placeholder { color: var(--text-muted); }
 .tier-editor input:focus-visible { outline: 2px solid var(--accent); }
 .tier-editor input:disabled { color: var(--text-muted); }
+.tier-editor details { margin-top: 6px; }
+.tier-editor details > summary { cursor: pointer; }
+.tier-editor details > p { margin: 6px 0; }
+.tier-editor details > input { margin-bottom: 6px; }
 .tier-form input { width: 13em; }
 .tier-form input[type=number] { width: 6em; }
 .tier-add-row {

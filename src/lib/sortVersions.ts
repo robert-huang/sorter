@@ -352,36 +352,82 @@ export function sortVersionChangeTooltip(
   mode: SortVersionMovementMode = DEFAULT_SORT_VERSION_MOVEMENT_MODE,
   limit = 30,
 ): string {
+  return sortVersionChangeTooltipProps(prev, next, mode, limit)['data-tooltip'];
+}
+
+export function sortVersionChangeTooltipProps(
+  prev: SortVersion | null,
+  next: SortVersion,
+  mode: SortVersionMovementMode = DEFAULT_SORT_VERSION_MOVEMENT_MODE,
+  limit = 30,
+) {
   const summary = countSortVersionDiff(prev, next, mode);
-  if (!prev) return summary;
+  if (!prev) return { 'data-tooltip': summary };
   const diff = diffSortVersions(prev, next, mode);
   const label = (version: SortVersion, id: ItemId): string => version.items[id]?.label ?? id;
   const nextRank = new Map(next.rankedIds.map((id, i) => [id, i + 1]));
+  const orders = [prev, next].map(v => new Map(v.tiers?.map((t, i) => [t.label, i])));
+  // Only compare labels that coexist in a version. Inserting a tier can shift
+  // every index, and a rename or conflicting order need not imply a direction.
+  function tierDirection(from: string, to: string) {
+    let direction = 0;
+    for (const order of orders) {
+      const a = order.get(from), b = order.get(to);
+      if (a === undefined || b === undefined) continue;
+      const sign = Math.sign(a - b);
+      if (direction && sign !== direction) return 0;
+      direction = sign;
+    }
+    return direction;
+  }
+  function highlight(prefix: string, token: string, suffix: string, kind: 'up' | 'down' | 'new' | 'removed') {
+    return { text: prefix + token + suffix, start: prefix.length, length: token.length, kind };
+  }
+  function movement(prefix: string, token: string, suffix: string, direction: number) {
+    if (!direction) return prefix + token + suffix;
+    return highlight(prefix, token, suffix, direction > 0 ? 'up' : 'down');
+  }
   const lines = [
-    ...tierMoves(prev, next).map((m) => `${label(next, m.id)} · tier ${m.from} → ${m.to}`),
-    ...diff.moved.map(
-      (m) =>
-        `${label(next, m.id)} ${m.delta > 0 ? '↑' : '↓'}${Math.abs(m.delta)} (#${m.from} → #${m.to})`,
-    ),
-    ...diff.added.map((id) => `${label(next, id)} · new (#${nextRank.get(id)})`),
+    ...tierMoves(prev, next).map(m => movement(
+      `${label(next, m.id)} · tier ${m.from} `, '→', ` ${m.to}`, tierDirection(m.from, m.to),
+    )),
+    ...diff.moved.map(m => movement(
+      `${label(next, m.id)} `, `${m.delta > 0 ? '↑' : '↓'}${Math.abs(m.delta)}`,
+      ` (#${m.from} → #${m.to})`, m.delta,
+    )),
+    ...diff.added.map(id => highlight(`${label(next, id)} · `, 'new', ` (#${nextRank.get(id)})`, 'new')),
     ...diff.removed.map(
-      (id) => `${label(prev, id)} · removed (was #${prev.rankedIds.indexOf(id) + 1})`,
+      id => highlight('', label(prev, id), ` · removed (was #${prev.rankedIds.indexOf(id) + 1})`, 'removed'),
     ),
     ...diff.unplaced.map((id) => {
       const was = prev.rankedIds.indexOf(id);
       return was >= 0
         ? `${label(next, id)} · moved to candidates (was #${was + 1})`
-        : `${label(next, id)} · new candidate`;
+        : highlight(`${label(next, id)} · `, 'new', ' candidate', 'new');
     }),
     ...diff.placed.map(
       (id) => `${label(next, id)} · placed from candidates (#${nextRank.get(id)})`,
     ),
-    ...diff.unplacedRemoved.map((id) => `${label(prev, id)} · removed (was a candidate)`),
+    ...diff.unplacedRemoved.map(id => highlight('', label(prev, id), ' · removed (was a candidate)', 'removed')),
     ...diff.renamed.map((id) => `${label(next, id)} · renamed (was "${label(prev, id)}")`),
   ];
-  if (lines.length === 0) return summary;
-  if (lines.length <= limit) return lines.join('\n');
-  return `${summary}\n\n${lines.slice(0, limit).join('\n')}\n+${lines.length - limit} more`;
+  if (lines.length === 0) return { 'data-tooltip': summary };
+  const truncated = lines.length > limit;
+  const highlights: string[] = [];
+  let offset = 0;
+  const body = lines.slice(0, limit).map(line => {
+    const text = typeof line === 'string' ? line : line.text;
+    if (typeof line !== 'string') {
+      highlights.push(`${offset + line.start}:${line.length}:${line.kind}`);
+    }
+    offset += text.length + 1;
+    return text;
+  }).join('\n');
+  return {
+    'data-tooltip': truncated ? `${summary}\n\n${body}\n+${lines.length - limit} more` : body,
+    'data-tooltip-heading': truncated,
+    'data-tooltip-highlights': highlights.join(' ') || undefined,
+  };
 }
 
 export type SortVersionCountKind =

@@ -11,7 +11,7 @@ import {
   sameVersionContent,
   snapshotFromRankedItems,
   snapshotSortVersion,
-  sortVersionChangeTooltip,
+  sortVersionChangeTooltipProps,
   sortVersionCountWord,
   sortVersionDiffCounts,
   withSortVersionName,
@@ -539,7 +539,7 @@ export function SortHistoryPage({
                     type="button"
                     className="sort-history-import-name sort-history-version-toggle"
                     aria-expanded={expanded}
-                    data-tooltip-wide data-tooltip={sortVersionChangeTooltip(prev, version, movementMode, 30)}
+                    data-tooltip-wide {...sortVersionChangeTooltipProps(prev, version, movementMode, 30)}
                     onClick={() => setExpandedId(expanded ? null : version.id)}
                   >
                     <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>{" "}
