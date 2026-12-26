@@ -128,7 +128,7 @@ describe('CloudLibraryModal pull controls', () => {
       button: 2,
     });
 
-    expect(pullButton.title).toContain(
+    expect(pullButton.getAttribute('data-tooltip')).toContain(
       'Right-click to pull without loading.',
     );
     await act(async () => {

@@ -159,7 +159,7 @@ export function SectionResortModal({ ranking, onCancel, onStart }: Props) {
           className="btn"
           disabled={!canStart}
           onClick={() => start('confirm')}
-          title="Walk the range in its current order; only items that are out of place cost extra comparisons"
+          data-tooltip-help data-tooltip="Walk the range in its current order; only items that are out of place cost extra comparisons"
         >
           Confirm order
         </button>
@@ -168,7 +168,7 @@ export function SectionResortModal({ ranking, onCancel, onStart }: Props) {
           className="btn primary"
           disabled={!canStart}
           onClick={() => start('merge')}
-          title="Shuffle the range and merge sort it from scratch"
+          data-tooltip-help data-tooltip="Shuffle the range and merge sort it from scratch"
         >
           Merge sort
         </button>

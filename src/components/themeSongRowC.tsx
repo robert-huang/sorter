@@ -137,7 +137,7 @@ function themeSongPlaylistIndicator(
   }
   return (
     <span
-      title={dot.tooltip}
+      data-tooltip-focus data-tooltip={dot.tooltip}
       aria-label={dot.tooltip}
       className={`anilist-detail-theme-song-playlist-dot ${dot.modifier}`}
     />
@@ -201,7 +201,7 @@ export function PlaylistEditIndicator({
   }
   return (
     <span
-      title={label}
+      data-tooltip-focus data-tooltip={label}
       aria-label={label}
       aria-busy={action.phase === 'busy' || undefined}
       className={className}
@@ -387,7 +387,7 @@ export function ThemeSongRowC({
             ? 'Close song preview'
             : 'Play song preview'
       }
-      title={
+      data-tooltip={
         preview.playerOpen
           ? 'Close preview'
           : previewFailed
@@ -412,7 +412,7 @@ export function ThemeSongRowC({
     >
       <div
         className="anilist-detail-theme-song-type"
-        title={themeSongSourceTooltip(row)}
+        data-tooltip-focus data-tooltip={themeSongSourceTooltip(row)}
       >
         {themeSongTypeBadge(row)}
       </div>

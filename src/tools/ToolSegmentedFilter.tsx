@@ -136,7 +136,7 @@ export function ToolSegmentedFilter<T extends string>(props: ToolSegmentedFilter
             className={active ? 'active' : ''}
             aria-pressed={active}
             disabled={disabled || option.disabled}
-            title={option.title}
+            data-tooltip-help data-tooltip={option.title}
             onClick={() => handleOptionClick(option.value)}
           >
             {option.label}

@@ -81,7 +81,7 @@ describe('SpotifySection local-file matching control', () => {
       'Local',
       'Spotify',
     ]);
-    expect(buttons.map((button) => button.getAttribute('title'))).toEqual([
+    expect(buttons.map((button) => button.getAttribute('data-tooltip'))).toEqual([
       'Exact playlist matches are green; Spotify songs missing from the playlist are red.',
       'Priority: exact match (green), then title/artist match (blue), then missing Spotify song (red).',
       'Priority: exact match (green), then missing Spotify song (red). Blue is only used for songs without a Spotify track.',
@@ -150,7 +150,7 @@ describe('SpotifySection local-file matching control', () => {
     const refreshButton = container.querySelector<HTMLButtonElement>(
       '[aria-label="Refresh playlist cache"]',
     );
-    expect(refreshButton?.title).toBe(
+    expect(refreshButton?.getAttribute('data-tooltip')).toBe(
       'Refresh this playlist. Right-click to clear all cached playlists, then refresh this playlist.',
     );
     const contextMenu = new MouseEvent('contextmenu', {

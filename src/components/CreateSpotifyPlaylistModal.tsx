@@ -115,7 +115,7 @@ export function CreateSpotifyPlaylistModal({
           disabled={creating}
           onChange={setVisibility}
         />
-        <p className="tool-muted create-playlist-summary" title={description}>
+        <p className="tool-muted create-playlist-summary" data-tooltip-focus data-tooltip={description}>
           {songSummary(songs)}
         </p>
         <ol className="create-playlist-shows">
@@ -127,7 +127,7 @@ export function CreateSpotifyPlaylistModal({
                   <li
                     key={`${song.type}-${index}`}
                     className={song.unavailable ? 'is-unavailable' : undefined}
-                    title={song.unavailable ? 'Unavailable in your Spotify market' : undefined}
+                    data-tooltip-focus data-tooltip={song.unavailable ? 'Unavailable in your Spotify market' : undefined}
                   >
                     <span className="create-playlist-song-type">{SONG_TYPE_TAG[song.type]}</span>
                     {song.title}

@@ -202,7 +202,7 @@ describe('AniList hydration controls', () => {
     });
 
     expect(
-      buttonByText('Hydrate from cached AniList list…').title,
+      buttonByText('Hydrate from cached AniList list…').getAttribute('data-tooltip'),
     ).toContain('Match item names exactly');
 
     await act(async () => {
@@ -217,7 +217,7 @@ describe('AniList hydration controls', () => {
     const refreshButton = container.querySelector<HTMLButtonElement>(
       '.anilist-hydration-refresh',
     );
-    expect(refreshButton?.title).toContain('Last refreshed: never');
+    expect(refreshButton?.getAttribute('data-tooltip')).toContain('Last refreshed: never');
     expect(refreshButton?.classList.contains('is-stale')).toBe(true);
     await act(async () => {
       refreshButton?.click();

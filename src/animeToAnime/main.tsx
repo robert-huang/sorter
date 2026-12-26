@@ -6,7 +6,9 @@ import { installDbPageLifecycle } from '../lib/db/dbPageLifecycle';
 import '../styles.css';
 import { AnimeToAnimeApp } from './AnimeToAnimeApp';
 import { applyAnimeToAnimeTheme, loadAnimeToAnimeTheme } from './theme';
+import { installAppTooltips } from '../lib/appTooltips';
 
+installAppTooltips(document.body);
 registerDefaultCloudProvider(() => new GoogleDriveProvider());
 
 installDbPageLifecycle();

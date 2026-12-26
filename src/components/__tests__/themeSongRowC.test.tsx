@@ -58,10 +58,10 @@ describe('ThemeSongPlaylistDot', () => {
     const dot = container.querySelector('.anilist-detail-theme-song-playlist-dot');
     expect(dot?.classList.contains('is-metadata')).toBe(true);
     expect(dot?.classList.contains('is-in')).toBe(false);
-    expect(dot?.getAttribute('title')).toBe(
+    expect(dot?.getAttribute('data-tooltip')).toBe(
       'Matched playlist local file: \n\n#17 · Houkiboshi (TV Size) — Younha, ユンナ',
     );
-    expect(dot?.getAttribute('aria-label')).toBe(dot?.getAttribute('title'));
+    expect(dot?.getAttribute('aria-label')).toBe(dot?.getAttribute('data-tooltip'));
   });
 
   it('identifies a catalog title/artist match in the blue-dot tooltip', async () => {
@@ -79,7 +79,7 @@ describe('ThemeSongPlaylistDot', () => {
       },
     });
 
-    expect(container.querySelector('.is-metadata')?.getAttribute('title')).toBe(
+    expect(container.querySelector('.is-metadata')?.getAttribute('data-tooltip')).toBe(
       'Matched Spotify playlist track by title/artist: \n\n#1 · ウンディーネ — Yui Makino',
     );
   });
@@ -90,7 +90,7 @@ describe('ThemeSongPlaylistDot', () => {
       metadataMatch: null,
       playlistPosition: 3488,
     });
-    expect(container.querySelector('.is-in')?.getAttribute('title')).toBe(
+    expect(container.querySelector('.is-in')?.getAttribute('data-tooltip')).toBe(
       'In your Spotify playlist at #3488',
     );
   });
@@ -114,7 +114,7 @@ describe('ThemeSongPlaylistDot', () => {
     );
 
     const dot = container.querySelector('.is-market-unavailable');
-    expect(dot?.getAttribute('title')).toBe(
+    expect(dot?.getAttribute('data-tooltip')).toBe(
       'In your Spotify playlist at #17, but unavailable in your market',
     );
     expect(container.querySelector('.is-metadata')).toBeNull();
@@ -140,17 +140,17 @@ describe('ThemeSongPlaylistDot', () => {
     );
 
     const dot = container.querySelector('.is-metadata');
-    expect(dot?.getAttribute('title')).toContain('#1855');
+    expect(dot?.getAttribute('data-tooltip')).toContain('#1855');
     expect(container.querySelector('.is-market-unavailable')).toBeNull();
   });
 
   it('preserves exact in/out indicators and leaves unknown rows without a dot', async () => {
     await renderDot({ status: 'in', metadataMatch: null });
-    expect(container.querySelector('.is-in')?.getAttribute('title')).toBe(
+    expect(container.querySelector('.is-in')?.getAttribute('data-tooltip')).toBe(
       'In your Spotify playlist',
     );
     await renderDot({ status: 'out', metadataMatch: null });
-    expect(container.querySelector('.is-out')?.getAttribute('title')).toBe(
+    expect(container.querySelector('.is-out')?.getAttribute('data-tooltip')).toBe(
       'Not in your Spotify playlist',
     );
 
@@ -179,7 +179,7 @@ describe('ThemeSongRowC', () => {
           />,
         );
       });
-      return container.querySelector('.anilist-detail-theme-song-type')?.getAttribute('title');
+      return container.querySelector('.anilist-detail-theme-song-type')?.getAttribute('data-tooltip');
     }
     expect(await badge({ malRaw: '"Tank!" by Seatbelts', songKey: 'OP', anisongdb: recording }))
       .toBe('Merged from: MAL + AniPlaylist + AniSongDB');
@@ -244,7 +244,7 @@ describe('ThemeSongRowC', () => {
       );
     });
 
-    expect(container.querySelector('.is-market-unavailable')?.getAttribute('title')).toBe(
+    expect(container.querySelector('.is-market-unavailable')?.getAttribute('data-tooltip')).toBe(
       'On Spotify, but unavailable in your market',
     );
     expect(container.querySelector('.is-out')).toBeNull();
@@ -337,12 +337,12 @@ describe('ThemeSongRowC playlist edits', () => {
     await renderRow(OUT, playlistEditor);
 
     expect(dot().classList).toContain('is-addable');
-    expect(dot().title).toBe('Not in your Spotify playlist\nRight-click to add to Anime OPs');
+    expect(dot().getAttribute('data-tooltip')).toBe('Not in your Spotify playlist\nRight-click to add to Anime OPs');
 
     act(() => rightClick());
     expect(addRows).toHaveBeenCalledWith([expect.objectContaining({ displayTitle: 'Track title' })]);
     expect(dot().classList).toContain('is-edit-busy');
-    expect(dot().title).toBe('Adding to Anime OPs…');
+    expect(dot().getAttribute('data-tooltip')).toBe('Adding to Anime OPs…');
     act(() => rightClick());
     expect(addRows).toHaveBeenCalledOnce();
 
@@ -366,18 +366,18 @@ describe('ThemeSongRowC playlist edits', () => {
   it('removes a green song only when removal is allowed', async () => {
     await renderRow(IN, editor());
     expect(dot().classList).not.toContain('is-removable');
-    expect(dot().title).toBe('In your Spotify playlist at #4');
+    expect(dot().getAttribute('data-tooltip')).toBe('In your Spotify playlist at #4');
 
     const removeRow = vi.fn(async () => {});
     await renderRow(IN, editor({ allowRemove: true, removeRow }));
     expect(dot().classList).toContain('is-removable');
-    expect(dot().title).toContain('Shift+right-click twice to remove from Anime OPs');
+    expect(dot().getAttribute('data-tooltip')).toContain('Shift+right-click twice to remove from Anime OPs');
     await act(async () => rightClick());
     expect(dot().classList).not.toContain('is-remove-armed');
     await act(async () => rightClick(true));
     expect(removeRow).not.toHaveBeenCalled();
     expect(dot().classList).toContain('is-remove-armed');
-    expect(dot().title).toBe('Shift+right-click again to remove from Anime OPs');
+    expect(dot().getAttribute('data-tooltip')).toBe('Shift+right-click again to remove from Anime OPs');
     await act(async () => rightClick(true));
     expect(removeRow).toHaveBeenCalledOnce();
   });
@@ -404,12 +404,12 @@ describe('ThemeSongRowC playlist edits', () => {
 
       expect(dot().classList).toContain('is-edit-failed');
       expect(dot().textContent).toBe('✕');
-      expect(dot().title).toContain("Couldn't add: nope");
+      expect(dot().getAttribute('data-tooltip')).toContain("Couldn't add: nope");
 
       act(() => vi.advanceTimersByTime(PLAYLIST_EDIT_FAILED_MS));
       expect(dot().classList).toContain('is-out');
       expect(dot().textContent).toBe('');
-      expect(dot().title).toContain("Couldn't add: nope");
+      expect(dot().getAttribute('data-tooltip')).toContain("Couldn't add: nope");
     } finally {
       vi.useRealTimers();
     }

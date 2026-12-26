@@ -938,7 +938,7 @@ export function SortResultsImportMode({
           type="button"
           className="btn primary"
           disabled={addableCount < 1}
-          title={
+          data-tooltip-help data-tooltip={
             onImportOrderedItemsAsNewOrders
               ? NEW_ORDER_IMPORT_TOOLTIP
               : undefined
@@ -1558,7 +1558,7 @@ function CloudResultsPicker({
           type="button"
           className="btn primary"
           disabled={addableCount < 1}
-          title={onImportAsNewOrders ? NEW_ORDER_IMPORT_TOOLTIP : undefined}
+          data-tooltip-help data-tooltip={onImportAsNewOrders ? NEW_ORDER_IMPORT_TOOLTIP : undefined}
           onClick={submit}
           onContextMenu={
             onImportAsNewOrders
@@ -1772,7 +1772,7 @@ function SlotImportRow({
         onClick={onRowClick}
         onContextMenu={onRowContextMenu}
         onKeyDown={onRowKeyDown}
-        title={
+        data-tooltip-help data-tooltip={
           versionRowActions
             ? 'Click to select (every version the first time) · right-click for the current ranking only'
             : undefined

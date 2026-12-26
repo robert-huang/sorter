@@ -933,7 +933,7 @@ export function AnimeToAnimeApp() {
                       }`}
                       onClick={onRefreshPlayList}
                       disabled={loading}
-                      title={currentCastRefreshLabel}
+                      data-tooltip-help data-tooltip={currentCastRefreshLabel}
                       aria-label={currentCastRefreshLabel}
                     >
                       <CircularArrowGlyph />

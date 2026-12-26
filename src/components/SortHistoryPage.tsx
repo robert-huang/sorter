@@ -203,7 +203,7 @@ function duplicateMarks(
 /** Marks a row that saving would drop as an identical ranking. */
 function DuplicateBadge({ title }: { title: string }) {
   return (
-    <span className="sort-history-duplicate-badge" title={title}>
+    <span className="sort-history-duplicate-badge" data-tooltip-focus data-tooltip={title}>
       Duplicate
     </span>
   );
@@ -516,7 +516,7 @@ export function SortHistoryPage({
                     className="sort-history-version-name"
                     value={nameDrafts[version.id] ?? version.name ?? ""}
                     placeholder={fullDate}
-                    title={name ? `${name}\n\n${fullDate}` : fullDate}
+                    data-tooltip={name ? `${name}\n\n${fullDate}` : fullDate}
                     maxLength={80}
                     disabled={isDeleted}
                     aria-label={`Name for version from ${label}`}
@@ -539,7 +539,7 @@ export function SortHistoryPage({
                     type="button"
                     className="sort-history-import-name sort-history-version-toggle"
                     aria-expanded={expanded}
-                    title={sortVersionChangeTooltip(prev, version, movementMode, 30)}
+                    data-tooltip-wide data-tooltip={sortVersionChangeTooltip(prev, version, movementMode, 30)}
                     onClick={() => setExpandedId(expanded ? null : version.id)}
                   >
                     <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>{" "}
@@ -572,7 +572,7 @@ export function SortHistoryPage({
                     type="button"
                     className="btn icon-only"
                     aria-label={`${isDeleted ? "Keep" : "Delete"} version from ${label}`}
-                    title={deleteTitle(isDeleted, version.live === true)}
+                    data-tooltip-help data-tooltip={deleteTitle(isDeleted, version.live === true)}
                     onClick={() => toggleDeleted(version.id)}
                   >
                     {isDeleted ? "↺" : <RemoveGlyph size={12} />}

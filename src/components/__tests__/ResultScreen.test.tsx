@@ -66,7 +66,7 @@ describe('ResultScreen Confirm sort entry point', () => {
 
     const button = buttonByText('Confirm sort');
     expect(button).toBeDefined();
-    expect(button?.title).toContain('Start a new confirmation sort slot to verify this ranking from top to bottom');
+    expect(button?.getAttribute('data-tooltip')).toContain('Start a new confirmation sort slot to verify this ranking from top to bottom');
 
     act(() => button?.click());
     expect(onConfirmSort).toHaveBeenCalledOnce();
@@ -262,7 +262,7 @@ describe('ResultScreen versions', () => {
       );
     });
     const button = buttonByText('Versions (2)')!;
-    expect(button.title).toContain('Right-click to open version history');
+    expect(button.getAttribute('data-tooltip')).toContain('Right-click to open version history');
     const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     act(() => {
       button.dispatchEvent(event);

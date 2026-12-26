@@ -205,7 +205,7 @@ describe('SeasonalScoresPanel users and planning', () => {
     expect(fetchUserSeasonalShows.mock.calls.map((call) => call[0])).toEqual(['alice', 'bob']);
     const scores = Array.from(container.querySelectorAll<HTMLElement>('.tool-season-score'));
     expect(scores.map((el) => el.textContent)).toEqual(['85.5', 'W']);
-    expect(scores[0]!.title).toBe('2 completed, 2 rated, 0 watching, 0 planning\nalice: 80\nbob: 91');
+    expect(scores[0]!.getAttribute('data-tooltip')).toBe('2 completed, 2 rated, 0 watching, 0 planning\nalice: 80\nbob: 91');
 
     act(() => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Remove bob"]')!.click();

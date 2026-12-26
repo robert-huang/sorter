@@ -100,7 +100,7 @@ export function ItemCard({ item, onPick, onRemove, disabled }: Props) {
           onClick={onRemoveClick}
           onContextMenu={onRemoveContextMenu}
           aria-label={`Remove ${item.label}`}
-          title={REMOVE_ITEM_TOOLTIP}
+          data-tooltip-help title="" data-tooltip={REMOVE_ITEM_TOOLTIP}
         >
           <TrashIcon size={14} />
         </button>

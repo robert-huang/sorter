@@ -7,7 +7,9 @@ import '../styles.css';
 import { ToolsApp } from './ToolsApp';
 import { applyAnimeToAnimeTheme, loadAnimeToAnimeTheme } from '../animeToAnime/theme';
 import { initializeSorterStorage } from '../lib/storage';
+import { installAppTooltips } from '../lib/appTooltips';
 
+installAppTooltips(document.body);
 registerDefaultCloudProvider(() => new GoogleDriveProvider());
 
 // Detail modals read/write the SQLite production cache, so the page DB

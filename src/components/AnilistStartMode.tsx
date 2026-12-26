@@ -1194,7 +1194,7 @@ export function AnilistStartMode({
           className="btn primary"
           disabled={importing || refreshingFavs || username.trim() === ''}
           onClick={() => void onRunImport()}
-          title={
+          data-tooltip-help data-tooltip={
             cachedListInfo
               ? `Hit AniList again and overwrite the local cache for ${cachedListInfo.canonicalName}/${type.toLowerCase()}`
               : undefined
@@ -1209,7 +1209,7 @@ export function AnilistStartMode({
       <div className="anilist-start-bar" style={{ marginTop: 4 }}>
         <label
           style={{ fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}
-          title="Use romaji title plus AniList format, e.g. Shinryaku! Ika Musume (TV)"
+          data-tooltip-help data-tooltip="Use romaji title plus AniList format, e.g. Shinryaku! Ika Musume (TV)"
         >
           <input
             type="checkbox"
@@ -1261,7 +1261,7 @@ export function AnilistStartMode({
             className="btn"
             onClick={() => void onUseCachedList()}
             disabled={importing || refreshingFavs}
-            title="Load the previously-imported items from the local cache without hitting AniList"
+            data-tooltip-help data-tooltip="Load the previously-imported items from the local cache without hitting AniList"
           >
             Use cached list
           </button>
@@ -1274,7 +1274,7 @@ export function AnilistStartMode({
       >
         <span
           style={{ color: 'var(--text-muted)', fontSize: 12 }}
-          title="Refreshing populates the favourites filter chip and the detail modal's character/staff/studio rows, and loads the favourites into the candidate preview so you can pick which to sort (Select all visible + Add N selected to staged)."
+          data-tooltip-help data-tooltip-focus data-tooltip="Refreshing populates the favourites filter chip and the detail modal's character/staff/studio rows, and loads the favourites into the candidate preview so you can pick which to sort (Select all visible + Add N selected to staged)."
         >
           Favourites cache:
         </span>
@@ -1305,7 +1305,7 @@ export function AnilistStartMode({
           className="btn primary"
           disabled={refreshingFavs || importing || username.trim() === ''}
           onClick={() => void onRefreshFavourites()}
-          title={
+          data-tooltip-help data-tooltip={
             cachedFavInfo
               ? `Hit AniList again and overwrite the local cache for ${cachedFavInfo.canonicalName}/${favouriteLabel(favType).toLowerCase()} favourites`
               : `Refresh ${favouriteLabel(favType).toLowerCase()} favourites cache from AniList`
@@ -1346,7 +1346,7 @@ export function AnilistStartMode({
             className="btn"
             onClick={() => void onUseCachedFavourites()}
             disabled={importing || refreshingFavs}
-            title="Load the previously-refreshed favourites from the local cache without hitting AniList"
+            data-tooltip-help data-tooltip="Load the previously-refreshed favourites from the local cache without hitting AniList"
           >
             Use cached favourites
           </button>
@@ -1482,7 +1482,7 @@ export function AnilistStartMode({
             {!onAddItems && candidateSource?.kind === 'favourites' && (
               <label
                 className="anilist-start-keep-order"
-                title="Stage the selected favourites as one pre-ranked list in your AniList favourite order, so the sort can start already finished"
+                data-tooltip-help data-tooltip="Stage the selected favourites as one pre-ranked list in your AniList favourite order, so the sort can start already finished"
               >
                 <input
                   type="checkbox"
@@ -1496,7 +1496,7 @@ export function AnilistStartMode({
               className="btn primary"
               disabled={(onAddItems ? addableSelectedCount : selectedCount) < 1}
               onClick={onConfirmSelection}
-              title={
+              data-tooltip-help data-tooltip={
                 onAddItems
                   ? 'Append the selected items to this sort (items already in the sort are skipped)'
                   : 'Append these to the staged items panel below — combine with clipboard, pre-ranked lists, or other AniList batches before sorting'

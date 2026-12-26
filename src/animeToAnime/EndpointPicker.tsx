@@ -235,7 +235,7 @@ export function EndpointPicker({
                 e.preventDefault();
                 void onRandomUserList(true);
               }}
-              title={userListButtonTitle}
+              data-tooltip-help data-tooltip={userListButtonTitle}
               aria-label={userListButtonTitle}
             >
               <UserIcon size={16} />

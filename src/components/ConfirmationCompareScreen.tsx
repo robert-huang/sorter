@@ -670,7 +670,7 @@ export function ConfirmationCompareScreen({
                               event.stopPropagation();
                               onHide(id, true);
                             }}
-                            title={REMOVE_ITEM_TOOLTIP}
+                            data-tooltip-help data-tooltip={REMOVE_ITEM_TOOLTIP}
                             aria-label={`Remove ${item.label}`}
                           >
                             <RemoveGlyph size={12} />

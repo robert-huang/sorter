@@ -5,7 +5,9 @@ import { hydrateSpotifyPlaylistCaches } from './lib/spotify/spotifyPlaylist';
 import { hydrateTrackIsrcStore } from './lib/spotify/spotifyTrackIsrcStore';
 import { App } from './App';
 import './styles.css';
+import { installAppTooltips } from './lib/appTooltips';
 
+installAppTooltips(document.body);
 installDbPageLifecycle();
 void Promise.all([
   hydrateSpotifyPlaylistCaches(),

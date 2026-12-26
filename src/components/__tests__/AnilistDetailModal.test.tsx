@@ -1093,7 +1093,7 @@ describe('AnilistDetailModal — clickable people (staff panel nav)', () => {
               showRows={rows} playlistCache={cache} playlistMatchOptions={{ localFileMatchMode: 'local-first' }} />);
       });
       await flushPromises();
-      expect(container.querySelector('.is-metadata')?.getAttribute('title')).toContain(title);
+      expect(container.querySelector('.is-metadata')?.getAttribute('data-tooltip')).toContain(title);
       expect(container.querySelector('.anilist-detail-theme-song-preview-toggle.is-ready')).toBeTruthy();
       expect(cached).not.toHaveBeenCalledWith(expect.stringContaining('anisongdb:preview'));
     } finally {

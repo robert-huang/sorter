@@ -206,7 +206,7 @@ describe('ListScreen · insert-context LIST-tab controls (insertion engine)', ()
 
     const sortedSection = container.querySelector('.list-merging');
     const reinsertBtn = sortedSection?.querySelector(
-      'button[title="Pull this item back out and re-insert it (fresh binary search)"]',
+      'button[data-tooltip="Pull this item back out and re-insert it (fresh binary search)"]',
     );
     expect(reinsertBtn).not.toBeNull();
     expect(reinsertBtn?.querySelector('svg.circular-arrow-glyph')).not.toBeNull();
@@ -278,7 +278,7 @@ describe('ListScreen · hidden panel on completed merge sort', () => {
     });
     expect(contextMenu.defaultPrevented).toBe(true);
     expect(onHide).toHaveBeenLastCalledWith('b', true);
-    expect(removeButton?.title).toBe(REMOVE_ITEM_TOOLTIP);
+    expect(removeButton?.getAttribute('data-tooltip')).toBe(REMOVE_ITEM_TOOLTIP);
   });
 
   it('shows ↺ Restore (onUnhide) for in-ranking hidden rows when done', () => {

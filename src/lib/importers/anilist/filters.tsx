@@ -1,3 +1,4 @@
+import { TooltipButton } from '../../../components/TooltipButton';
 /**
  * AniList LIST-tab filter chips. Plugged into the generic
  * [FilterBar](../../../components/FilterBar.tsx) shell via
@@ -1229,7 +1230,7 @@ export function MultiSelectChip<T extends string | number>({
   triggerLabel?: ReactNode;
   /** Position the menu against the viewport so scroll containers don't clip it. */
   floatingMenu?: boolean;
-  /** Optional native tooltip on the chip trigger (e.g. filter semantics). */
+  /** Optional tooltip on the chip trigger (e.g. filter semantics). */
   labelHint?: string;
   options: readonly T[];
   selected: readonly T[];
@@ -1356,7 +1357,7 @@ export function MultiSelectChip<T extends string | number>({
         type="button"
         className="filter-chip-button"
         aria-expanded={open}
-        title={labelHint}
+        data-tooltip-help data-tooltip={labelHint}
         onClick={() => setOpen((x) => !x)}
         aria-label={triggerLabel === undefined ? undefined : label}
       >
@@ -1392,15 +1393,15 @@ export function MultiSelectChip<T extends string | number>({
               )}
               {onReplaceAll && options.length > 0 && (
                 <div className="filter-chip-toolbar">
-                  <button
+                  <TooltipButton
                     type="button"
                     className="filter-chip-action"
                     disabled={selectAllDisabled}
                     onClick={() => onReplaceAll(selectAllValues)}
-                    title={selectAllTitle}
+                    data-tooltip-help data-tooltip={selectAllTitle}
                   >
                     {selectAllLabel}
-                  </button>
+                  </TooltipButton>
                   <button
                     type="button"
                     className="filter-chip-action"
@@ -2097,7 +2098,7 @@ export function ScoreRangeChip({
         className="filter-chip-button"
         aria-expanded={open}
         onClick={() => setOpen((x) => !x)}
-        title={'user score — your personal score from your AniList list (1–100). Items with score 0 or no list entry are unrated.'}
+        data-tooltip-help data-tooltip={'user score — your personal score from your AniList list (1–100). Items with score 0 or no list entry are unrated.'}
       >
         {label}
       </button>
@@ -2115,7 +2116,7 @@ export function ScoreRangeChip({
                   className={mode === 'any' ? 'active' : ''}
                   aria-pressed={mode === 'any'}
                   onClick={() => onModeChange('any')}
-                  title="Pass when at least one person matches; others may be unrated"
+                  data-tooltip-help data-tooltip="Pass when at least one person matches; others may be unrated"
                 >
                   One person
                 </button>
@@ -2124,7 +2125,7 @@ export function ScoreRangeChip({
                   className={mode === 'all' ? 'active' : ''}
                   aria-pressed={mode === 'all'}
                   onClick={() => onModeChange('all')}
-                  title="Pass only when every person with the show matches"
+                  data-tooltip-help data-tooltip="Pass only when every person with the show matches"
                 >
                   Everyone
                 </button>
@@ -2138,7 +2139,7 @@ export function ScoreRangeChip({
                 className={pill === 'any' || pill === 'rated' ? 'active' : ''}
                 aria-pressed={pill === 'any' || pill === 'rated'}
                 onClick={() => onChange(toggleScoreBucket(pill, 'rated'))}
-                title="Items with a score > 0 in your AniList list"
+                data-tooltip-help data-tooltip="Items with a score > 0 in your AniList list"
               >
                 Rated
               </button>
@@ -2147,7 +2148,7 @@ export function ScoreRangeChip({
                 className={pill === 'any' || pill === 'unrated' ? 'active' : ''}
                 aria-pressed={pill === 'any' || pill === 'unrated'}
                 onClick={() => onChange(toggleScoreBucket(pill, 'unrated'))}
-                title="Items you haven't scored yet (or that aren't on your list)"
+                data-tooltip-help data-tooltip="Items you haven't scored yet (or that aren't on your list)"
               >
                 Unrated
               </button>
@@ -2155,7 +2156,7 @@ export function ScoreRangeChip({
           </div>
           <div
             className={`filter-chip-slider-row ${sliderDisabled ? 'filter-chip-disabled' : ''}`}
-            title={
+            data-tooltip-help data-tooltip-focus data-tooltip={
               sliderDisabled
                 ? 'Range is ignored when showing only unrated items'
                 : undefined
@@ -2350,7 +2351,7 @@ export function ListDateChip({
           e.preventDefault();
           clear();
         }}
-        title={`${name} — your list's start / finish dates. Undated entries are hidden while a range is set. Right-click to clear.`}
+        data-tooltip-help data-tooltip={`${name} — your list's start / finish dates. Undated entries are hidden while a range is set. Right-click to clear.`}
       >
         {label}
       </button>
@@ -2364,7 +2365,7 @@ export function ListDateChip({
                   className={mode === 'any' ? 'active' : ''}
                   aria-pressed={mode === 'any'}
                   onClick={() => onModeChange('any')}
-                  title="Pass when at least one person's dates match"
+                  data-tooltip-help data-tooltip="Pass when at least one person's dates match"
                 >
                   One person
                 </button>
@@ -2373,7 +2374,7 @@ export function ListDateChip({
                   className={mode === 'all' ? 'active' : ''}
                   aria-pressed={mode === 'all'}
                   onClick={() => onModeChange('all')}
-                  title="Pass only when every person with the show matches"
+                  data-tooltip-help data-tooltip="Pass only when every person with the show matches"
                 >
                   Everyone
                 </button>
@@ -2389,7 +2390,7 @@ export function ListDateChip({
                   className={field === button.field ? 'active' : ''}
                   aria-pressed={field === button.field}
                   onClick={() => onChange({ listDateField: button.field })}
-                  title={button.title}
+                  data-tooltip-help data-tooltip={button.title}
                 >
                   {button.label}
                 </button>
@@ -2411,7 +2412,7 @@ export function ListDateChip({
                 className="filter-chip-slider-input"
                 placeholder={String(listMonthYear(firstOption))}
                 aria-label={`${name} from (year, or YYYYMM)`}
-                title="Type a year, or 202610 / 2026-10 for a month. Arrow keys step one month."
+                data-tooltip-help data-tooltip="Type a year, or 202610 / 2026-10 for a month. Arrow keys step one month."
               />
               <DualRangeSlider
                 min={0}
@@ -2431,7 +2432,7 @@ export function ListDateChip({
                 className="filter-chip-slider-input"
                 placeholder={String(listMonthYear(lastOption))}
                 aria-label={`${name} to (year, or YYYYMM)`}
-                title="Type a year, or 202610 / 2026-10 for a month. Arrow keys step one month."
+                data-tooltip-help data-tooltip="Type a year, or 202610 / 2026-10 for a month. Arrow keys step one month."
               />
             </div>
             <div className="filter-chip-slider-labels">
@@ -2576,7 +2577,7 @@ export function TagFilterChip({
           e.preventDefault();
           onChange(cycleTagMark(selection, name, 'back'));
         }}
-        title="Click: include → exclude → off. Right-click goes back."
+        data-tooltip-help data-tooltip="Include → exclude → off"
       >
         <span className="filter-chip-tristate-box" aria-hidden>
           {mark !== 'none' && (
@@ -2597,7 +2598,7 @@ export function TagFilterChip({
         className="filter-chip-button"
         aria-expanded={open}
         onClick={() => setOpen((x) => !x)}
-        title="Tags: click a tag to include (✓), again to exclude (✗)"
+        data-tooltip-help data-tooltip="Tags: click a tag to include (✓), again to exclude (✗)"
       >
         {tagFilterChipLabel(selection, mode, minRank)}
       </button>
@@ -2656,7 +2657,7 @@ export function TagFilterChip({
                     e.preventDefault();
                     bulkMark('exclude');
                   }}
-                  title={`${needle ? 'Include every tag that matches the search' : 'Include every tag'}. Right-click to exclude them instead.`}
+                  data-tooltip-help data-tooltip={`${needle ? 'Include every tag that matches the search' : 'Include every tag'}. Right-click to exclude them instead.`}
                 >
                   {needle ? 'Select all visible' : 'Select all'}
                 </button>
@@ -2733,7 +2734,7 @@ export function TagOptionsChip({
         className="filter-chip-button"
         aria-expanded={open}
         onClick={() => setOpen((x) => !x)}
-        title={
+        data-tooltip-help data-tooltip={
           showModeToggle
             ? 'Tag combination mode and minimum rank'
             : 'Minimum AniList tag rank'
@@ -2864,7 +2865,7 @@ function VoiceActorChip({
         className="filter-chip-button"
         aria-expanded={open}
         onClick={() => setOpen((x) => !x)}
-        title="Filter by voice actor (cast cache only)"
+        data-tooltip-help data-tooltip="Filter by voice actor (cast cache only)"
       >
         voice actor
         {count > 0 ? ` · ${count}` : ''}
@@ -2886,7 +2887,7 @@ function VoiceActorChip({
                     className={`filter-chip-role-pill ${isOn ? 'on' : ''}`}
                     aria-pressed={isOn}
                     onClick={() => onToggleRole(role)}
-                    title={
+                    data-tooltip-help data-tooltip={
                       isOn
                         ? `Remove ${role} from role filter`
                         : `Only count this VA's ${role} characters`
@@ -2914,7 +2915,7 @@ function VoiceActorChip({
                   onClick={() =>
                     onReplaceAll([...selected, ...matchingUnselected.map((o) => o.id)])
                   }
-                  title={
+                  data-tooltip-help data-tooltip={
                     needle
                       ? 'Add every voice actor that matches the current search'
                       : 'Select every voice actor'
@@ -2985,14 +2986,14 @@ function VoiceActorChip({
                 </>
               )}
             </div>
-            <button
+            <TooltipButton
               type="button"
               className="filter-chip-action"
               disabled={
                 uncachedCount === 0 || bulkExpandStatus.kind === 'running'
               }
               onClick={onBulkExpand}
-              title={
+              data-tooltip-help data-tooltip={
                 uncachedCount === 0
                   ? 'Every candidate already has cached cast'
                   : `Fetch cast for ${uncachedCount} uncached show${
@@ -3003,7 +3004,7 @@ function VoiceActorChip({
               {uncachedCount === 0
                 ? 'All cast cached'
                 : `Fetch cast for ${uncachedCount} show${uncachedCount === 1 ? '' : 's'}`}
-            </button>
+            </TooltipButton>
           </div>
         </div>
       )}

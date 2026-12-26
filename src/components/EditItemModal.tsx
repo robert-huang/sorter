@@ -1,3 +1,4 @@
+import { TooltipButton } from './TooltipButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Item } from '../lib/types';
 import {
@@ -449,11 +450,11 @@ export function EditItemModal({
         <button className="btn" onClick={onCancel}>
           Cancel
         </button>
-        <button
+        <TooltipButton
           className="btn primary"
           onClick={commit}
           disabled={!canSave}
-          title={
+          data-tooltip-help data-tooltip={
             !canSave
               ? trimmedLabel.length === 0
                 ? 'Label cannot be blank'
@@ -464,7 +465,7 @@ export function EditItemModal({
           }
         >
           Save
-        </button>
+        </TooltipButton>
       </div>
     </Modal>
   );

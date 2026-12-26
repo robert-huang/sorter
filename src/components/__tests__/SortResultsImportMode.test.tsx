@@ -641,7 +641,7 @@ describe('SortResultsImportMode cloud entry point', () => {
         candidate.textContent?.trim() === 'Import from Drive (0)',
     );
     expect(clearedImportButton?.disabled).toBe(true);
-    expect(clearedImportButton?.title).toBe(
+    expect(clearedImportButton?.getAttribute('data-tooltip')).toBe(
       'Left-click to import into the selected order. Right-click to append as a new order, keep this dialog open, and clear the selection.',
     );
     expect(

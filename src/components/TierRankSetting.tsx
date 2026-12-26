@@ -19,7 +19,7 @@ export function TierRankProvider({ children }: { children: ReactNode }) {
 export function TierRankSetting() {
   const { enabled, toggle } = useContext(TierRankContext);
   return (
-    <label className="settings-item checkbox" title="Show the rank within each tier first, followed by the overall rank in parentheses.">
+    <label className="settings-item checkbox" data-tooltip-help data-tooltip="Show the rank within each tier first, followed by the overall rank in parentheses.">
       <input type="checkbox" checked={enabled} onChange={toggle} />{' '}
       Show rank within tier
     </label>
@@ -35,7 +35,7 @@ export function useRankLabel(tiers?: readonly Tier[]) {
     const rank = ranks?.[index];
     if (rank === undefined) return `${index + 1}${suffix}`;
     return (
-      <span className="tier-rank" title={`Tier rank: ${rank} · Overall rank: ${index + 1}`}>
+      <span className="tier-rank" data-tooltip={`Tier rank: ${rank} · Overall rank: ${index + 1}`}>
         {rank} <small>({index + 1})</small>
       </span>
     );

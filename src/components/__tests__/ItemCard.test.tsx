@@ -64,7 +64,7 @@ describe('ItemCard link target', () => {
     });
 
     const removeButton = container.querySelector<HTMLButtonElement>('.remove-btn');
-    expect(removeButton?.title).toBe(REMOVE_ITEM_TOOLTIP);
+    expect(removeButton?.getAttribute('data-tooltip')).toBe(REMOVE_ITEM_TOOLTIP);
 
     act(() => removeButton?.click());
     expect(onRemove).toHaveBeenCalledWith();

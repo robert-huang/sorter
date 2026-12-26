@@ -1,3 +1,4 @@
+import { TooltipButton } from './TooltipButton';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { SlotMeta } from '../lib/types';
 import { CircularArrowGlyph } from './CircularArrowGlyph';
@@ -134,9 +135,9 @@ const PREVIOUS_DONE_FILTER: Record<DoneFilter, DoneFilter> = {
 };
 
 const DONE_FILTER_LABELS: Record<DoneFilter, string> = {
-  all: 'Done filter off. Click to show completed; right-click to show incomplete.',
-  done: 'Showing completed slots. Click to show incomplete; right-click to clear.',
-  incomplete: 'Showing incomplete slots. Click to clear; right-click to show completed.',
+  all: 'Done filter off.\nClick to show completed; right-click to show incomplete.',
+  done: 'Showing completed slots.\nClick to show incomplete; right-click to clear.',
+  incomplete: 'Showing incomplete slots.\nClick to clear; right-click to show completed.',
 };
 
 export function SlotList({
@@ -251,36 +252,36 @@ export function SlotList({
           {(showPushAll || showPullAll || onBackupAll) && (
             <span className="slot-list-bulk-icons">
               {showPushAll && (
-                <button
+                <TooltipButton
                   type="button"
                   className="slot-list-bulk-icon"
                   onClick={onCloudPushAll}
                   disabled={pushAllEligible === 0}
                   aria-label="Push all opted-in slots to cloud"
-                  title={
+                  data-tooltip-help data-tooltip={
                     pushAllEligible === 0
                       ? 'No slots opted in for cloud — toggle the cloud icon on a row first'
                       : `Push ${pushAllEligible} opted-in slot${pushAllEligible === 1 ? '' : 's'} to cloud`
                   }
                 >
                   ⇡
-                </button>
+                </TooltipButton>
               )}
               {showPullAll && (
-                <button
+                <TooltipButton
                   type="button"
                   className="slot-list-bulk-icon"
                   onClick={onCloudPullAll}
                   disabled={pullAllEligible === 0}
                   aria-label="Pull all opted-in slots from cloud"
-                  title={
+                  data-tooltip-help data-tooltip={
                     pullAllEligible === 0
                       ? 'No opted-in slots have a cloud copy yet — push at least once first'
                       : `Pull ${pullAllEligible} opted-in slot${pullAllEligible === 1 ? '' : 's'} from cloud (overwrites local)`
                   }
                 >
                   ⇣
-                </button>
+                </TooltipButton>
               )}
               {onBackupAll && (
                 <button
@@ -290,7 +291,7 @@ export function SlotList({
                   }`}
                   onClick={onBackupAll}
                   aria-label="Back up all slots as a JSON archive"
-                  title="Back up all slots — download every slot in one JSON archive"
+                  data-tooltip-help data-tooltip="Back up all slots — download every slot in one JSON archive"
                 >
                   {/* "Down arrow above bar" (U+2913) — same glyph as the
                       per-row download button, signalling "save to a file"
@@ -308,7 +309,7 @@ export function SlotList({
             type="button"
             className="slot-list-header-btn primary"
             onClick={onNewSort}
-            title="Start a new sort (returns to the START tab; any in-progress slot is autosaved first)"
+            data-tooltip-help data-tooltip="Start a new sort (returns to the START tab; any in-progress slot is autosaved first)"
           >
             NEW
           </button>
@@ -334,7 +335,7 @@ export function SlotList({
             setDoneFilter(PREVIOUS_DONE_FILTER[doneFilter]);
           }}
           aria-label={DONE_FILTER_LABELS[doneFilter]}
-          title={DONE_FILTER_LABELS[doneFilter]}
+          data-tooltip-help data-tooltip={DONE_FILTER_LABELS[doneFilter]}
         >
           DONE
         </button>
@@ -511,14 +512,14 @@ function SlotRow({
               <button
                 type="button"
                 className="slot-version-badge is-button"
-                title={`${versionTitle} — click to view`}
+                data-tooltip={`${versionTitle} — click to view`}
                 aria-label={`View ${pluralize(versionCount, 'recorded version')} of ${slot.name}`}
                 onClick={() => onViewVersions(slot.id)}
               >
                 {versionLabel}
               </button>
             ) : (
-              <span className="slot-version-badge" title={versionTitle}>
+              <span className="slot-version-badge" data-tooltip-focus data-tooltip={versionTitle}>
                 {versionLabel}
               </span>
             ))}
@@ -546,7 +547,7 @@ function SlotRow({
             e.stopPropagation();
             onTogglePin(slot.id, !isPinned);
           }}
-          title={
+          data-tooltip-help data-tooltip={
             isPinned
               ? `Unpin "${slot.name}" — allow auto-eviction when storage fills up`
               : `Pin "${slot.name}" — exclude from auto-eviction when storage fills up`
@@ -687,7 +688,7 @@ function CloudRowControls({
           e.stopPropagation();
           onToggleOptIn(slot.id, !optedIn);
         }}
-        title={toggleTitle}
+        data-tooltip={toggleTitle}
         aria-label={toggleTitle}
         aria-pressed={optedIn}
         // Block opt-out clicks while a push or pull is mid-flight —
@@ -709,7 +710,7 @@ function CloudRowControls({
             e.stopPropagation();
             onPush(slot.id);
           }}
-          title={
+          data-tooltip-help data-tooltip={
             pushing
               ? `Pushing "${slot.name}" to cloud…`
               : syncState === 'pending'
@@ -732,7 +733,7 @@ function CloudRowControls({
             e.stopPropagation();
             onPull(slot.id);
           }}
-          title={
+          data-tooltip-help data-tooltip={
             pulling
               ? `Pulling "${slot.name}" from cloud…`
               : `Replace "${slot.name}" with the cloud copy`

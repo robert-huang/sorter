@@ -230,7 +230,7 @@ function CompletedRankingSection({
                             <button
                               className="icon-btn"
                               onClick={() => onReturnToPending(id)}
-                              title="Pull this item back out and re-insert it (fresh binary search)"
+                              data-tooltip-help aria-label={`Re-insert ${item.label}`} data-tooltip="Pull this item back out and re-insert it (fresh binary search)"
                             >
                               <CircularArrowGlyph />
                             </button>
@@ -850,7 +850,7 @@ function HideOrRestoreButton({
         onContextMenu={(event) =>
           hideUnrankedOnContextMenu(event, id, onHide)
         }
-        title={REMOVE_ITEM_TOOLTIP}
+        data-tooltip-help title="" data-tooltip={REMOVE_ITEM_TOOLTIP}
         aria-label={ariaLabel ?? hideTitle}
       >
         <RemoveGlyph size={14} />
@@ -864,8 +864,8 @@ function HideOrRestoreButton({
       onContextMenu={(event) =>
         hideUnrankedOnContextMenu(event, id, onHide)
       }
-      title={REMOVE_ITEM_TOOLTIP}
-      aria-label={ariaLabel}
+      data-tooltip-help data-tooltip={REMOVE_ITEM_TOOLTIP}
+      aria-label={ariaLabel ?? hideTitle}
     >
       <RemoveGlyph />
     </button>
@@ -1109,7 +1109,7 @@ function InsertContextSection({
                                   <button
                                     className="icon-btn"
                                     onClick={() => onReturnTargetToPending(id)}
-                                    title="Pull this item back out and re-insert it (fresh binary search)"
+                                    data-tooltip-help aria-label={`Re-insert ${item.label}`} data-tooltip="Pull this item back out and re-insert it (fresh binary search)"
                                   >
                                     <CircularArrowGlyph />
                                   </button>
@@ -1129,7 +1129,7 @@ function InsertContextSection({
                                     onHideTarget,
                                   )
                                 }
-                                title={REMOVE_ITEM_TOOLTIP}
+                                data-tooltip-help data-tooltip={REMOVE_ITEM_TOOLTIP}
                                 aria-label={`Remove ${item.label}`}
                               >
                                 <RemoveGlyph />
@@ -1222,7 +1222,7 @@ function InsertContextSection({
                                     onHideRemaining,
                                   )
                                 }
-                                title={REMOVE_ITEM_TOOLTIP}
+                                data-tooltip-help data-tooltip={REMOVE_ITEM_TOOLTIP}
                                 aria-label={`Remove ${item.label}`}
                               >
                                 <RemoveGlyph />
@@ -1687,7 +1687,7 @@ function MergeListView({
                         className="icon-btn danger"
                         onClick={() => onHide(id)}
                         onContextMenu={(event) => hideUnrankedOnContextMenu(event, id, onHide)}
-                        title={REMOVE_ITEM_TOOLTIP}
+                        data-tooltip-help data-tooltip={REMOVE_ITEM_TOOLTIP}
                         aria-label={`Remove ${item.label}`}
                       >
                         <RemoveGlyph />
@@ -1710,7 +1710,7 @@ function MergeListView({
             className="btn"
             onClick={() => setSectionOpen(true)}
             disabled={finalRanking.length < 2}
-            title="Sort a range of ranks again in this slot; the rest of the list stays put"
+            data-tooltip-help data-tooltip="Sort a range of ranks again in this slot; the rest of the list stays put"
           >
             Re-sort a section
           </button>
@@ -1721,7 +1721,7 @@ function MergeListView({
             className="btn"
             onClick={() => setMoveOpen(true)}
             disabled={finalRanking.length === 0}
-            title="Take items out of the ranking without removing them; place them again later"
+            data-tooltip-help data-tooltip="Take items out of the ranking without removing them; place them again later"
           >
             Move items to candidate list
           </button>
@@ -1948,7 +1948,7 @@ function SublistView({
           <button
             className="icon-btn break-btn"
             onClick={() => onBreakApart(queueIndex)}
-            title="Break this sublist apart into singletons at the end of the queue"
+            data-tooltip-help data-tooltip="Break this sublist apart into singletons at the end of the queue"
           >
             ⚡ Break apart
           </button>
@@ -2499,7 +2499,7 @@ function InsertionListView({
                               <button
                                 className="icon-btn"
                                 onClick={() => onReturnToPending(id)}
-                                title="Pull this item back out and re-insert it (fresh binary search)"
+                                data-tooltip-help aria-label={`Re-insert ${item.label}`} data-tooltip="Pull this item back out and re-insert it (fresh binary search)"
                               >
                                 <CircularArrowGlyph />
                               </button>

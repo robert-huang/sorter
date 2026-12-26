@@ -1,3 +1,4 @@
+import { TooltipButton } from '../../components/TooltipButton';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ANILIST_ACCOUNTS_CHANGED,
@@ -379,11 +380,11 @@ export function UpdateListEntryPanel({ onOpenMedia }: ToolPanelProps) {
               }}
               forceRefreshTitle=""
             />
-            <button
+            <TooltipButton
               type="button"
               className={['btn', massConfirmPending ? 'primary' : ''].filter(Boolean).join(' ')}
               disabled={running || !massNotesReady}
-              title={
+              data-tooltip-help data-tooltip={
                 massNotesReady
                   ? 'Apply Notes Find/Replace to every list entry (click twice to confirm)'
                   : 'Fill Notes Find or Replace first'
@@ -396,7 +397,7 @@ export function UpdateListEntryPanel({ onOpenMedia }: ToolPanelProps) {
               }}
             >
               {running ? 'Running…' : massConfirmPending ? 'Are you sure?' : 'Mass Update Notes'}
-            </button>
+            </TooltipButton>
           </div>
         </div>
       </form>

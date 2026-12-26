@@ -329,7 +329,7 @@ function StatsToggleChip({
         className="filter-chip-button"
         disabled={disabled}
         onClick={onToggle}
-        title={title}
+        data-tooltip-help data-tooltip={title}
       >
         {label}
       </button>
@@ -355,7 +355,7 @@ function StatsSummaryTerm({
 }): React.ReactElement {
   return (
     <div>
-      <dt title={hint}>{label}</dt>
+      <dt data-tooltip-help data-tooltip-focus data-tooltip={hint}>{label}</dt>
       <dd>{children}</dd>
     </div>
   );
@@ -390,7 +390,7 @@ function StatsMinCountChip({
         className="filter-chip-button"
         aria-expanded={open}
         onClick={() => setOpen((x) => !x)}
-        title="Minimum parent-row count after other filters"
+        data-tooltip-help data-tooltip="Minimum parent-row count after other filters"
       >
         {label}
       </button>
@@ -435,6 +435,8 @@ export function StatsSubrowNameCell({
   const hasLegacyCharacter = link?.characterName != null;
   const staffRole = link?.staffRole;
   const muteSubrowTitle = link?.studioIsAnimation === false;
+  const warning = muteSubrowTitle ? STATS_NON_ANIMATION_STUDIO_HINT
+    : staleCast ? STATS_STALE_CAST_HINT : undefined;
 
   return (
     <div className="tool-stats-subrow-name">
@@ -443,7 +445,8 @@ export function StatsSubrowNameCell({
           url={anilistUrlForMediaEntry(entry.mediaType, entry.mediaId)}
           className="tool-stats-subrow-show-link-target"
           aria-label={`Open ${entry.title}`}
-          title={`${entry.title} (middle-click for AniList)`}
+          title={warning ? undefined : `${entry.title} (middle-click for AniList)`}
+          data-tooltip={warning}
           onPrimaryClick={() => onOpenMedia(entry.mediaId, entry.title)}
         >
           {null}
@@ -462,13 +465,6 @@ export function StatsSubrowNameCell({
             ]
               .filter(Boolean)
               .join(' ')}
-            title={
-              muteSubrowTitle
-                ? STATS_NON_ANIMATION_STUDIO_HINT
-                : staleCast
-                  ? STATS_STALE_CAST_HINT
-                  : undefined
-            }
           >
             {appendFavouriteStar(
               entry.title,
@@ -1114,7 +1110,7 @@ function StatsTable({
                                   ? 'tool-stats-non-animation-studio'
                                   : undefined
                               }
-                              title={
+                              data-tooltip={
                                 row.isNonAnimationStudio
                                   ? STATS_NON_ANIMATION_STUDIO_HINT
                                   : undefined
@@ -1133,7 +1129,7 @@ function StatsTable({
                                   ? 'tool-stats-non-animation-studio'
                                   : undefined
                               }
-                              title={
+                              data-tooltip-focus data-tooltip={
                                 row.isNonAnimationStudio
                                   ? STATS_NON_ANIMATION_STUDIO_HINT
                                   : undefined

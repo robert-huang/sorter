@@ -112,11 +112,11 @@ describe('StorageDiagnosticsSection', () => {
     expect(diagnosticsMocks.collect).toHaveBeenCalledOnce();
     expect(container.textContent).toContain('Tools API cache');
     expect(container.textContent).toContain('75.0%');
-    expect(container.querySelector('dt')?.title).toContain(
+    expect(container.querySelector('dt')?.getAttribute('data-tooltip')).toContain(
       'storage used by this site',
     );
     expect(button('Clear image cache').classList).toContain('small');
-    expect(button('Clear image cache').title).toContain(
+    expect(button('Clear image cache').getAttribute('data-tooltip')).toContain(
       'Bump Chart export image files',
     );
   });

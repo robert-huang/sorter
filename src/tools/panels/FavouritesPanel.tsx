@@ -221,7 +221,7 @@ function FavouriteRankLimitChip({
         disabled={disabled}
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        title="Limit analysis to the top N favourite characters"
+        data-tooltip-help data-tooltip="Limit analysis to the top N favourite characters"
       >
         {active ? `rank · ${activeRank}` : 'rank'}
       </button>
@@ -351,7 +351,7 @@ function VaRankBlock({
 
   return (
     <details className="tool-category-block" open={defaultOpen || undefined}>
-      <summary className="tool-category-title" title={titleHelp}>
+      <summary className="tool-category-title" data-tooltip-help data-tooltip={titleHelp}>
         {title}
       </summary>
       <VaRankList rows={rows} title={title} onOpenStaff={onOpenStaff} />
@@ -923,7 +923,7 @@ export function FavouritesPanel({
             type="button"
             className="btn danger"
             disabled={running}
-            title={running ? undefined : EXPAND_ROLES_TITLE}
+            data-tooltip-help data-tooltip={running ? undefined : EXPAND_ROLES_TITLE}
             onClick={onExpandRoles}
           >
             Expand Roles
@@ -968,7 +968,7 @@ export function FavouritesPanel({
             {mainRolePct !== null ? (
               <>
                 {' · '}
-                <span title={`${result.numMain}/${result.numSeen}`}>
+                <span data-tooltip-focus data-tooltip={`${result.numMain}/${result.numSeen}`}>
                   ~{mainRolePct}% main roles
                 </span>
               </>
@@ -976,7 +976,7 @@ export function FavouritesPanel({
             {femalePct !== null ? (
               <>
                 {' · '}
-                <span title={`${result.numFemaleSeen}/${result.numSeen}`}>
+                <span data-tooltip-focus data-tooltip={`${result.numFemaleSeen}/${result.numSeen}`}>
                   ~{femalePct}% female
                 </span>
               </>

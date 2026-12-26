@@ -88,8 +88,8 @@ function TierBoundary({ ids, items, rank }: Pick<Props, 'ids' | 'items'> & { ran
   const below = describe(rank);
   return (
     <div className="tier-boundary">
-      <span title={above}>{above}</span>
-      <span title={below}>{below}</span>
+      <span data-tooltip-focus data-tooltip={above}>{above}</span>
+      <span data-tooltip-focus data-tooltip={below}>{below}</span>
     </div>
   );
 }

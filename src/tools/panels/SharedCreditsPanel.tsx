@@ -424,7 +424,7 @@ export function SharedCreditsPanel({ onOpenMedia, onOpenStaff, dbSyncRevision }:
               handleToolCommentShortcut(e, (staffText) => patchForm({ staffText }))
             }
             placeholder={`e.g. Kana Hanazawa\nYuki Kaji\n${TOOL_COMMENT_HINT}`}
-            title={TOOL_COMMENT_HINT}
+            data-tooltip-help data-tooltip={TOOL_COMMENT_HINT}
           />
           <ToolQueryStagingList
             staged={form.stagedQueries}

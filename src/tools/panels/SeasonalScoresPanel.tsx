@@ -443,7 +443,7 @@ export function SeasonalColumnsView({
                       ]
                         .filter(Boolean)
                         .join(' ')}
-                      title={seasonalScoreTooltip(show.entries)}
+                      data-tooltip-focus data-tooltip-heading data-tooltip={seasonalScoreTooltip(show.entries)}
                     >
                       {formatSeasonalScoreLabel(show.score, show.listStatus)}
                     </span>
@@ -468,7 +468,7 @@ export function SeasonalColumnsView({
                           showRepeats && formatRepeatSuffix(show.repeat) ? (
                             <span
                               className="tool-stats-repeat"
-                              title={seasonalRepeatTooltip(show.entries)}
+                              data-tooltip-focus title="" data-tooltip={seasonalRepeatTooltip(show.entries)}
                             >
                               {formatRepeatSuffix(show.repeat)}
                             </span>

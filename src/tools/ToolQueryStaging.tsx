@@ -97,7 +97,7 @@ function RowResolution({
       return <span className="tool-query-staging-new">Searching…</span>;
     case 'error':
       return (
-        <span className="tool-error" title={state.message}>
+        <span className="tool-error" data-tooltip-focus data-tooltip={state.message}>
           {state.message}
         </span>
       );
@@ -105,7 +105,7 @@ function RowResolution({
       return (
         <span
           className="tool-query-staging-new"
-          title="No cached match yet — resolved from AniList on the next Compare"
+          data-tooltip-help data-tooltip-focus data-tooltip="No cached match yet — resolved from AniList on the next Compare"
         >
           new
         </span>
@@ -186,7 +186,7 @@ export function ToolQueryStagingList({
               {isPending && (
                 <span
                   className="staged-panel-pending-marker"
-                  title="Still in the textarea — click Add to staged, or just Compare to include it"
+                  data-tooltip-help data-tooltip-focus data-tooltip="Still in the textarea — click Add to staged, or just Compare to include it"
                 >
                   pending
                 </span>

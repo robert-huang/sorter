@@ -1,3 +1,4 @@
+import { TooltipButton } from '../../components/TooltipButton';
 import {
   useCallback,
   useEffect,
@@ -853,7 +854,7 @@ export function ReorderFavouritesPanel(props: ToolPanelProps) {
             }}
             forceRefreshTitle="Load always re-fetches from AniList"
           />
-          <button
+          <TooltipButton
             type="button"
             className="btn"
             disabled={busy || items.length === 0}
@@ -862,14 +863,14 @@ export function ReorderFavouritesPanel(props: ToolPanelProps) {
               setSuccess(null);
               setSortResultsOpen(true);
             }}
-            title={
+            data-tooltip-help data-tooltip={
               items.length === 0
                 ? 'Load favourites before importing a result order'
                 : 'Preselect matching favourites from a completed sorter result'
             }
           >
             {importingResults ? 'Importing…' : 'Import sort results'}
-          </button>
+          </TooltipButton>
         </div>
       </form>
 
@@ -1004,7 +1005,7 @@ export function ReorderFavouritesPanel(props: ToolPanelProps) {
             className={`btn${mode === 'select-rank' ? ' primary' : ''}`}
             disabled={busy}
             onClick={onToggleMode}
-            title={SELECT_TO_ORDER_TOOLTIP}
+            data-tooltip-help data-tooltip={SELECT_TO_ORDER_TOOLTIP}
           >
             {mode === 'select-rank' ? 'Select-to-Order (on)' : 'Select-to-Order'}
           </button>

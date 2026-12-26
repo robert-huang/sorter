@@ -100,7 +100,9 @@ describe('StatsSubrowNameCell', () => {
     });
     const title = container.querySelector('.tool-stats-subrow-show-title')!;
     expect(title.classList.contains('tool-stale-cast-title')).toBe(true);
-    expect(title.getAttribute('title')).toBe('Cast data for this show is older than 90 days');
+    const link = container.querySelector('.tool-stats-subrow-show-link-target')!;
+    expect(link.getAttribute('data-tooltip')).toBe('Cast data for this show is older than 90 days');
+    expect(link.hasAttribute('title')).toBe(false);
   });
 
   it('keeps character links separate from the media-row link target', () => {

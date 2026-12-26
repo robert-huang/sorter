@@ -357,7 +357,7 @@ describe('SortHistoryPage', () => {
     expect(
       Array.from(toggles[1]!.querySelectorAll('.sort-version-count'), (c) => c.getAttribute('aria-label')),
     ).toEqual(['1 up']);
-    expect(toggles[1]!.title).toBe('Gamma ↑2 (#3 → #1)');
+    expect(toggles[1]!.getAttribute('data-tooltip')).toBe('Gamma ↑2 (#3 → #1)');
     await act(async () => toggles[1]!.click());
     // The count says only Gamma moved, but rows show every raw rank change.
     expect(

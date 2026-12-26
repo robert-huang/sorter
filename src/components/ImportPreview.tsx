@@ -209,7 +209,7 @@ function ExtraColumnsWarningItem({
                   warning.parsedAs.label,
                 )
               }
-              title="Open this row in the edit modal — the original row is shown so you can copy the right substrings into the right fields"
+              data-tooltip-help data-tooltip="Open this row in the edit modal — the original row is shown so you can copy the right substrings into the right fields"
             >
               Edit row
             </button>
@@ -275,7 +275,7 @@ function CommaInLabelWarningItem({
                   warning.repairedLabel,
                 )
               }
-              title="Open this row in the edit modal — the original row is shown so you can verify or fix the joined title"
+              data-tooltip-help data-tooltip="Open this row in the edit modal — the original row is shown so you can verify or fix the joined title"
             >
               Edit row
             </button>
@@ -345,7 +345,7 @@ function WarningItem({
                   onClick={() =>
                     onEditOccurrence(o.sourceName, o.rowNumber, w.displayLabel)
                   }
-                  title="Rename this row to disambiguate it from the others"
+                  data-tooltip-help data-tooltip="Rename this row to disambiguate it from the others"
                 >
                   Edit label
                 </button>
@@ -408,7 +408,7 @@ function SourceBlock({
                   {status && (
                     <span
                       className={`preview-item-status preview-item-status-${status}`}
-                      title={ROW_STATUS_TEXT[status].title}
+                      data-tooltip-focus data-tooltip={ROW_STATUS_TEXT[status].title}
                     >
                       {ROW_STATUS_TEXT[status].label}
                     </span>

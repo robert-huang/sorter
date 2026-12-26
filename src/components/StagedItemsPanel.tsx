@@ -594,7 +594,7 @@ export function StagedItemsPanel({
               className="btn primary staged-panel-start-main"
               disabled={summary.uniqueCount < 2}
               onClick={onStartSort}
-              title={startModePrimaryTitle(effectiveStartMode)}
+              data-tooltip-help data-tooltip={startModePrimaryTitle(effectiveStartMode)}
             >
               {startModePrimaryLabel(effectiveStartMode)} ({summary.uniqueCount})
             </button>
@@ -695,7 +695,7 @@ export function StagedItemsPanel({
           className="staged-panel-dup-warning"
           role="status"
           aria-live="polite"
-          title="Click a group to expand it and see which entries are duplicates"
+          data-tooltip-help data-tooltip-focus data-tooltip="Click a group to expand it and see which entries are duplicates"
         >
           <strong>{duplicateDropCount}</strong> duplicate{' '}
           {duplicateDropCount === 1 ? 'entry' : 'entries'} across sources —
@@ -766,12 +766,12 @@ export function StagedItemsPanel({
                 onClick={() => toggleExpanded(g.id)}
                 aria-expanded={isOpen}
                 aria-controls={`staged-group-items-${g.id}`}
-                title={isOpen ? 'Collapse' : 'Expand to see and edit items'}
+                data-tooltip-help data-tooltip={isOpen ? 'Collapse' : 'Expand to see and edit items'}
               >
                 <span className="staged-panel-caret" aria-hidden />
                 <span
                   className={`staged-panel-kind kind-${g.unplaced ? 'unplaced' : g.kind}`}
-                  title={
+                  data-tooltip-help data-tooltip-focus data-tooltip={
                     g.unplaced && variant === 'bump-chart'
                       ? 'Candidates — drawn unranked in the group under the ranked items'
                       : g.unplaced
@@ -792,7 +792,7 @@ export function StagedItemsPanel({
                 {g.id === insertionAnchorGroupId && (
                   <span
                     className="staged-panel-group-anchor"
-                    title="This first pre-ranked sublist seeds the insertion ranking"
+                    data-tooltip-help data-tooltip-focus data-tooltip="This first pre-ranked sublist seeds the insertion ranking"
                   >
                     anchor
                   </span>
@@ -804,7 +804,7 @@ export function StagedItemsPanel({
                 {groupLosingCount > 0 && (
                   <span
                     className="staged-panel-group-dup"
-                    title={`${groupLosingCount} item${groupLosingCount === 1 ? '' : 's'} in this group already staged in an earlier source — will be ignored on sort`}
+                    data-tooltip-focus data-tooltip={`${groupLosingCount} item${groupLosingCount === 1 ? '' : 's'} in this group already staged in an earlier source — will be ignored on sort`}
                   >
                     {groupLosingCount} dup
                   </span>
@@ -812,7 +812,7 @@ export function StagedItemsPanel({
                 {isPending && (
                   <span
                     className="staged-panel-pending-marker"
-                    title="In the current tab but not yet added — click 'Add to staged' there, or just hit Start to include it"
+                    data-tooltip-help data-tooltip-focus data-tooltip="In the current tab but not yet added — click 'Add to staged' there, or just hit Start to include it"
                   >
                     pending
                   </span>
@@ -847,7 +847,7 @@ export function StagedItemsPanel({
                   aria-label={
                     g.unplaced ? `Sort ${g.source} normally` : `Start ${g.source} as candidates`
                   }
-                  title={
+                  data-tooltip-help data-tooltip={
                     g.unplaced
                       ? 'Sort these items normally'
                       : 'Start these items as candidates (no comparisons; place them later)'
@@ -868,7 +868,7 @@ export function StagedItemsPanel({
                   }}
                   onClick={(e) => onToggleRemoveGroup(g.id, groupRange(g.id, e.shiftKey))}
                   aria-label={groupActionLabel}
-                  title={groupActionTitle}
+                  data-tooltip-help data-tooltip={groupActionTitle}
                 >
                   {groupMarked ? (
                     <CircularArrowGlyph direction="counterclockwise" />
@@ -976,7 +976,7 @@ export function StagedItemsPanel({
                         {isDuplicate && !isWinner && (
                           <span
                             className="staged-panel-item-dup-badge"
-                            title={`Also in: ${otherOccurrences
+                            data-tooltip-focus data-tooltip={`Also in: ${otherOccurrences
                               .map((o) => `${o.groupSource} (#${o.positionInGroup})`)
                               .join(', ')}. This row will be skipped on sort because an earlier occurrence claimed the same item.`}
                           >
@@ -986,7 +986,7 @@ export function StagedItemsPanel({
                         {isDuplicate && isWinner && (
                           <span
                             className="staged-panel-item-dup-badge winner"
-                            title={`Also appears in: ${otherOccurrences
+                            data-tooltip-focus data-tooltip={`Also appears in: ${otherOccurrences
                               .map((o) => `${o.groupSource} (#${o.positionInGroup})`)
                               .join(', ')}. This is the FIRST occurrence so it's the one that's kept — the others will be skipped.`}
                           >
@@ -1041,7 +1041,7 @@ export function StagedItemsPanel({
                               onToggleRemoveItem(g.id, it.id, idx, itemRange(g, idx, e.shiftKey))
                             }
                             aria-label={itemActionLabel}
-                            title={itemActionTitle}
+                            data-tooltip-help data-tooltip={itemActionTitle}
                           >
                             {itemMarked ? (
                               <CircularArrowGlyph direction="counterclockwise" />

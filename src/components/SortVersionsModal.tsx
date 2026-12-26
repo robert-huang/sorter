@@ -75,20 +75,20 @@ export function VersionRanking({
             {change && (
               <span
                 className={`sort-version-change${delta > 0 ? ' up' : ''}${delta < 0 ? ' down' : ''}${isNew ? ' new' : ''}${delta && !movers.has(id) ? ' is-shift' : ''}`}
-                title={delta && !movers.has(id) ? 'Shifted to make room for other moves' : undefined}
+                data-tooltip-focus data-tooltip={delta && !movers.has(id) ? 'Shifted to make room for other moves' : undefined}
               >
                 {change}
               </span>
             )}
             {placed.has(id) && (
-              <span className="sort-version-change new" title="Placed from candidates">
+              <span className="sort-version-change new" data-tooltip-focus data-tooltip="Placed from candidates">
                 placed
               </span>
             )}
             {renamed.has(id) && (
               <span
                 className="sort-version-change renamed"
-                title={`Was "${prev?.items[id]?.label ?? id}"`}
+                data-tooltip-focus data-tooltip={`Was "${prev?.items[id]?.label ?? id}"`}
               >
                 renamed
               </span>
@@ -194,13 +194,13 @@ export function SortVersionsModal({
                   type="button"
                   className="sort-versions-toggle"
                   aria-expanded={expanded}
-                  title={sortVersionChangeTooltip(prev, version, movementMode, 10)}
+                  data-tooltip-wide data-tooltip={sortVersionChangeTooltip(prev, version, movementMode, 10)}
                   onClick={() => setExpandedId(expanded ? null : version.id)}
                 >
                   <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
                   <span
                     className={`sort-versions-date${version.name ? ' is-named' : ''}`}
-                    title={version.name ? `${version.name}\n\n${date}` : date}
+                    data-tooltip-focus data-tooltip={version.name ? `${version.name}\n\n${date}` : date}
                   >
                     {version.name || date}
                   </span>

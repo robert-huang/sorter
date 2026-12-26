@@ -1,3 +1,4 @@
+import { TooltipButton } from '../../components/TooltipButton';
 import {
   useCallback,
   useEffect,
@@ -242,9 +243,9 @@ const PREVIOUS_THEME_SONG_PLAYLIST_FILTER: Record<
 };
 
 const THEME_SONG_PLAYLIST_FILTER_LABELS: Record<ThemeSongPlaylistFilter, string> = {
-  all: 'Playlist filter off. Click to show songs on the playlist; right-click to show songs not on the playlist.',
-  in: 'Showing songs on the playlist. Click to show songs not on the playlist; right-click to clear.',
-  out: 'Showing songs not on the playlist. Click to clear; right-click to show songs on the playlist.',
+  all: 'Playlist filter off.\nClick to show songs on the playlist; right-click to show songs not on the playlist.',
+  in: 'Showing songs on the playlist.\nClick to show songs not on the playlist; right-click to clear.',
+  out: 'Showing songs not on the playlist.\nClick to clear; right-click to show songs on the playlist.',
 };
 
 function normalizePersistedSeasonScope(raw: unknown): WeeklyCalendarSeasonScope {
@@ -615,7 +616,7 @@ function WeeklyCalendarThemeSongsPanel({
     <section className="tool-weekly-theme-songs-panel">
       <div className="tool-weekly-theme-songs-heading-row">
         <h3 className="tool-weekly-theme-songs-heading">Theme songs (cached)</h3>
-        <button
+        <TooltipButton
           type="button"
           className={`tool-weekly-playlist-filter is-${playlistFilter}`}
           onClick={() =>
@@ -627,11 +628,11 @@ function WeeklyCalendarThemeSongsPanel({
           }}
           disabled={playlistCache === null}
           aria-label={playlistFilterLabel}
-          title={playlistFilterLabel}
+          data-tooltip-help data-tooltip={playlistFilterLabel}
         >
           ON PLAYLIST
-        </button>
-        <button
+        </TooltipButton>
+        <TooltipButton
           type="button"
           className="btn small icon-only tool-weekly-theme-songs-create-playlist"
           onClick={() => {
@@ -639,18 +640,18 @@ function WeeklyCalendarThemeSongsPanel({
             setCreatingPlaylist(true);
           }}
           disabled={createPlaylistDisabledReason != null}
-          title={createPlaylistDisabledReason ?? 'Create a Spotify playlist from the theme songs shown below'}
+          data-tooltip-help data-tooltip={createPlaylistDisabledReason ?? 'Create a Spotify playlist from the theme songs shown below'}
           aria-label="Create Spotify playlist from shown theme songs"
         >
           <PlusGlyph />
-        </button>
+        </TooltipButton>
         {withCache.length > 0 ? (
           <button
             type="button"
             className="btn small icon-only tool-weekly-theme-songs-refresh"
             onClick={() => onRefreshThemeSongs(withCache.map((show) => show.id), 'cached')}
             disabled={refreshingCached || refreshingPending}
-            title="Re-fetch theme songs for all cached shows"
+            data-tooltip-help data-tooltip="Re-fetch theme songs for all cached shows"
             aria-label="Refresh all cached theme songs"
           >
             {refreshingCached ? '…' : <CircularArrowGlyph />}
@@ -712,7 +713,7 @@ function WeeklyCalendarThemeSongsPanel({
                 <WeeklyCalendarThemeSongShowTitle
                   show={show}
                   songCount={
-                    <span className="tool-weekly-theme-songs-show-count">
+                    <span className="tool-weekly-theme-songs-show-count" title="">
                       {' '}
                       <WeeklyCalendarShowPlaylistAdd
                         mediaId={show.id}
@@ -755,7 +756,7 @@ function WeeklyCalendarThemeSongsPanel({
                 onRefreshThemeSongs(withoutCache.map((show) => show.id), 'pending')
               }
               disabled={refreshingCached || refreshingPending}
-              title="Fetch theme songs for all not-yet-loaded shows"
+              data-tooltip-help data-tooltip="Fetch theme songs for all not-yet-loaded shows"
               aria-label="Refresh all not loaded theme songs"
             >
               {refreshingPending ? '…' : <CircularArrowGlyph />}

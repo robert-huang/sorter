@@ -181,7 +181,7 @@ export function StorageDiagnosticsSection() {
               <>
                 <dl className="storage-diagnostics-summary">
                   <div>
-                    <dt title={DIAGNOSTIC_HELP.originUsage}>Origin usage</dt>
+                    <dt data-tooltip-help data-tooltip-focus data-tooltip={DIAGNOSTIC_HELP.originUsage}>Origin usage</dt>
                     <dd>
                       {formatBytes(diagnostics.usage)} /{' '}
                       {formatBytes(diagnostics.quota)}
@@ -189,7 +189,7 @@ export function StorageDiagnosticsSection() {
                     </dd>
                   </div>
                   <div>
-                    <dt title={DIAGNOSTIC_HELP.persistentStorage}>
+                    <dt data-tooltip-help data-tooltip-focus data-tooltip={DIAGNOSTIC_HELP.persistentStorage}>
                       Persistent storage
                     </dt>
                     <dd>
@@ -201,19 +201,19 @@ export function StorageDiagnosticsSection() {
                     </dd>
                   </div>
                   <div>
-                    <dt title={DIAGNOSTIC_HELP.lastQuotaError}>
+                    <dt data-tooltip-help data-tooltip-focus data-tooltip={DIAGNOSTIC_HELP.lastQuotaError}>
                       Last quota error
                     </dt>
                     <dd>{diagnostics.lastQuotaErrorAt ?? 'None this session'}</dd>
                   </div>
                   <div>
-                    <dt title={DIAGNOSTIC_HELP.lastCleanupError}>
+                    <dt data-tooltip-help data-tooltip-focus data-tooltip={DIAGNOSTIC_HELP.lastCleanupError}>
                       Last cleanup error
                     </dt>
                     <dd>{diagnostics.lastCleanupError ?? 'None'}</dd>
                   </div>
                   <div>
-                    <dt title={ACTION_HELP.scrapeLock}>AniList scrape lock</dt>
+                    <dt data-tooltip-help data-tooltip-focus data-tooltip={ACTION_HELP.scrapeLock}>AniList scrape lock</dt>
                     <dd>
                       {scrapeLockHeldSince == null
                         ? 'Not held'
@@ -255,7 +255,7 @@ export function StorageDiagnosticsSection() {
                 type="button"
                 className="btn small"
                 disabled={busy}
-                title={ACTION_HELP.refresh}
+                data-tooltip-help data-tooltip={ACTION_HELP.refresh}
                 onClick={() => void refresh()}
               >
                 Refresh diagnostics
@@ -264,7 +264,7 @@ export function StorageDiagnosticsSection() {
                 type="button"
                 className="btn small"
                 disabled={busy}
-                title={ACTION_HELP.tools}
+                data-tooltip-help data-tooltip={ACTION_HELP.tools}
                 onClick={() =>
                   void runAction(clearToolsApiCaches, 'Tools/API cache cleared.')
                 }
@@ -275,7 +275,7 @@ export function StorageDiagnosticsSection() {
                 type="button"
                 className="btn small"
                 disabled={busy || scrapeLockHeldSince == null}
-                title={ACTION_HELP.scrapeLock}
+                data-tooltip-help data-tooltip={ACTION_HELP.scrapeLock}
                 onClick={() => {
                   clearScrapeLock(ANILIST_SOURCE_ID);
                   readScrapeLock();
@@ -288,7 +288,7 @@ export function StorageDiagnosticsSection() {
                 type="button"
                 className="btn small"
                 disabled={busy}
-                title={ACTION_HELP.spotify}
+                data-tooltip-help data-tooltip={ACTION_HELP.spotify}
                 onClick={() =>
                   void runAction(
                     clearSpotifyCaches,
@@ -302,7 +302,7 @@ export function StorageDiagnosticsSection() {
                 type="button"
                 className="btn small"
                 disabled={busy}
-                title={ACTION_HELP.images}
+                data-tooltip-help data-tooltip={ACTION_HELP.images}
                 onClick={() =>
                   void runAction(clearImageCaches, 'Image caches cleared.')
                 }
@@ -313,7 +313,7 @@ export function StorageDiagnosticsSection() {
                 type="button"
                 className="btn small"
                 disabled={busy}
-                title={ACTION_HELP.all}
+                data-tooltip-help data-tooltip={ACTION_HELP.all}
                 onClick={() =>
                   void runAction(clearEveryDisposableCache, 'Disposable caches cleared.')
                 }
@@ -324,7 +324,7 @@ export function StorageDiagnosticsSection() {
                 type="button"
                 className="btn small"
                 disabled={busy}
-                title={ACTION_HELP.persistence}
+                data-tooltip-help data-tooltip={ACTION_HELP.persistence}
                 onClick={() => void requestPersistence()}
               >
                 Request persistent storage

@@ -575,7 +575,7 @@ export function SharedStaffPanel({ onOpenMedia, onOpenStaff, dbSyncRevision }: T
               handleToolCommentShortcut(e, (showText) => patchForm({ showText }))
             }
             placeholder={`e.g. Steins;Gate\nYour Name\n${TOOL_COMMENT_HINT}`}
-            title={TOOL_COMMENT_HINT}
+            data-tooltip-help data-tooltip={TOOL_COMMENT_HINT}
           />
           <ToolQueryStagingList
             staged={form.stagedQueries}
@@ -612,7 +612,7 @@ export function SharedStaffPanel({ onOpenMedia, onOpenStaff, dbSyncRevision }: T
           </label>
           <label
             className="tool-checkbox"
-            title="Show every studio/staff/VA from any show, leaving the cell blank where a show lacks that entity. Off by default — only entities common to every show are listed."
+            data-tooltip-help data-tooltip="Show every studio/staff/VA from any show, leaving the cell blank where a show lacks that entity. Off by default — only entities common to every show are listed."
           >
             <input
               type="checkbox"
@@ -627,7 +627,7 @@ export function SharedStaffPanel({ onOpenMedia, onOpenStaff, dbSyncRevision }: T
         <details className="tool-form-details">
           <summary
             className="tool-form-details-summary"
-            title="scan staff filmographies for the most overlapping anime (slow)"
+            data-tooltip-help data-tooltip="scan staff filmographies for the most overlapping anime (slow)"
           >
             Single-show Mode
           </summary>
@@ -636,7 +636,8 @@ export function SharedStaffPanel({ onOpenMedia, onOpenStaff, dbSyncRevision }: T
           >
             <label
               className="tool-checkbox"
-              title={
+              tabIndex={singleShowEligible ? undefined : 0}
+              data-tooltip-help data-tooltip={
                 singleShowEligible
                   ? 'Scan each production staff member’s filmography for anime with the most staff in common. Can take several minutes.'
                   : 'Enter exactly one show to use single-show mode.'

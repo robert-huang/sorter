@@ -241,7 +241,7 @@ function NumericRangeChip({
         className="filter-chip-button"
         aria-expanded={open}
         onClick={() => setOpen((x) => !x)}
-        title={title}
+        data-tooltip-help data-tooltip={title}
       >
         {chipLabel}
       </button>

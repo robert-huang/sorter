@@ -1,3 +1,4 @@
+import { TooltipButton } from './TooltipButton';
 import { useMemo, useState } from 'react';
 import type {
   SectionResortMethod,
@@ -309,18 +310,18 @@ export function ResultScreen({
               Share link
             </button>
             {onSaveVersion && (
-              <button
+              <TooltipButton
                 className="btn"
                 onClick={onSaveVersion}
                 disabled={currentIsSavedVersion}
-                title={
+                data-tooltip-help data-tooltip={
                   currentIsSavedVersion
                     ? 'The current ranking is already a saved version'
                     : 'Keep the current ranking as a fixed version'
                 }
               >
                 Save version
-              </button>
+              </TooltipButton>
             )}
             {versions.length > 0 && (
               <button
@@ -334,7 +335,7 @@ export function ResultScreen({
                   e.preventDefault();
                   onOpenVersionHistory();
                 }}
-                title={
+                data-tooltip-help data-tooltip={
                   onOpenVersionHistory
                     ? 'Left-click to view saved rankings. Right-click to open version history to edit dates and import older copies.'
                     : 'Rankings saved when this sort finished or on Save version, plus the current one'
@@ -479,7 +480,7 @@ export function ResultScreen({
             className="btn"
             onClick={() => setSectionOpen(true)}
             disabled={ranking.length < 2}
-            title="Sort a range of ranks again in this slot; the rest of the list stays put"
+            data-tooltip-help data-tooltip="Sort a range of ranks again in this slot; the rest of the list stays put"
           >
             Re-sort a section
           </button>
@@ -495,7 +496,7 @@ export function ResultScreen({
             className="btn"
             onClick={() => setMoveUnplacedOpen(true)}
             disabled={ranking.length === 0}
-            title="Take items out of the ranking without removing them; place them again later"
+            data-tooltip-help data-tooltip="Take items out of the ranking without removing them; place them again later"
           >
             Move items to candidate list
           </button>
@@ -503,14 +504,14 @@ export function ResultScreen({
         <button
           className="btn"
           onClick={onConfirmSort}
-          title="Start a new confirmation sort slot to verify this ranking from top to bottom."
+          data-tooltip-help data-tooltip="Start a new confirmation sort slot to verify this ranking from top to bottom."
         >
           Confirm sort
         </button>
         <button
           className="btn danger"
           onClick={onStartOver}
-          title="Discard all comparisons and re-queue the items as a fresh sort. Items keep their cards."
+          data-tooltip-help data-tooltip="Discard all comparisons and re-queue the items as a fresh sort. Items keep their cards."
         >
           Start over
         </button>

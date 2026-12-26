@@ -728,7 +728,7 @@ export function AnilistDetailModal({
             }`}
             onClick={() => void onRefresh()}
             disabled={expanding}
-            title={
+            data-tooltip-help data-tooltip={
               isModalCacheStale && castStaleFetchedAt !== null
                 ? graphStaleRefreshTooltip(
                     castStaleFetchedAt,
@@ -828,7 +828,7 @@ export function AnilistDetailModal({
                 )}
                 {m.country_of_origin && <span>{m.country_of_origin}</span>}
                 <span
-                  title={
+                  data-tooltip-focus data-tooltip={
                     m.source_fetched_at != null
                       ? m.source != null
                         ? `AniList MediaSource: ${m.source}`
@@ -1175,7 +1175,7 @@ export function AnilistDetailModal({
                       }`}
                       onClick={() => void onRefreshThemeSongs()}
                       disabled={themeSongsLoading || expanding}
-                      title={
+                      data-tooltip-help data-tooltip={
                         themeSongsFetchedAt === null
                           ? 'Load theme songs from MAL/Tenrai + AniPlaylist'
                           : 'Re-fetch theme songs (MAL/Tenrai + AniPlaylist)'

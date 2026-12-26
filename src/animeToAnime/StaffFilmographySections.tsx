@@ -102,7 +102,7 @@ export function StaffFilmographySections({
           }`}
           onClick={onRefresh}
           disabled={loading}
-          title={refreshLabel}
+          data-tooltip-help data-tooltip={refreshLabel}
           aria-label={refreshLabel}
         >
           <CircularArrowGlyph />

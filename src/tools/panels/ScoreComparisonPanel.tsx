@@ -273,7 +273,7 @@ function StatColumnHeader({
         <button
           type="button"
           className="tool-chart-sort-th tool-score-compare-sort-btn"
-          title={statOptionTooltip(stat, menuTitle)}
+          data-tooltip-help data-tooltip={statOptionTooltip(stat, menuTitle)}
           onClick={onSort}
         >
           {STAT_OPTION_LABELS[stat]}
@@ -285,7 +285,7 @@ function StatColumnHeader({
           aria-label="Change stat"
           aria-haspopup="menu"
           aria-expanded={open}
-          title={menuTitle}
+          data-tooltip-help data-tooltip={menuTitle}
           onClick={() => setOpen((x) => !x)}
         >
           ▾
@@ -298,7 +298,7 @@ function StatColumnHeader({
             role="menu"
           >
             {COMPARISON_STAT_OPTIONS.map((option) => (
-              <label key={option} className="filter-chip-option" title={statOptionTooltip(option)}>
+              <label key={option} className="filter-chip-option" data-tooltip-help data-tooltip={statOptionTooltip(option)}>
                 <input
                   type="radio"
                   name="score-compare-stat"
@@ -356,10 +356,10 @@ function ScoreCell({
     .filter(Boolean)
     .join(' ');
   return (
-    <td className={className} title={cell.entry.status}>
+    <td className={className} data-tooltip={cell.entry.status}>
       {text}
       {cell.favourite && (
-        <span className="tool-score-compare-fav" title="Favourite" aria-label="Favourite">
+        <span className="tool-score-compare-fav" data-tooltip-focus data-tooltip="Favourite" aria-label="Favourite">
           ♥
         </span>
       )}
@@ -422,7 +422,7 @@ function ComparisonTable({
                 <button
                   type="button"
                   className="tool-chart-sort-th tool-score-compare-sort-btn"
-                  title="AniList mean score. User columns show each score minus this."
+                  data-tooltip-help data-tooltip="AniList mean score. User columns show each score minus this."
                   onClick={() => onSort(ANILIST_SORT_COLUMN)}
                 >
                   AniList
@@ -680,7 +680,7 @@ export function ScoreComparisonPanel({ onOpenMedia }: ToolPanelProps) {
           />
           <label
             className="tool-checkbox"
-            title={'Show every row, including ones hidden by the filters (show filters, Min Lists, score range, watch / read dates). Failing rows are faded; cells hidden by a user\'s status filter are dimmed instead of blank.\n\nThe count, footer stats, and Stat column still use only the rows and cells that pass.'}
+            data-tooltip-help data-tooltip={'Show every row, including ones hidden by the filters (show filters, Min Lists, score range, watch / read dates). Failing rows are faded; cells hidden by a user\'s status filter are dimmed instead of blank.\n\nThe count, footer stats, and Stat column still use only the rows and cells that pass.'}
           >
             <input
               type="checkbox"
@@ -691,7 +691,7 @@ export function ScoreComparisonPanel({ onOpenMedia }: ToolPanelProps) {
           </label>
           <label
             className="tool-checkbox"
-            title={'Only count a list toward Min Lists when that user has rated the show. Shows they have on their list without a score (e.g. Planning) don\'t count.\n\nWith Min Lists blank, every user must have rated it.'}
+            data-tooltip-help data-tooltip={'Only count a list toward Min Lists when that user has rated the show. Shows they have on their list without a score (e.g. Planning) don\'t count.\n\nWith Min Lists blank, every user must have rated it.'}
           >
             <input
               type="checkbox"

@@ -1,3 +1,4 @@
+import { TooltipButton } from './TooltipButton';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { bindSettingsImportDropHandlers } from './settingsImportDropH';
 import { HistoryBackGuardSetting } from './HistoryBackGuardSetting';
@@ -446,7 +447,7 @@ export function SettingsMenu({
                       loadSaveDropActive ? ' is-import-drop-target' : ''
                     }`}
                     onClick={onLoadClick}
-                    title="Choose a single-slot save file, or drop one here"
+                    data-tooltip-help data-tooltip="Choose a single-slot save file, or drop one here"
                     {...loadSaveDropHandlers}
                   >
                     Load save file…
@@ -457,12 +458,12 @@ export function SettingsMenu({
                       restoreBackupDropActive ? ' is-import-drop-target' : ''
                     }`}
                     onClick={onRestoreClick}
-                    title="Import a backup archive, or drop one here"
+                    data-tooltip-help data-tooltip="Import a backup archive, or drop one here"
                     {...restoreBackupDropHandlers}
                   >
                     Restore from backup…
                   </button>
-                  <button
+                  <TooltipButton
                     type="button"
                     className="settings-item"
                     disabled={!canImportVersionHistory && !canViewVersions}
@@ -475,10 +476,10 @@ export function SettingsMenu({
                       setOpen(false);
                       onImportVersionHistory();
                     }}
-                    title={versionHistoryTitle(canImportVersionHistory, canViewVersions)}
+                    data-tooltip-help data-tooltip={versionHistoryTitle(canImportVersionHistory, canViewVersions)}
                   >
                     Version history…
-                  </button>
+                  </TooltipButton>
                   {cloudStatus !== 'unavailable' && (
                     <>
                       <div className="settings-divider" />
@@ -583,7 +584,7 @@ export function SettingsMenu({
                     </label>
                     <label
                       className="settings-item checkbox"
-                      title="When on, the sort can swap a popped queue pair for binary insertion when the smaller side is small enough that insertion beats the full merge. Turn off to force classic merge on every pair."
+                      data-tooltip-help data-tooltip="When on, the sort can swap a popped queue pair for binary insertion when the smaller side is small enough that insertion beats the full merge. Turn off to force classic merge on every pair."
                     >
                       <input
                         type="checkbox"
@@ -594,7 +595,7 @@ export function SettingsMenu({
                     </label>
                     <label
                       className="settings-item checkbox"
-                      title="Shift comparisons slightly from the midpoint to reduce repeated matchups. May require slightly more comparisons."
+                      data-tooltip-help data-tooltip="Shift comparisons slightly from the midpoint to reduce repeated matchups. May require slightly more comparisons."
                     >
                       <input
                         type="checkbox"
@@ -611,7 +612,7 @@ export function SettingsMenu({
                           <button
                             key={option.value}
                             type="button"
-                            title={option.title}
+                            data-tooltip-help data-tooltip={option.title}
                             className={versionMovementMode === option.value ? 'active' : ''}
                             aria-pressed={versionMovementMode === option.value}
                             onClick={() => onChangeVersionMovementMode(option.value)}

@@ -261,7 +261,7 @@ function AdaptationCell({
           : 'tool-adaptation-col-adaptation',
       ].join(' ')}
       rowSpan={cell.rowSpan > 1 ? cell.rowSpan : undefined}
-      title={title}
+      data-tooltip={title}
     >
       <div className="tool-season-cell-grid">
         <span
@@ -294,7 +294,7 @@ function AdaptationCell({
           {cell.showConsumptionDot ? (
             <span
               className="tool-adaptation-dot"
-              title={CONSUMPTION_DOT_TOOLTIP}
+              data-tooltip-help data-tooltip-focus data-tooltip={CONSUMPTION_DOT_TOOLTIP}
               aria-label={CONSUMPTION_DOT_TOOLTIP}
             >
               •
@@ -460,7 +460,7 @@ export function AdaptationTable({
                     e.preventDefault();
                     onDiffSortClick(true);
                   }}
-                  title="Sort franchise blocks by difference (click to cycle; right-click cycles backward)"
+                  data-tooltip-help data-tooltip-focus data-tooltip="Sort franchise blocks by difference"
                 >
                   {diffSortIndicator ? (
                     <span className="tool-adaptation-diff-head">
@@ -778,7 +778,7 @@ export function AdaptationScoresPanel({
             />
             Only rows where both sides are on my list
           </label>
-          <label className="tool-checkbox" title={HIDE_SAME_MEDIUM_TOOLTIP}>
+          <label className="tool-checkbox" data-tooltip-help data-tooltip={HIDE_SAME_MEDIUM_TOOLTIP}>
             <input
               type="checkbox"
               checked={filters.hideSameMedium}
@@ -794,7 +794,7 @@ export function AdaptationScoresPanel({
             />
             Show all rows
           </label>
-          <div className="tool-adaptation-show-diff-field" title={SHOW_DIFFERENCE_TOOLTIP}>
+          <div className="tool-adaptation-show-diff-field" data-tooltip-help data-tooltip-focus data-tooltip={SHOW_DIFFERENCE_TOOLTIP}>
             <label className="tool-checkbox">
               <input
                 type="checkbox"

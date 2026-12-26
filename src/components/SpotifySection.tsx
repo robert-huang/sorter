@@ -1,3 +1,4 @@
+import { TooltipButton } from './TooltipButton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SettingsAccountRow } from './SettingsAccountRow';
 import {
@@ -371,7 +372,7 @@ export function SpotifySection() {
                 type="button"
                 className={localFileMatchMode === option.value ? 'active' : ''}
                 aria-pressed={localFileMatchMode === option.value}
-                title={option.title}
+                data-tooltip-help data-tooltip={option.title}
                 onClick={() => setLocalFileMatchMode(option.value)}
               >
                 {option.label}
@@ -433,7 +434,7 @@ export function SpotifySection() {
                 ))}
               </select>
               {selectedPlaylist && (
-                <button
+                <TooltipButton
                   type="button"
                   className="btn small icon-only"
                   disabled={refreshingCache || playlistItemsApiBan !== null}
@@ -442,7 +443,7 @@ export function SpotifySection() {
                     event.preventDefault();
                     void onRefreshCache(true);
                   }}
-                  title={
+                  data-tooltip-help data-tooltip={
                     playlistItemsApiBan !== null
                       ? 'Spotify playlist items API rate limited'
                       : 'Refresh this playlist. Right-click to clear all cached playlists, then refresh this playlist.'
@@ -450,7 +451,7 @@ export function SpotifySection() {
                   aria-label="Refresh playlist cache"
                 >
                   {refreshingCache ? '…' : <CircularArrowGlyph />}
-                </button>
+                </TooltipButton>
               )}
             </div>
           )}

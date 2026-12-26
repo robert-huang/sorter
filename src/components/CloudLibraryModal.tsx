@@ -1,3 +1,4 @@
+import { TooltipButton } from './TooltipButton';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal } from './Modal';
 import type { CloudSlotMeta } from '../lib/cloud';
@@ -366,19 +367,19 @@ function CloudLibraryRow({
         </div>
       </div>
       {alreadyLocal ? (
-        <button
+        <TooltipButton
           type="button"
           className="btn cloud-library-row-remove-local"
           onClick={onRemoveLocal}
           disabled={removeDisabled}
-          title={removeTitle}
+          data-tooltip-help data-tooltip={removeTitle}
           aria-label={`Remove local copy of ${meta.displayName}`}
         >
           <span className="cloud-library-row-remove-local-icon" aria-hidden>
             ✓
           </span>
           On device
-        </button>
+        </TooltipButton>
       ) : (
         <button
           type="button"
@@ -391,7 +392,7 @@ function CloudLibraryRow({
             }
           }}
           disabled={actionDisabled}
-          title={
+          data-tooltip-help data-tooltip={
             isPulling
               ? 'Pulling…'
               : 'Download this slot. Right-click to pull without loading.'

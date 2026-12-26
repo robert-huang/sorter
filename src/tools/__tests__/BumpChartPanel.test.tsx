@@ -848,7 +848,7 @@ describe('BumpChartPanel staging flow', () => {
     await importCompletedSlot(0, 'Imported rankings', true);
     const clearedImportButton = button('Import ranked items (0)');
     expect(clearedImportButton.disabled).toBe(true);
-    expect(clearedImportButton.title).toBe(
+    expect(clearedImportButton.getAttribute('data-tooltip')).toBe(
       'Left-click to import into the selected order. Right-click to append as a new order, keep this dialog open, and clear the selection.',
     );
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
@@ -1483,7 +1483,7 @@ describe('BumpChartPanel staging flow', () => {
     });
 
     const loadButton = button('Load');
-    expect(loadButton.title).toBe(
+    expect(loadButton.getAttribute('data-tooltip')).toBe(
       'Left-click to render this chart. Right-click to load it into the staging area.',
     );
     const contextMenuEvent = new MouseEvent('contextmenu', {

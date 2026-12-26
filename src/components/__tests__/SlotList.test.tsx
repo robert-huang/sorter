@@ -146,7 +146,7 @@ describe('SlotList metadata classes', () => {
     ]);
     const badges = Array.from(container.querySelectorAll('.slot-version-badge'));
     expect(badges.map((b) => b.textContent)).toEqual(['v3', 'v1']);
-    expect(badges[0]?.getAttribute('title')).toBe('3 recorded versions');
+    expect(badges[0]?.getAttribute('data-tooltip')).toBe('3 recorded versions');
   });
 
   it('counts an unfinished re-sort as the next version', async () => {
@@ -156,7 +156,7 @@ describe('SlotList metadata classes', () => {
     ]);
     const badges = Array.from(container.querySelectorAll('.slot-version-badge'));
     expect(badges.map((b) => b.textContent)).toEqual(['v3']);
-    expect(badges[0]?.getAttribute('title')).toBe('2 recorded versions + 1 in progress');
+    expect(badges[0]?.getAttribute('data-tooltip')).toBe('2 recorded versions + 1 in progress');
   });
 
   it('makes every badge a button that views that slot, loaded or not', async () => {

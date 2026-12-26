@@ -986,7 +986,7 @@ export function AnilistHydrationControls({
         type="button"
         className="btn btn-sm"
         disabled={items.length === 0}
-        title="Match item names exactly against a cached AniList source to add canonical IDs, links, images, and metadata.&#013;&#013;Unmatched or ambiguous items stay unchanged."
+        data-tooltip-help data-tooltip="Match item names exactly against a cached AniList source to add canonical IDs, links, images, and metadata.&#013;&#013;Unmatched or ambiguous items stay unchanged."
         onClick={() => setOpen((current) => !current)}
       >
         Hydrate from cached AniList list…
@@ -1051,7 +1051,7 @@ export function AnilistHydrationControls({
                     type="button"
                     className={`btn anilist-hydration-refresh${selectedSourceIsStale ? ' is-stale' : ''}${refreshing ? ' is-refreshing' : ''}`}
                     disabled={busy || !selectedSource}
-                    title={cachedSourceRefreshTooltip(selectedSource)}
+                    data-tooltip-help data-tooltip={cachedSourceRefreshTooltip(selectedSource)}
                     aria-label={cachedSourceRefreshTooltip(selectedSource)}
                     onClick={() => void refreshSelectedSource()}
                   >

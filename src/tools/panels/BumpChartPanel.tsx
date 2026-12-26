@@ -549,16 +549,8 @@ const FLOATING_ROW_BOTTOM_PX = 12;
 
 /** Sticky action row that only draws its backdrop while stuck over content. */
 function FloatingActionRow({ children, beside }: { children: ReactNode; beside?: ReactNode }) {
-  const rowRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [isFloating, setIsFloating] = useState(false);
-  const hasFilter = Boolean(beside);
-
-  useEffect(() => {
-    if (hasFilter && rowRef.current) {
-      return attachBumpChartTooltips(rowRef.current, BUMP_CHART_TOOLTIP_DELAY_MS);
-    }
-  }, [hasFilter]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -582,7 +574,6 @@ function FloatingActionRow({ children, beside }: { children: ReactNode; beside?:
   return (
     <>
       <div
-        ref={rowRef}
         className={`bump-chart-generate-row${isFloating ? ' is-floating' : ''}`}
       >
         <div className="bump-chart-generate-buttons">{children}</div>
@@ -704,7 +695,7 @@ function BumpStage({
         <div className="bump-chart-import-action-row">
           <label
             className="checkbox-row bump-chart-preserve-labels"
-            title="When off, hydrated AniList items use the current display-language setting."
+            data-tooltip-help data-tooltip="When off, hydrated AniList items use the current display-language setting."
           >
             <input
               type="checkbox"
@@ -3659,7 +3650,7 @@ function SavedBumpCharts({
                     <button
                       type="button"
                       className="btn small primary"
-                      title="Left-click to render this chart. Right-click to load it into the staging area."
+                      data-tooltip-help data-tooltip="Left-click to render this chart. Right-click to load it into the staging area."
                       onClick={() => onLoad(slot.id)}
                       onContextMenu={(event) => {
                         event.preventDefault();
@@ -4877,7 +4868,9 @@ export function BumpChartPanel(panelProps: ToolPanelProps & { bannerHost?: HTMLE
             beside={[...draftItemsByColumn.values()].some((items) => items.some((i) => i.tier)) && (
               <label
                 className="bump-chart-tier-filter"
-                data-bump-tooltip={'Show only items that changed tiers\nRank changes within a tier don’t count.\nAvailable when at least one staged ranking uses tiers.'}
+                data-tooltip-help
+                data-tooltip-heading
+                data-tooltip={'Show only items that changed tiers\nRank changes within a tier don’t count.\nAvailable when at least one staged ranking uses tiers.'}
               >
                 <input
                   type="checkbox"

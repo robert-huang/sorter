@@ -160,7 +160,7 @@ describe('ToolsSettingsMenu', () => {
     );
     const label = checkbox?.closest('label');
     expect(checkbox?.checked).toBe(true);
-    expect(label?.title).toContain('Exact logical IDs always match first');
+    expect(label?.getAttribute('data-tooltip')).toContain('Exact logical IDs always match first');
     expect(
       container.querySelector('[aria-label="Best match by title help"]'),
     ).toBeNull();
@@ -290,7 +290,7 @@ describe('ToolsSettingsMenu', () => {
 
     const fitButton = container.querySelector<HTMLButtonElement>('.tools-settings-fit-button');
     expect(fitButton?.getAttribute('aria-disabled')).toBe('true');
-    expect(fitButton?.title).toContain('Right-click to reset');
+    expect(fitButton?.getAttribute('data-tooltip')).toContain('Right-click to reset');
 
     await act(async () => {
       fitButton?.click();

@@ -224,7 +224,7 @@ export function ToolsSettingsMenu({
                 <AnilistDisplayPreferencesPanel standalone />
                 <label
                   className="settings-item checkbox"
-                  title={'Colour names whose cached AniList data is older than 90 days:\n\n• Shows with stale cast in Stats and Shared Staff.\n• Staff / VAs with stale credits in Favourites and Shared Credits.\n• Franchise entries with stale relations in Franchise Scores.'}
+                  data-tooltip-help data-tooltip={'Colour names whose cached AniList data is older than 90 days:\n\n• Shows with stale cast in Stats and Shared Staff.\n• Staff / VAs with stale credits in Favourites and Shared Credits.\n• Franchise entries with stale relations in Franchise Scores.'}
                 >
                   <input
                     type="checkbox"
@@ -240,13 +240,13 @@ export function ToolsSettingsMenu({
                   <div className="settings-divider" />
                   <p
                     className="edit-item-advanced-title"
-                    title={'Add mal:username to include a public MyAnimeList list. MAL shows fill their season slots; scores are ignored unless Include MAL scores is on.\n\nShows already on an AniList list are matched by MAL id instead of being added twice.'}
+                    data-tooltip-help data-tooltip-focus data-tooltip={'Add mal:username to include a public MyAnimeList list. MAL shows fill their season slots; scores are ignored unless Include MAL scores is on.\n\nShows already on an AniList list are matched by MAL id instead of being added twice.'}
                   >
                     Seasonal Scores
                   </p>
                   <label
                     className="settings-item checkbox"
-                    title="Show repeated watch counts as ×n and count the entry n times for average ratings."
+                    data-tooltip-help data-tooltip="Show repeated watch counts as ×n and count the entry n times for average ratings."
                   >
                     <input
                       type="checkbox"
@@ -259,7 +259,7 @@ export function ToolsSettingsMenu({
                   </label>
                   <label
                     className="settings-item checkbox"
-                    title="Place shows in every season column their broadcast dates overlap (ongoing shows extend through today)."
+                    data-tooltip-help data-tooltip="Place shows in every season column their broadcast dates overlap (ongoing shows extend through today)."
                   >
                     <input
                       type="checkbox"
@@ -272,7 +272,7 @@ export function ToolsSettingsMenu({
                   </label>
                   <label
                     className="settings-item checkbox"
-                    title="Count mal: users' scores and statuses in averages, counts and score hovers. When off, their shows are only placed in season slots."
+                    data-tooltip-help data-tooltip="Count mal: users' scores and statuses in averages, counts and score hovers. When off, their shows are only placed in season slots."
                   >
                     <input
                       type="checkbox"
@@ -290,7 +290,7 @@ export function ToolsSettingsMenu({
                   <p className="edit-item-advanced-title">Weekly Calendar</p>
                   <label
                     className="settings-item checkbox"
-                    title="Load and display cached theme songs for shows in Weekly Calendar."
+                    data-tooltip-help data-tooltip="Load and display cached theme songs for shows in Weekly Calendar."
                   >
                     <input
                       type="checkbox"
@@ -303,7 +303,7 @@ export function ToolsSettingsMenu({
                   </label>
                   <label
                     className="settings-item checkbox"
-                    title={playlistRemovalTitle}
+                    data-tooltip-help data-tooltip={playlistRemovalTitle}
                   >
                     <input
                       type="checkbox"
@@ -317,7 +317,7 @@ export function ToolsSettingsMenu({
                   </label>
                   <label
                     className="settings-item checkbox"
-                    title="Show entries whose airing weekday cannot be determined in an extra Unknown column."
+                    data-tooltip-help data-tooltip="Show entries whose airing weekday cannot be determined in an extra Unknown column."
                   >
                     <input
                       type="checkbox"
@@ -369,7 +369,7 @@ export function ToolsSettingsMenu({
                   <p className="edit-item-advanced-title">Shared Staff</p>
                   <label
                     className="settings-item checkbox"
-                    title="When off, the Shared Staff compare chart hides non-core production credits (e.g. Storyboard, Production Assistant) and only lists key roles like Director, Music, and Script."
+                    data-tooltip-help data-tooltip="When off, the Shared Staff compare chart hides non-core production credits (e.g. Storyboard, Production Assistant) and only lists key roles like Director, Music, and Script."
                   >
                     <input
                       type="checkbox"
@@ -387,7 +387,7 @@ export function ToolsSettingsMenu({
                   <p className="edit-item-advanced-title">Bump Chart</p>
                   <label
                     className="settings-item checkbox"
-                    title="Exact logical IDs always match first.&#10;&#10;When enabled, remaining rows match only when an exact stored label (including a custom label) or AniList title-language variant identifies one unique pair.&#10;&#10;Ambiguous titles and conflicting AniList IDs stay disconnected.&#10;&#10;The info icon marks inferred lines."
+                    data-tooltip-help data-tooltip="Exact logical IDs always match first.&#10;&#10;When enabled, remaining rows match only when an exact stored label (including a custom label) or AniList title-language variant identifies one unique pair.&#10;&#10;Ambiguous titles and conflicting AniList IDs stay disconnected.&#10;&#10;The info icon marks inferred lines."
                   >
                     <input
                       type="checkbox"
@@ -400,7 +400,7 @@ export function ToolsSettingsMenu({
                   </label>
                   <label
                     className="settings-item checkbox"
-                    title="When enabled, available item images are included in Bump Chart PNG exports."
+                    data-tooltip-help data-tooltip="When enabled, available item images are included in Bump Chart PNG exports."
                   >
                     <input
                       type="checkbox"
@@ -413,7 +413,7 @@ export function ToolsSettingsMenu({
                   </label>
                   <label
                     className="settings-item checkbox"
-                    title={
+                    data-tooltip-help data-tooltip={
                       toolsPrefs.bumpChartIncludeExportImages
                         ? 'When enabled, PNG exports try to replace unavailable AniList covers with verified MyAnimeList images. Live chart images are unchanged.'
                         : 'Turn on Include images in PNG exports to use MyAnimeList fallback images.'
@@ -442,7 +442,7 @@ export function ToolsSettingsMenu({
                           type="button"
                           className={toolsPrefs.bumpChartStyle === option.value ? 'active' : ''}
                           aria-pressed={toolsPrefs.bumpChartStyle === option.value}
-                          title={option.title}
+                          data-tooltip-help data-tooltip={option.title}
                           onClick={() => setBumpChartStyle(option.value)}
                         >
                           {option.label}
@@ -465,7 +465,7 @@ export function ToolsSettingsMenu({
                             toolsPrefs.bumpChartCandidateLayout === option.value ? 'active' : ''
                           }
                           aria-pressed={toolsPrefs.bumpChartCandidateLayout === option.value}
-                          title={option.title}
+                          data-tooltip-help data-tooltip={option.title}
                           onClick={() => setBumpChartCandidateLayout(option.value)}
                         >
                           {option.label}
@@ -482,7 +482,7 @@ export function ToolsSettingsMenu({
                   <p className="edit-item-advanced-title">User Scores</p>
                   <div
                     className="settings-item checkbox tools-settings-score-scale"
-                    title="When on, normalized scores are shown on this scale (mean + z × std dev) instead of as raw z-scores."
+                    data-tooltip-help data-tooltip-focus data-tooltip="When on, normalized scores are shown on this scale (mean + z × std dev) instead of as raw z-scores."
                   >
                     <input
                       type="checkbox"
@@ -510,7 +510,7 @@ export function ToolsSettingsMenu({
                       className="tools-settings-fit-button"
                       // aria-disabled, not disabled: disabled buttons don't receive the right-click reset.
                       aria-disabled={!scoreComparisonFit}
-                      title={fitButtonTitle(scoreComparisonFit)}
+                      data-tooltip-help data-tooltip={fitButtonTitle(scoreComparisonFit)}
                       onClick={() => {
                         if (!scoreComparisonFit) return;
                         const { mean, stdDev } = scoreComparisonFit.target;

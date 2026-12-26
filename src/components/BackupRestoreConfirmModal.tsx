@@ -1,3 +1,4 @@
+import { TooltipButton } from './TooltipButton';
 import { Modal } from './Modal';
 
 interface Props {
@@ -96,24 +97,24 @@ export function BackupRestoreConfirmModal({
         <button className="btn" onClick={onCancel}>
           Cancel
         </button>
-        <button
+        <TooltipButton
           className="btn primary"
           onClick={onMerge}
           disabled={total === 0 || mergeWouldExceedCap}
-          title={
+          data-tooltip-help data-tooltip={
             mergeWouldExceedCap
               ? `Would exceed the ${slotCap}-slot cap`
               : 'Add the backup\u2019s slots alongside your existing ones'
           }
         >
           Add as new
-        </button>
+        </TooltipButton>
         {hasExisting && (
           <button
             className="btn danger"
             onClick={onReplace}
             disabled={total === 0}
-            title="Delete every existing slot and write the backup"
+            data-tooltip-help data-tooltip="Delete every existing slot and write the backup"
           >
             Replace everything
           </button>

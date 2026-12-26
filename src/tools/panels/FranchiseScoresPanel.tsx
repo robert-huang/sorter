@@ -422,7 +422,7 @@ export function FranchiseTable({
                   ]
                     .filter(Boolean)
                     .join(' ')}
-                  title={statusTitle}
+                  data-tooltip={statusTitle}
                 >
                   {scoreLabel}
                 </td>

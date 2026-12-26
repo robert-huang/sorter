@@ -8391,6 +8391,11 @@ a:where(.anime-to-anime-anilist-link):visited {
   pointer-events: none;
 }
 
+.tool-form-options-stack-disabled > label[data-tooltip] {
+  pointer-events: auto;
+  cursor: not-allowed;
+}
+
 .tool-field {
   display: flex;
   flex-direction: column;
@@ -10037,7 +10042,7 @@ a:where(.anime-to-anime-anilist-link):visited {
   font-weight: 600;
 }
 
-.tool-category-title[title] {
+.tool-category-title[data-tooltip] {
   cursor: help;
 }
 
@@ -10661,10 +10666,24 @@ a:where(.anime-to-anime-anilist-link):visited {
   pointer-events: visibleStroke;
 }
 
+.disabled-tooltip {
+  display: inline-flex;
+  min-width: 0;
+  cursor: not-allowed;
+}
+.disabled-tooltip > button:disabled { pointer-events: none; }
+.disabled-tooltip:has(> .settings-item) { display: flex; }
+
 .bump-chart-tooltip {
   position: fixed;
-  z-index: 1000;
-  max-width: 280px;
+  z-index: 3000;
+  box-sizing: border-box;
+  /* A previous left offset must not constrain the next tip's measured width. */
+  width: max-content;
+  max-width: min(280px, 100vw - 8px);
+  max-height: calc(100vh - 8px);
+  overflow: auto;
+  overflow-wrap: anywhere;
   padding: 5px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -10677,6 +10696,15 @@ a:where(.anime-to-anime-anilist-link):visited {
   white-space: pre-line;
   pointer-events: none;
 }
+
+.bump-chart-tooltip.tooltip-wide {
+  max-width: min(520px, 100vw - 8px);
+}
+
+.bump-chart-tooltip.tooltip-plain {
+  font-weight: 500;
+}
+.bump-chart-tooltip.tooltip-plain:not(.tooltip-wide) { max-width: min(360px, 100vw - 8px); }
 
 .bump-chart-tooltip-items {
   color: var(--text-muted);
@@ -12661,7 +12689,7 @@ a:where(.anime-to-anime-anilist-link):visited {
   color: var(--text-muted);
 }
 
-.tool-stats-summary-grid dt[title] {
+.tool-stats-summary-grid dt[data-tooltip] {
   cursor: help;
 }
 

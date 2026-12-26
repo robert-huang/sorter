@@ -435,7 +435,7 @@ export function StaffDetailModal({
             }`}
             onClick={() => void onRefresh()}
             disabled={expanding}
-            title={
+            data-tooltip-help data-tooltip={
               isFilmographyStale && detail.fetchedAt !== null
                 ? graphStaleRefreshTooltip(
                     detail.fetchedAt,
