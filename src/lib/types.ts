@@ -163,6 +163,8 @@ export interface AutoInsertFrame {
 
 /** Fields shared between MergeProgress and InsertionProgress. */
 interface SortProgressBase {
+  /** Only on the undo frame for a finish. Never infer ownership from ranking equality. */
+  completionUndo?: { addedId?: string; frozenLiveId?: string };
   tiers?: import('./tiers').Tier[];
   /** Ranked population before a temporary insertion or re-sort. */
   tierOrder?: ItemId[];

@@ -14,6 +14,7 @@ import {
   snapshotSortVersion,
   sortVersionChangeTooltip,
   summarizeSortVersionDiff,
+  undoCompletionVersion,
   upsertLiveVersion,
   versionsFromImportSource,
 } from '../sortVersions';
@@ -48,6 +49,24 @@ function version(order: Item[], createdAt: string, id = createdAt): SortVersion 
 const T1 = '2026-10-01T10:00:00.000Z';
 const T2 = '2026-10-10T10:00:00.000Z';
 const T3 = '2026-10-20T10:00:00.000Z';
+
+describe('undoCompletionVersion', () => {
+  const prior = version([A], T1);
+  const finish = version([A, B], T2);
+  const manual = version([B, A], T3);
+
+  it('keeps a later manual save and does not reopen an older live version beneath it', () => {
+    expect(undoCompletionVersion([prior, finish, manual], {
+      addedId: finish.id, frozenLiveId: prior.id,
+    })).toEqual([prior, manual]);
+  });
+
+  it('does not guess which version to delete for old saves or replaced history', () => {
+    const versions = [prior, manual];
+    expect(undoCompletionVersion(versions, undefined)).toBe(versions);
+    expect(undoCompletionVersion(versions, { addedId: finish.id })).toBe(versions);
+  });
+});
 
 describe('renameSortVersion', () => {
   const versions = [version([A, B], T1), { ...version([B, A], T2), name: 'Old' }];

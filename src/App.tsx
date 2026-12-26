@@ -129,6 +129,7 @@ import {
   sameVersionContent,
   shouldAutoRecordVersion,
   snapshotSortVersion,
+  undoCompletionVersion,
   upsertLiveVersion,
 } from './lib/sortVersions';
 import { SortHistoryPage } from './components/SortHistoryPage';
@@ -608,7 +609,6 @@ export function App() {
     [],
   );
 
-  const prevDoneForVersionsRef = useRef(false);
   const prevStateForVersionsRef = useRef<SortState | null>(null);
   /** The state a slot load installed — a load is not a finish, it only seeds a missing baseline. */
   const loadedSessionStateRef = useRef<SortState | null>(null);
@@ -617,10 +617,9 @@ export function App() {
     setVersions(session.versions);
   }, []);
   useEffect(() => {
-    const wasDone = prevDoneForVersionsRef.current;
     const isDone = state?.done === true;
-    prevDoneForVersionsRef.current = isDone;
     const prevState = prevStateForVersionsRef.current;
+    const wasDone = prevState?.done === true;
     prevStateForVersionsRef.current = state;
     const isLoad = state !== null && loadedSessionStateRef.current === state;
     loadedSessionStateRef.current = null;
@@ -641,8 +640,21 @@ export function App() {
     ) {
       return;
     }
-    const done = state;
-    setVersions((prev) => appendVersionIfChanged(prev, ranked(done), new Date()));
+    const before = versionsRef.current;
+    const next = appendVersionIfChanged(before, ranked(state), new Date());
+    if (next === before) return;
+    setVersions(next);
+    if (isLoad || !prevState) return;
+    const latest = before[before.length - 1];
+    const completionUndo = {
+      ...(next.length > before.length ? { addedId: next[next.length - 1]!.id } : {}),
+      ...(latest?.live ? { frozenLiveId: latest.id } : {}),
+    };
+    setUndoRing(ring => {
+      const frame = ring[ring.length - 1];
+      if (!frame || frame.done) return ring;
+      return [...ring.slice(0, -1), { ...frame, completionUndo }];
+    });
   }, [state]);
 
   const saveVersionNow = useCallback(() => {
@@ -1399,9 +1411,14 @@ export function App() {
     const selected = selectUndoSnapshot(state, undoRing);
     if (!selected) return;
 
-    const { snapshot, newRing } = selected;
+    const { snapshot: { completionUndo, ...snapshot }, newRing } = selected;
     const restored = engineRestoreProgress(state, snapshot);
 
+    // Undo is neither a fresh finish nor a deliberate reopening of a ranking.
+    prevStateForVersionsRef.current = restored;
+    if (state.done && !restored.done) {
+      setVersions(prev => undoCompletionVersion(prev, completionUndo));
+    }
     setUndoRing(newRing);
     replaceState(restored);
 

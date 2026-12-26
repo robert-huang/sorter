@@ -15,7 +15,7 @@ import {
 } from './sortVersionShape';
 import type { AutosaveBlob } from './storage';
 import { unplacedIdsOf } from './unplacedShape';
-import type { Item, ItemId, SortVersion, SortVersionItem } from './types';
+import type { Item, ItemId, SortProgress, SortVersion, SortVersionItem } from './types';
 
 export {
   formatSortVersionDate,
@@ -96,6 +96,25 @@ export function appendVersionIfChanged(
   const base = latest?.live ? [...versions.slice(0, -1), frozenVersion(latest)] : versions;
   if (latest && sameVersionContent(latest, snap)) return base;
   return [...base, snap];
+}
+
+/** Reverse only the finish's own changes, not a manual save or an imported baseline. */
+export function undoCompletionVersion(
+  versions: readonly SortVersion[],
+  change: SortProgress['completionUndo'],
+): readonly SortVersion[] {
+  if (!change) return versions;
+  let next = versions;
+  if (change.addedId) {
+    const index = versions.findIndex(v => v.id === change.addedId);
+    if (index < 0) return versions;
+    next = [...versions.slice(0, index), ...versions.slice(index + 1)];
+  }
+  const latest = next[next.length - 1];
+  if (latest && latest.id === change.frozenLiveId) {
+    return [...next.slice(0, -1), { ...latest, live: true }];
+  }
+  return next;
 }
 
 /** Sets (trimmed) or clears (blank) one version's name; same array back when nothing changes. */
