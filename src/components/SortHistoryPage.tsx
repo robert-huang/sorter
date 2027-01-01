@@ -275,16 +275,22 @@ function VersionCounts({
   if (counts.length === 0) return <>No changes</>;
   return (
     <>
-      {counts.map(({ kind, count }) => (
-        <span
-          key={kind}
-          className={`sort-version-count ${kind}`}
-          aria-label={`${count} ${sortVersionCountWord(kind, count)}`}
-        >
-          {versionCountMark(kind)}
-          {count}
-        </span>
-      ))}
+      {counts.map(entry => {
+        if (entry.kind === "layout") {
+          return <span key="layout" className="sort-version-count">{entry.label}</span>;
+        }
+        const { kind, count } = entry;
+        return (
+          <span
+            key={kind}
+            className={`sort-version-count ${kind}`}
+            aria-label={`${count} ${sortVersionCountWord(kind, count)}`}
+          >
+            {versionCountMark(kind)}
+            {count}
+          </span>
+        );
+      })}
     </>
   );
 }

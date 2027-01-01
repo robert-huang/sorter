@@ -305,6 +305,17 @@ function tierMoves(prev: SortVersion, next: SortVersion) {
   });
 }
 
+/** A change to the tier layout can leave every item's rank and tier membership unchanged. */
+function tierLayoutChange(prev: SortVersion, next: SortVersion, moveCount: number) {
+  if (!prev.tiers) return next.tiers ? 'Tiers added' : undefined;
+  if (!next.tiers) return 'Tiers removed';
+  if (moveCount) return;
+  const tiers = next.tiers;
+  if (prev.tiers.length !== tiers.length || prev.tiers.some((t, i) => t.label !== tiers[i]?.label)) {
+    return 'Tiers edited';
+  }
+}
+
 /** e.g. "3 new, 1 removed, 1 renamed · Steins;Gate ↑4, Your Name ↓2". */
 export function summarizeSortVersionDiff(
   prev: SortVersion | null,
@@ -315,15 +326,10 @@ export function summarizeSortVersionDiff(
   if (!prev) return 'First version';
   const diff = diffSortVersions(prev, next, mode);
   const counts: string[] = [];
-  if (prev.tiers && next.tiers) {
-    const changed = tierMoves(prev, next);
-    if (changed.length) counts.push(`${changed.length} changed tier`);
-    else if (
-      JSON.stringify(prev.tiers.map((t) => t.label)) !==
-      JSON.stringify(next.tiers.map((t) => t.label))
-    )
-      counts.push('Tiers edited');
-  } else if (prev.tiers || next.tiers) counts.push(next.tiers ? 'Tiers added' : 'Tiers removed');
+  const changed = tierMoves(prev, next);
+  const layout = tierLayoutChange(prev, next, changed.length);
+  if (layout) counts.push(layout);
+  if (changed.length) counts.push(`${changed.length} changed tier`);
   if (diff.added.length) counts.push(`${diff.added.length} new`);
   const removedCount = diff.removed.length + diff.unplacedRemoved.length;
   if (removedCount) counts.push(`${removedCount} removed`);
@@ -387,8 +393,10 @@ export function sortVersionChangeTooltipProps(
     if (!direction) return prefix + token + suffix;
     return highlight(prefix, token, suffix, direction > 0 ? 'up' : 'down');
   }
+  const changed = tierMoves(prev, next);
+  const layout = tierLayoutChange(prev, next, changed.length);
   const lines = [
-    ...tierMoves(prev, next).map(m => movement(
+    ...changed.map(m => movement(
       `${label(next, m.id)} · tier ${m.from} `, '→', ` ${m.to}`, tierDirection(m.from, m.to),
     )),
     ...diff.moved.map(m => movement(
@@ -413,9 +421,11 @@ export function sortVersionChangeTooltipProps(
   ];
   if (lines.length === 0) return { 'data-tooltip': summary };
   const truncated = lines.length > limit;
+  // Truncated tips already show the layout change in the counts heading.
+  if (layout && !truncated) lines.unshift(layout);
   const highlights: string[] = [];
   let offset = 0;
-  const body = lines.slice(0, limit).map(line => {
+  const body = (truncated ? lines.slice(0, limit) : lines).map(line => {
     const text = typeof line === 'string' ? line : line.text;
     if (typeof line !== 'string') {
       highlights.push(`${offset + line.start}:${line.length}:${line.kind}`);
@@ -432,7 +442,9 @@ export function sortVersionChangeTooltipProps(
 
 export type SortVersionCountKind =
   'up' | 'down' | 'added' | 'removed' | 'unplaced' | 'placed' | 'tier' | 'renamed';
-export type SortVersionCount = { kind: SortVersionCountKind; count: number };
+export type SortVersionCount =
+  | { kind: SortVersionCountKind; count: number }
+  | { kind: 'layout'; label: string };
 
 /** Non-zero change counts in display order; null for the first version. */
 export function sortVersionDiffCounts(
@@ -443,17 +455,21 @@ export function sortVersionDiffCounts(
   if (!prev) return null;
   const diff = diffSortVersions(prev, next, mode);
   const up = diff.moved.filter((m) => m.delta > 0).length;
-  const counts: SortVersionCount[] = [
+  const changed = tierMoves(prev, next);
+  const layout = tierLayoutChange(prev, next, changed.length);
+  const counts: { kind: SortVersionCountKind; count: number }[] = [
     { kind: 'up', count: up },
     { kind: 'down', count: diff.moved.length - up },
     { kind: 'added', count: diff.added.length },
     { kind: 'removed', count: diff.removed.length + diff.unplacedRemoved.length },
     { kind: 'placed', count: diff.placed.length },
-    { kind: 'tier', count: tierMoves(prev, next).length },
+    { kind: 'tier', count: changed.length },
     { kind: 'unplaced', count: diff.unplaced.length },
     { kind: 'renamed', count: diff.renamed.length },
   ];
-  return counts.filter(({ count }) => count > 0);
+  const visible: SortVersionCount[] = counts.filter(({ count }) => count > 0);
+  if (layout) visible.unshift({ kind: 'layout', label: layout });
+  return visible;
 }
 
 /** Display word for each count kind; `added` items read as "new". */
@@ -477,7 +493,9 @@ export function countSortVersionDiff(
   const counts = sortVersionDiffCounts(prev, next, mode);
   if (!counts) return 'First version';
   if (counts.length === 0) return 'No changes';
-  return counts.map(({ kind, count }) => `${count} ${sortVersionCountWord(kind, count)}`).join(' · ');
+  return counts.map(entry => entry.kind === 'layout'
+    ? entry.label
+    : `${entry.count} ${sortVersionCountWord(entry.kind, entry.count)}`).join(' · ');
 }
 
 /** `SORT_VERSION_COUNT_WORDS`, with "candidate" made plural; the other words are adjectives. */

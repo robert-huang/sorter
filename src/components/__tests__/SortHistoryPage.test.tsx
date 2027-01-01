@@ -96,6 +96,22 @@ async function upload(files: File[]): Promise<void> {
 }
 
 describe('SortHistoryPage', () => {
+  it('shows tier-only changes in the editor and hover text without counting rank moves', () => {
+    const plain = { rankedIds: [A.id], items: { [A.id]: { label: A.label } } };
+    const tier = { id: 's', label: 'S', count: 1 };
+    const versions = [undefined, [tier], [tier, { id: 'a', label: 'A', count: 0 }], undefined]
+      .map((tiers, i) => ({
+        ...plain, tiers, id: String(i), createdAt: `2026-01-0${i + 1}T12:00:00.000Z`,
+      }));
+    act(() => {
+      root.render(<SortHistoryPage versions={versions} onApply={vi.fn()} onRename={vi.fn()} onClose={vi.fn()} />);
+    });
+    const toggles = Array.from(container.querySelectorAll('.sort-history-version-toggle'));
+    const expected = ['Tiers removed', 'Tiers edited', 'Tiers added', 'First version'];
+    expect(toggles.map(el => el.textContent?.replace(/^[▸▾]\s*/, ''))).toEqual(expected);
+    expect(toggles.map(el => el.getAttribute('data-tooltip'))).toEqual(expected);
+  });
+
   it('turns an uploaded save and a browser save into versions on the active save', async () => {
     const slot = createSlot(doneBlob([B, C, A]), 'Archived copy');
     expect(slot).not.toBeNull();

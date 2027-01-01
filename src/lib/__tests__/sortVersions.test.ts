@@ -430,6 +430,16 @@ describe('snapshotSortVersion', () => {
 });
 
 describe('countSortVersionDiff', () => {
+  it('includes tier setup alongside item changes exactly once, even in short previews', () => {
+    const prev = version([A], T1);
+    const next = { ...version([A, B, C], T2), tiers: [{ id: 's', label: 'S', count: 3 }] };
+    expect(summarizeSortVersionDiff(prev, next)).toBe('Tiers added, 2 new');
+    expect(sortVersionChangeTooltip(prev, next)).toBe('Tiers added\nBeta · new (#2)\nGamma · new (#3)');
+    expect(sortVersionChangeTooltip(prev, next, 'raw', 1)).toBe(
+      'Tiers added · 2 new\n\nBeta · new (#2)\n+1 more',
+    );
+  });
+
   it('counts moves up and down, additions and removals', () => {
     const prev = version([A, B, C, D], T1);
     const next = version([C, A, B], T2);
