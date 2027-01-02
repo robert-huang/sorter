@@ -269,7 +269,35 @@ describe('SortHistoryPage', () => {
     expect(document.body.textContent).not.toContain('identical ranking');
   });
 
-  it("keeps a browser slot's candidates and folds its current ranking into the matching version", async () => {
+  it('imports only the newest saved version after clearing all version checkboxes', async () => {
+    const items = { [A.id]: { label: A.label }, [B.id]: { label: B.label } };
+    const versions = [
+      { id: 'old', name: 'Old', createdAt: '2026-01-01T00:00:00.000Z', rankedIds: [A.id], items },
+      { id: 'new', name: 'Latest', createdAt: '2026-02-01T00:00:00.123Z', rankedIds: [B.id, A.id], items },
+    ];
+    createSlot({ ...doneBlob([A, B, C]), versions }, 'Archive');
+    const onApply = vi.fn();
+    act(() => {
+      root.render(<SortHistoryPage versions={[]} onApply={onApply} onRename={vi.fn()} onClose={vi.fn()} />);
+    });
+    await act(async () => button('Import sorter slot…').click());
+    await act(async () => document.querySelector<HTMLInputElement>('[aria-label="Select Archive"]')!.click());
+    const boxes = document.querySelectorAll<HTMLInputElement>('.sort-results-import-versions input');
+    expect(boxes).toHaveLength(2);
+    for (const box of boxes) {
+      if (!box.checked) await act(async () => box.click());
+    }
+    for (const box of boxes) await act(async () => box.click());
+    expect(document.body.textContent).toContain('No versions selected — importing the newest version');
+    await act(async () => button('Import 1 slot from browser').click());
+    await act(async () => button('Save changes').click());
+    await act(async () => button('Confirm').click());
+    expect(onApply.mock.calls[0]![0]).toMatchObject([{
+      name: 'Latest', createdAt: versions[1]!.createdAt, rankedIds: [B.id, A.id],
+    }]);
+  });
+
+  it("keeps a browser slot's candidates when importing the newest version", async () => {
     const blob = doneBlob([A, B]);
     const versionDate = new Date('2026-10-31T00:35').toISOString();
     const slot = createSlot(

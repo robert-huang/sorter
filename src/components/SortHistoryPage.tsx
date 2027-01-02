@@ -109,12 +109,12 @@ function stagedFromRankingImport(imp: SlotRankingImport): StagedSource | null {
   );
   if (!ranked) return null;
   const snapshot = { ...ranked, ...withSortVersionName(imp.versionName) };
-  const folded = foldCurrentIntoNewest(snapshot, imp.versionId ? [] : (imp.versions ?? []));
   return {
     key: nextStagedKey(),
     name: imp.slotName,
-    date: isoToLocal(folded.snapshot.createdAt),
-    ...folded,
+    date: isoToLocal(snapshot.createdAt),
+    snapshot,
+    nested: [],
   };
 }
 
@@ -648,7 +648,7 @@ export function SortHistoryPage({
         {pickerOpen && (
           <SortResultsImportMode
             embedded
-            embeddedHint="Pick finished sorter slots. Check specific versions to import those instead of a slot's current ranking; a slot's own history comes along otherwise."
+            embeddedHint="Check the versions to import. If none are checked, only the newest version is imported. Slots without history use the current ranking."
             excludeSlotId={excludeSlotId}
             browserSaveManifest={browserSaveManifest}
             showPreRankedToggle={false}

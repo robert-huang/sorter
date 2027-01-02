@@ -89,7 +89,7 @@ function withAllVersionsPicked(picks: VersionPicks, entry: SlotImportEntry): Ver
   return { ...picks, [entry.meta.id]: new Set(entry.versions.map((v) => v.id)) };
 }
 
-/** Picked versions when any are checked; otherwise the save's current ranking. */
+/** Checked versions take precedence over the editable preview. */
 function rankingImportsForEntry(
   entry: SlotImportEntry,
   picks: ReadonlySet<string> | undefined,
@@ -127,30 +127,35 @@ function rankingImportsForEntry(
       items,
       ...(entry.tiers ? { tierSource: entry.meta.id, tiers } : {}),
       ...(includeCandidates && entry.unplacedItems ? { unplacedItems: entry.unplacedItems } : {}),
-      createdAt: entry.meta.updatedAt,
-      ...(entry.versions ? { versions: entry.versions } : {}),
+      createdAt: entry.defaultVersion?.createdAt ?? entry.meta.updatedAt,
+      ...(entry.defaultVersion
+        ? { versionId: entry.defaultVersion.id, versionName: entry.defaultVersion.name }
+        : entry.versions ? { versions: entry.versions } : {}),
     },
   ];
 }
 
-/** START previews and stages the same snapshot. Other consumers keep their multi-version picks. */
-function useRankingPreview() {
+/** History defaults to the newest saved version; START uses its radio selection. */
+function useRankingPreview(importAsVersions: boolean) {
   const [overrides, setOverrides] = useState<SlotImportOverlayMap>(() => new Map());
   const [excluded, setExcluded] = useState<SlotImportExcludedRows>(() => new Set());
   const [choices, setChoices] = useState<Record<string, string>>({});
   const preview = useCallback((entry: SlotImportEntry): SlotImportEntry => {
-    const id = choices[entry.meta.id];
+    const defaultVersion = importAsVersions && entry.versions?.length
+      ? entry.versions[entry.versions.length - 1] : undefined;
+    const id = defaultVersion?.id ?? choices[entry.meta.id];
     if (!id) return entry;
     const [snapshot] = versionImportsForSlot(entry, new Set([id]), '', entry.meta.name);
     if (!snapshot) return entry;
     return {
       ...entry,
+      defaultVersion,
       items: snapshot.items,
       itemCount: snapshot.items.length,
       tiers: snapshot.tiers,
       unplacedItems: snapshot.unplacedItems,
     };
-  }, [choices]);
+  }, [choices, importAsVersions]);
 
   function choose(slotId: string, id: string) {
     // Preview edits refer to positions, which change when the ranking changes.
@@ -346,7 +351,7 @@ export function SortResultsImportMode({
   const [includeCandidates, setIncludeCandidates] = useState<Record<string, boolean>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const { overrides, setOverrides, excluded, setExcluded, choices, choose, preview, sourceFor } =
-    useRankingPreview();
+    useRankingPreview(importAsVersions);
   const [editTarget, setEditTarget] = useState<{
     slotId: string;
     index: number;
@@ -1073,7 +1078,7 @@ function CloudResultsPicker({
   const [includeCandidates, setIncludeCandidates] = useState<Record<string, boolean>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const { overrides, setOverrides, excluded, setExcluded, choices, choose, preview, sourceFor } =
-    useRankingPreview();
+    useRankingPreview(importAsVersions);
   const rows = useMemo(() => savedRows?.map((row) =>
     row.entry ? { ...row, entry: preview(row.entry) } : row,
   ) ?? null, [savedRows, preview]);
@@ -1592,11 +1597,13 @@ function CloudResultsPicker({
 
 function SlotVersionChecklist({
   slotId,
+  defaultLabel,
   versions,
   picks,
   onToggle,
 }: {
   slotId: string;
+  defaultLabel: string;
   versions: readonly SortVersion[];
   picks: ReadonlySet<string>;
   onToggle: (versionId: string, on: boolean) => void;
@@ -1610,7 +1617,7 @@ function SlotVersionChecklist({
       <legend className="header-hint">
         {picks.size > 0
           ? `${picks.size} version${picks.size === 1 ? '' : 's'} selected — each imports in date order`
-          : 'No versions selected — importing the current ranking'}
+          : `No versions selected — importing the ${defaultLabel}`}
       </legend>
       {newestFirst.map((version) => {
         const inputId = `sort-import-version-${slotId}-${version.id}`;
@@ -1693,6 +1700,7 @@ function SlotImportRow({
   const showVersions =
     importable && versionPicks !== undefined && (entry.versions?.length ?? 0) > 0;
   const versionRowActions = showVersions && onSelectWithVersions !== undefined;
+  const defaultLabel = entry.defaultVersion ? 'newest version' : 'current ranking';
 
   const previewRows = useMemo(() => {
     if (!entry.items) return [];
@@ -1774,7 +1782,7 @@ function SlotImportRow({
         onKeyDown={onRowKeyDown}
         data-tooltip-help data-tooltip={
           versionRowActions
-            ? 'Click to select (every version the first time) · right-click for the current ranking only'
+            ? `Click to select (every version the first time) · right-click for the ${defaultLabel} only`
             : undefined
         }
       >
@@ -1894,6 +1902,7 @@ function SlotImportRow({
       {showVersions && (selected || expanded) && (
         <SlotVersionChecklist
           slotId={slotId}
+          defaultLabel={defaultLabel}
           versions={entry.versions!}
           picks={versionPicks!}
           onToggle={(versionId, on) => onToggleVersion?.(versionId, on)}

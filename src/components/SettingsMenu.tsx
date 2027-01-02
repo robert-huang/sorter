@@ -548,7 +548,9 @@ export function SettingsMenu({
                   </>
                 ) : null}
                 <div className="settings-divider" />
-                <StorageDiagnosticsSection />
+                <StorageDiagnosticsSection>
+                  <ClearConfirmationChoices />
+                </StorageDiagnosticsSection>
               </div>
             )}
           </div>
@@ -682,6 +684,34 @@ export function SettingsMenu({
         onChange={onArchiveFileChange}
       />
     </div>
+  );
+}
+
+function ClearConfirmationChoices() {
+  const [cleared, setCleared] = useState(false);
+  const settings = readSettings();
+  const hasChoices = settings.suppressCompletedSortEditConfirm || settings.suppressStartOverConfirm ||
+    settings.confirmSortChoice || settings.suppressResetConfirm || settings.cloudSlotDeleteChoice;
+  return (
+    <button
+      type="button"
+      className="btn small"
+      disabled={!hasChoices}
+      data-tooltip-help
+      data-tooltip="Ask again when editing a completed sort, confirming a ranking, starting over or deleting a slot. Other settings and saved slots are unchanged."
+      onClick={() => {
+        updateSettings({
+          suppressCompletedSortEditConfirm: undefined,
+          suppressStartOverConfirm: undefined,
+          confirmSortChoice: undefined,
+          suppressResetConfirm: undefined,
+          cloudSlotDeleteChoice: undefined,
+        });
+        setCleared(true);
+      }}
+    >
+      {cleared && !hasChoices ? 'Confirmation choices cleared' : 'Clear saved confirmation choices'}
+    </button>
   );
 }
 

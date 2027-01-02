@@ -5,9 +5,7 @@ import { Modal } from './Modal';
 interface Props {
   itemCount: number;
   slotName: string;
-  onConfirm: (dontAskAgain: boolean) => void;
-  /** Restart in this slot, keeping the finished ranking as an older version. */
-  onNewVersion: () => void;
+  onConfirm: (target: 'slot' | 'version', remember: boolean) => void;
   onCancel: () => void;
 }
 
@@ -20,7 +18,6 @@ export function StartOverConfirmModal({
   itemCount,
   slotName,
   onConfirm,
-  onNewVersion,
   onCancel,
 }: Props) {
   const [dontAsk, setDontAsk] = useState(false);
@@ -59,17 +56,17 @@ export function StartOverConfirmModal({
           onChange={(e) => setDontAsk(e.target.checked)}
         />
         <label htmlFor="dont-ask-start-over">
-          Don&rsquo;t ask again (always create new slot)
+          Don&rsquo;t ask again — remember my choice
         </label>
       </div>
       <div className="modal-actions">
         <button className="btn" onClick={onCancel}>
           Cancel
         </button>
-        <button className="btn" onClick={onNewVersion}>
+        <button className="btn" onClick={() => onConfirm('version', dontAsk)}>
           New version
         </button>
-        <button className="btn primary" onClick={() => onConfirm(dontAsk)}>
+        <button className="btn primary" onClick={() => onConfirm('slot', dontAsk)}>
           Create new slot
         </button>
       </div>

@@ -66,7 +66,7 @@ describe('ResultScreen Confirm sort entry point', () => {
 
     const button = buttonByText('Confirm sort');
     expect(button).toBeDefined();
-    expect(button?.getAttribute('data-tooltip')).toContain('Start a new confirmation sort slot to verify this ranking from top to bottom');
+    expect(button?.getAttribute('data-tooltip')).toContain('in a new version or a new slot');
 
     act(() => button?.click());
     expect(onConfirmSort).toHaveBeenCalledOnce();
@@ -177,9 +177,9 @@ describe('ConfirmSortConfirmModal', () => {
 
     expect(container.textContent).toContain('Favourites (confirm)');
     expect(container.textContent).toContain('binary-inserted');
-    const confirmButton = buttonByText('Create confirmation slot');
+    const confirmButton = buttonByText('Create new slot');
     act(() => confirmButton?.click());
-    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(onConfirm).toHaveBeenCalledWith('slot', false);
   });
 
   it('can be cancelled without confirming', () => {

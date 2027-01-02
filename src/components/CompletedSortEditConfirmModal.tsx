@@ -7,8 +7,7 @@ import { Modal } from './Modal';
 interface Props {
   slotName: string;
   action: CompletedSortEditAction;
-  onModifyCurrent: () => void;
-  onCreateNewSlot: (dontAskAgain: boolean) => void;
+  onConfirm: (target: 'current' | 'new', remember: boolean) => void;
   onCancel: () => void;
 }
 
@@ -81,8 +80,7 @@ function describeAction(action: CompletedSortEditAction, itemCount: number): {
 export function CompletedSortEditConfirmModal({
   slotName,
   action,
-  onModifyCurrent,
-  onCreateNewSlot,
+  onConfirm,
   onCancel,
 }: Props) {
   const [dontAsk, setDontAsk] = useState(false);
@@ -109,19 +107,19 @@ export function CompletedSortEditConfirmModal({
           onChange={(e) => setDontAsk(e.target.checked)}
         />
         <label htmlFor="dont-ask-completed-edit">
-          Don&rsquo;t ask again (always create new slot)
+          Don&rsquo;t ask again — remember my choice
         </label>
       </div>
       <div className="modal-actions">
         <button className="btn" onClick={onCancel}>
           Cancel
         </button>
-        <button className="btn" onClick={onModifyCurrent}>
+        <button className="btn" onClick={() => onConfirm('current', dontAsk)}>
           Modify this slot
         </button>
         <button
           className="btn primary"
-          onClick={() => onCreateNewSlot(dontAsk)}
+          onClick={() => onConfirm('new', dontAsk)}
         >
           Create new slot
         </button>

@@ -2507,18 +2507,11 @@ export interface Settings {
    * still called the "reset" confirm.
    */
   suppressResetConfirm?: boolean;
-  /**
-   * "Don't ask again" for the RESULT-tab "Start over" confirm. Distinct
-   * from suppressResetConfirm because the two actions are independent
-   * (start-over keeps items + the slot; delete-slot wipes both).
-   */
-  suppressStartOverConfirm?: boolean;
-  /**
-   * "Don't ask again" for edits to a completed sort (add items, pre-ranked
-   * append, etc.). When set, skip the modal and always mint a new slot
-   * (the completed slot stays untouched).
-   */
-  suppressCompletedSortEditConfirm?: boolean;
+  cloudSlotDeleteChoice?: 'device' | 'everywhere';
+  confirmSortChoice?: 'slot' | 'version';
+  /** Legacy true means create a new slot, never modify the current one. */
+  suppressStartOverConfirm?: boolean | 'version';
+  suppressCompletedSortEditConfirm?: boolean | 'current';
   theme?: ThemeName;
   /** When true, header shows "· ~M left" after the "Comparison #N" stat. */
   showEstimatedRemaining?: boolean;

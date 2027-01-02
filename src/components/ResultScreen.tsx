@@ -49,7 +49,7 @@ interface Props {
    * survive, only the ranking work is discarded.
    */
   onStartOver: () => void;
-  /** Verify the visible final ranking in a new confirmation-engine slot. */
+  /** Verify the visible final ranking in this slot or a new one. */
   onConfirmSort: () => void;
   /**
    * Add a single item via the AddItemsModal's Single tab. App.tsx
@@ -504,7 +504,7 @@ export function ResultScreen({
         <button
           className="btn"
           onClick={onConfirmSort}
-          data-tooltip-help data-tooltip="Start a new confirmation sort slot to verify this ranking from top to bottom."
+          data-tooltip-help data-tooltip="Verify this ranking from top to bottom in a new version or a new slot."
         >
           Confirm sort
         </button>

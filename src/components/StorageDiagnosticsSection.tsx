@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   clearEveryDisposableCache,
   clearImageCaches,
@@ -63,7 +63,7 @@ function quotaPercent(diagnostics: StorageDiagnostics | null): number | null {
   return (diagnostics.usage / diagnostics.quota) * 100;
 }
 
-export function StorageDiagnosticsSection() {
+export function StorageDiagnosticsSection({ children }: { children?: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   const [diagnostics, setDiagnostics] = useState<StorageDiagnostics | null>(null);
   const [pressurePercent, setPressurePercent] = useState<number | null>(null);
@@ -320,6 +320,7 @@ export function StorageDiagnosticsSection() {
               >
                 Clear all disposable caches
               </button>
+              {children}
               <button
                 type="button"
                 className="btn small"

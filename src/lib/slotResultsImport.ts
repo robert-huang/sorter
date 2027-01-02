@@ -35,6 +35,8 @@ export interface SlotImportEntry {
   unplacedItems?: Item[];
   /** Recorded rankings carried by the save, oldest first; only when importable. */
   versions?: SortVersion[];
+  /** Version shown instead of the live ranking when no history boxes are checked. */
+  defaultVersion?: SortVersion;
 }
 
 /** One ordered ranking pulled from a save: its current ranking or one recorded version. */

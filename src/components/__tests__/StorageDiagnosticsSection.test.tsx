@@ -110,6 +110,7 @@ describe('StorageDiagnosticsSection', () => {
     await openDiagnostics();
 
     expect(diagnosticsMocks.collect).toHaveBeenCalledOnce();
+    expect(container.textContent).not.toContain('Clear saved confirmation choices');
     expect(container.textContent).toContain('Tools API cache');
     expect(container.textContent).toContain('75.0%');
     expect(container.querySelector('dt')?.getAttribute('data-tooltip')).toContain(

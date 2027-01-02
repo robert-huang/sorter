@@ -359,8 +359,7 @@ export function App() {
     itemCount: number;
     slotName: string;
   } | null>(null);
-  // A completed ranking awaiting confirmation before it is copied into
-  // a new confirmation-engine slot.
+  // A completed ranking awaiting a choice of confirmation destination.
   const [confirmSortPending, setConfirmSortPending] = useState<{
     itemCount: number;
     slotName: string;
@@ -1635,8 +1634,9 @@ export function App() {
       const slotName =
         manifest.slots.find((s) => s.id === (loadedSlotId ?? manifest.activeId))?.name ??
         'Untitled sort';
-      if (readSettings().suppressCompletedSortEditConfirm) {
-        executeCompletedSortEdit(action, 'new', slotName);
+      const choice = readSettings().suppressCompletedSortEditConfirm;
+      if (choice) {
+        executeCompletedSortEdit(action, choice === 'current' ? 'current' : 'new', slotName);
         return;
       }
       setCompletedEditPending({ action, slotName });
@@ -2769,27 +2769,6 @@ export function App() {
     [performDeleteSlot],
   );
 
-  // Single entry-point for "delete this slot, with confirm-unless-suppressed".
-  // Used by both the gear-popover trashcan (any slot) and the toolbar "Delete
-  // this slot" item (currently active slot). Reads the manifest fresh so the
-  // modal title shows the right name even if the manifest closure is stale.
-  //
-  // suppressResetConfirm short-circuits the modal ONLY when there's no
-  // cloud copy. The local-vs-everywhere choice should always be explicit
-  // for cloud-backed slots, never silently default to one side.
-  const requestDeleteSlot = useCallback(
-    (id: string) => {
-      const slot = readManifest().slots.find((s) => s.id === id);
-      if (!slot) return;
-      if (!slot.cloudId && readSettings().suppressResetConfirm) {
-        performDeleteSlot(id);
-      } else {
-        setSlotPendingDelete({ id, name: slot.name, cloudId: slot.cloudId });
-      }
-    },
-    [performDeleteSlot],
-  );
-
   /**
    * Delete a slot's local + cloud blob in lock-step. Cloud delete runs
    * first so a cloud-side failure (e.g. revoked permission) surfaces
@@ -2797,7 +2776,7 @@ export function App() {
    * everything when only the cloud delete misbehaves.
    */
   const performDeleteSlotEverywhere = useCallback(
-    async (id: string, cloudId: string) => {
+    async (id: string, cloudId: string, remember = false) => {
       try {
         await cloudRemoveCloudSlot(cloudId);
       } catch (err) {
@@ -2805,11 +2784,32 @@ export function App() {
         flashSkipped(`Couldn't delete the cloud copy: ${msg}. Local slot left in place.`);
         return;
       }
+      if (remember) updateSettings({ cloudSlotDeleteChoice: 'everywhere' });
       performDeleteSlot(id);
     },
     // performDeleteSlot is closure-captured; flashSkipped is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [performDeleteSlot],
+  );
+
+  // A local-only preference must never authorize deleting a cloud copy.
+  const requestDeleteSlot = useCallback(
+    (id: string) => {
+      const slot = readManifest().slots.find((s) => s.id === id);
+      if (!slot) return;
+      const settings = readSettings();
+      const choice = slot.cloudId
+        ? settings.cloudSlotDeleteChoice
+        : settings.suppressResetConfirm ? 'device' : undefined;
+      if (choice === 'everywhere' && slot.cloudId) {
+        void performDeleteSlotEverywhere(id, slot.cloudId);
+      } else if (choice === 'device') {
+        performDeleteSlot(id);
+      } else {
+        setSlotPendingDelete({ id, name: slot.name, cloudId: slot.cloudId });
+      }
+    },
+    [performDeleteSlot, performDeleteSlotEverywhere],
   );
 
   const onDeleteSlot = requestDeleteSlot;
@@ -3047,16 +3047,21 @@ export function App() {
     const slotName =
       manifest.slots.find((s) => s.id === (loadedSlotId ?? manifest.activeId))?.name ??
       'Untitled sort';
-    if (readSettings().suppressStartOverConfirm) {
-      performStartOver();
+    const choice = readSettings().suppressStartOverConfirm;
+    if (choice) {
+      performStartOver(choice === 'version' ? 'version' : 'slot');
       return;
     }
     setStartOverPending({ itemCount, slotName });
   }, [state, manifest.slots, manifest.activeId, loadedSlotId, performStartOver]);
 
-  // -------- confirm sort (RESULT tab: verify the visible ranking in a new slot)
-  const performConfirmSort = useCallback(() => {
+  // -------- confirm sort (RESULT tab)
+  const performConfirmSort = useCallback((target: 'slot' | 'version', itemCount: number) => {
     if (!state?.done) return;
+    if (target === 'version') {
+      startSectionResort(0, itemCount - 1, 'confirm');
+      return;
+    }
     const next = createConfirmationFromCompletedSort(state);
     if (!next) return;
     const slotName =
@@ -3074,17 +3079,23 @@ export function App() {
     manifest.activeId,
     loadedSlotId,
     adoptNewSession,
+    startSectionResort,
   ]);
 
   const requestConfirmSort = useCallback(() => {
     if (!state?.done) return;
     const itemCount = engineGetRanking(state).length;
     if (itemCount === 0) return;
+    const choice = readSettings().confirmSortChoice;
+    if (choice === 'slot' || (choice === 'version' && itemCount > 1)) {
+      performConfirmSort(choice, itemCount);
+      return;
+    }
     const slotName =
       manifest.slots.find((slot) => slot.id === (loadedSlotId ?? manifest.activeId))
         ?.name ?? 'Untitled sort';
     setConfirmSortPending({ itemCount, slotName });
-  }, [state, manifest.slots, manifest.activeId, loadedSlotId]);
+  }, [state, manifest.slots, manifest.activeId, loadedSlotId, performConfirmSort]);
 
   // -------- keyboard --------
   const rankInProgress = activeTab === 'rank' && state !== null && !state.done;
@@ -3505,19 +3516,15 @@ export function App() {
           slotName={slotPendingDelete.name}
           hasCloudCopy={!!slotPendingDelete.cloudId}
           onCancel={() => setSlotPendingDelete(null)}
-          onConfirmLocalOnly={(dontAsk) => {
-            if (dontAsk) updateSettings({ suppressResetConfirm: true });
-            const id = slotPendingDelete.id;
+          onConfirm={(target, remember) => {
+            const { id, cloudId } = slotPendingDelete;
             setSlotPendingDelete(null);
-            performDeleteSlot(id);
-          }}
-          onConfirmEverywhere={() => {
-            const id = slotPendingDelete.id;
-            const cloudId = slotPendingDelete.cloudId;
-            setSlotPendingDelete(null);
-            if (cloudId) {
-              void performDeleteSlotEverywhere(id, cloudId);
+            if (cloudId && target === 'everywhere') {
+              void performDeleteSlotEverywhere(id, cloudId, remember);
             } else {
+              if (remember) {
+                updateSettings(cloudId ? { cloudSlotDeleteChoice: 'device' } : { suppressResetConfirm: true });
+              }
               performDeleteSlot(id);
             }
           }}
@@ -3528,18 +3535,13 @@ export function App() {
           slotName={completedEditPending.slotName}
           action={completedEditPending.action}
           onCancel={() => setCompletedEditPending(null)}
-          onModifyCurrent={() => {
-            const { action, slotName } = completedEditPending;
-            setCompletedEditPending(null);
-            executeCompletedSortEdit(action, 'current', slotName);
-          }}
-          onCreateNewSlot={(dontAsk) => {
-            if (dontAsk) {
-              updateSettings({ suppressCompletedSortEditConfirm: true });
+          onConfirm={(target, remember) => {
+            if (remember) {
+              updateSettings({ suppressCompletedSortEditConfirm: target === 'new' ? true : 'current' });
             }
             const { action, slotName } = completedEditPending;
             setCompletedEditPending(null);
-            executeCompletedSortEdit(action, 'new', slotName);
+            executeCompletedSortEdit(action, target, slotName);
           }}
         />
       )}
@@ -3548,14 +3550,10 @@ export function App() {
           itemCount={startOverPending.itemCount}
           slotName={startOverPending.slotName}
           onCancel={() => setStartOverPending(null)}
-          onConfirm={(dontAsk) => {
-            if (dontAsk) updateSettings({ suppressStartOverConfirm: true });
+          onConfirm={(target, remember) => {
+            if (remember) updateSettings({ suppressStartOverConfirm: target === 'slot' ? true : 'version' });
             setStartOverPending(null);
-            performStartOver('slot');
-          }}
-          onNewVersion={() => {
-            setStartOverPending(null);
-            performStartOver('version');
+            performStartOver(target);
           }}
         />
       )}
@@ -3564,9 +3562,10 @@ export function App() {
           itemCount={confirmSortPending.itemCount}
           slotName={confirmSortPending.slotName}
           onCancel={() => setConfirmSortPending(null)}
-          onConfirm={() => {
+          onConfirm={(target, remember) => {
+            if (remember) updateSettings({ confirmSortChoice: target });
             setConfirmSortPending(null);
-            performConfirmSort();
+            performConfirmSort(target, confirmSortPending.itemCount);
           }}
         />
       )}
