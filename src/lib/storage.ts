@@ -2543,6 +2543,7 @@ export interface Settings {
   cloudSlotSortDirection?: 'asc' | 'desc';
   /** Last source picked in the saved-slot importers. */
   slotImportSource?: 'browser' | 'drive';
+  anilistImportMode?: 'lists' | 'search';
 }
 
 export function readSettings(): Settings {

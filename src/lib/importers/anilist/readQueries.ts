@@ -88,7 +88,7 @@ function reqS(v: unknown): string {
   return String(v);
 }
 
-function rowToMediaRow(r: DbRow): MediaRow {
+export function rowToMediaRow(r: DbRow): MediaRow {
   return {
     id: reqN(r.id),
     type: reqS(r.type) as MediaRow['type'],
@@ -143,7 +143,7 @@ function rowToMediaListEntryRow(r: DbRow): MediaListEntryRow {
   };
 }
 
-function rowToCharacterRow(r: DbRow): CharacterRow {
+export function rowToCharacterRow(r: DbRow): CharacterRow {
   return {
     id: reqN(r.id),
     name_full: s(r.name_full),
@@ -162,7 +162,7 @@ function rowToCharacterRow(r: DbRow): CharacterRow {
   };
 }
 
-function rowToStaffRow(r: DbRow): StaffRow {
+export function rowToStaffRow(r: DbRow): StaffRow {
   return {
     id: reqN(r.id),
     name_full: s(r.name_full),

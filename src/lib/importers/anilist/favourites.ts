@@ -148,10 +148,11 @@ function dispatchFor(
   }
 }
 
-async function persistFavouriteEntitiesCheckpoint(
+/** Cache the entities only, without changing a user's favourites or their order. */
+export async function persistFavouriteEntitiesCheckpoint(
   ctx: AnilistImportContext,
   type: AnilistFavouriteType,
-  edges: AnilistFavouriteEdge<unknown>[],
+  edges: { node: unknown }[],
 ): Promise<void> {
   if (edges.length === 0) {
     return;

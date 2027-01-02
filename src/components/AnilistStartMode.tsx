@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FilterBar } from './FilterBar';
 import { ItemThumb } from './ItemThumb';
+import { AnilistSearch } from './AnilistSearch';
+import { readSettings, updateSettings } from '../lib/storage';
 import type { Item, ItemId } from '../lib/types';
 import {
   itemMatchesSearch,
@@ -237,6 +239,11 @@ export function AnilistStartMode({
   hiddenRestoreIds,
 }: AnilistStartModeProps) {
   const selectAllOnLoad = !embedded;
+  const [searchMode, setSearchMode] = useState(() => readSettings().anilistImportMode === 'search');
+  function chooseMode(mode: 'lists' | 'search') {
+    setSearchMode(mode === 'search');
+    updateSettings({ anilistImportMode: mode });
+  }
   const [username, setUsername] = useState<string>(readLastAnilistUsername);
   const [type, setType] = useState<AnilistMediaType>('ANIME');
   const [includeFormatInLabel, setIncludeFormatInLabel] = useState<boolean>(
@@ -1133,16 +1140,32 @@ export function AnilistStartMode({
         .filter(Boolean)
         .join(' ')}
     >
+      <div className="anilist-start-bar anilist-import-heading">
+        {!embedded && <h2>Import from AniList</h2>}
+        <div className="filter-chip-segmented" role="group" aria-label="AniList import mode">
+          <button type="button" className={searchMode ? '' : 'active'}
+            aria-pressed={!searchMode} onClick={() => chooseMode('lists')}>Lists &amp; Favourites</button>
+          <button type="button" className={searchMode ? 'active' : ''}
+            aria-pressed={searchMode} onClick={() => chooseMode('search')}>Search</button>
+        </div>
+      </div>
+      <AnilistSearch
+        active={searchMode}
+        includeFormat={includeFormatInLabel}
+        existingIds={existingIds}
+        hiddenRestoreIds={hiddenRestoreIds}
+        onDraftActivity={onDraftActivity}
+        staging={!onAddItems}
+        onAdd={onAddItems ?? (items => onAddToStaged(items, 'AniList: Search', false))}
+      />
+      {!searchMode && <>
       {!embedded && (
-        <>
-          <h2>Import from AniList</h2>
           <p className="csv-hint">
             Pull a user's anime or manga list, filter by genre / year /
             studio / tag / score, then sort. Imports refresh the local
             cache and (when cloud is connected) auto-push to your Drive
             folder.
           </p>
-        </>
       )}
 
       <div className="anilist-start-bar">
@@ -1507,6 +1530,7 @@ export function AnilistStartMode({
           </div>
         </>
       )}
+      </>}
     </div>
   );
 }

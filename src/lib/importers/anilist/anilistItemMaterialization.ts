@@ -298,16 +298,22 @@ export async function resolveCachedAnilistItemId(
     const row = rows[0];
     return row ? mediaRowToItem(row, includeFormatInLabel) : null;
   }
-  const type: AnilistFavouriteType =
-    parsed.kind === 'character' ? 'CHARACTERS' : 'STAFF';
   const rows =
     parsed.kind === 'character'
       ? await productionReads.getCharactersByIds([parsed.externalId])
       : await productionReads.getStaffByIds([parsed.externalId]);
   const row = rows[0];
   if (!row) return null;
-  if (parsed.kind === 'character') {
-    const character = row as CharacterRow;
+  return personRowToItem(row);
+}
+
+type PersonFields = 'id' | 'name_full' | 'name_native' | 'image';
+export function personRowToItem(
+  row: Pick<CharacterRow, PersonFields | 'name_alternatives_json' | 'name_alternatives_spoiler_json'>
+    | Pick<StaffRow, PersonFields | 'language_v2'>,
+): Item {
+  if ('name_alternatives_json' in row) {
+    const character = row;
     const nameFields = {
       id: character.id,
       name_full: character.name_full,
@@ -324,13 +330,9 @@ export async function resolveCachedAnilistItemId(
         fallbackLabel: 'Character',
       },
     };
-    return favouriteAsItemToItem(
-      enriched,
-      type,
-      includeFormatInLabel,
-    );
+    return favouriteAsItemToItem(enriched, 'CHARACTERS', false);
   }
-  const staff = row as StaffRow;
+  const staff = row;
   const nameFields = {
     id: staff.id,
     name_full: staff.name_full,
@@ -347,11 +349,7 @@ export async function resolveCachedAnilistItemId(
       fallbackLabel: 'Staff',
     },
   };
-  return favouriteAsItemToItem(
-    enriched,
-    type,
-    includeFormatInLabel,
-  );
+  return favouriteAsItemToItem(enriched, 'STAFF', false);
 }
 
 export interface CachedItemEditPatch {

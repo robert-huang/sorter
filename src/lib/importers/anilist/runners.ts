@@ -65,6 +65,7 @@ import type {
 } from './types';
 import type { ImportAnilistListResult } from './importer';
 import type { ImportAnilistFavouritesResult } from './favourites';
+import { parseEntitySearch, searchCachedEntities, searchRemoteEntities, type SearchHit } from './entitySearch';
 
 export interface AnilistRunnerHooks {
   /**
@@ -132,6 +133,47 @@ function markLocalDbPresent(): void {
   const meta = getSourceSyncMeta(ANILIST_SOURCE_ID);
   if (meta.hasLocalDb) return;
   patchSourceSyncMeta(ANILIST_SOURCE_ID, { hasLocalDb: true });
+}
+
+/** Publish local matches immediately. An explicit search always puts AniList matches first. */
+export async function runEntitySearch(
+  type: AnilistFavouriteType,
+  input: string,
+  force: boolean,
+  signal: AbortSignal,
+  show: (hits: SearchHit[]) => void,
+): Promise<void> {
+  const query = parseEntitySearch(type, input);
+  if (!query.value) return;
+  const ctx = buildContext();
+  const local = await searchCachedEntities(ctx, query).catch(error => {
+    if (!force && typeof query.value === 'string' && query.value.length < 2) throw error;
+    return [];
+  });
+  if (signal.aborted) return;
+  show(local);
+  if (!force && (typeof query.value === 'number'
+    ? local.length > 0
+    : query.value.length < 2 || local.length >= 5)) return;
+
+  const { hits, persist } = await searchRemoteEntities(ctx, query);
+  if (signal.aborted) return;
+  const combined = new Map(local.map(hit => [hit.item.id, hit]));
+  for (const hit of hits) combined.set(hit.item.id, hit);
+  if (force) {
+    const remoteIds = new Set(hits.map(hit => hit.item.id));
+    show([...hits, ...local.filter(hit => !remoteIds.has(hit.item.id))]);
+  } else {
+    show([...combined.values()]);
+  }
+  if (hits.length) {
+    try {
+      await persist();
+      markLocalDbPresent();
+    } catch {
+      throw new Error('Results loaded, but could not be cached on this device.');
+    }
+  }
 }
 
 let scrapeQueue: Promise<unknown> = Promise.resolve();

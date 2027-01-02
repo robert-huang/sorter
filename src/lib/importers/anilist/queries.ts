@@ -12,7 +12,7 @@
  * deliberately *omitted* (description, duration, bannerImage, siteUrl).
  */
 
-import type { AnilistStaffLanguage } from './types';
+import type { AnilistFavouriteType, AnilistStaffLanguage } from './types';
 
 /**
  * Shared `Media` field selection. Inlined into the query bodies below
@@ -73,6 +73,24 @@ const MEDIA_FIELD_SELECTION = `
   studios { edges { isMain node { id name } } }
   tags { name rank }
 `.trim();
+
+/** Page fields accept both a text search and an exact ID. Only the selected kind is requested. */
+export function buildEntitySearchQuery(type: AnilistFavouriteType, byId: boolean): string {
+  const [field, selection] = {
+    ANIME: ['media', MEDIA_FIELD_SELECTION],
+    MANGA: ['media', MEDIA_FIELD_SELECTION],
+    CHARACTERS: ['characters', `id name { full native alternative alternativeSpoiler }
+      image { large } age gender favourites dateOfBirth { year month day }`],
+    STAFF: ['staff', 'id name { full native } image { large } age gender favourites languageV2'],
+    STUDIOS: ['studios', 'id name'],
+  }[type];
+  const filter = field === 'media' ? `, type: ${type}` : '';
+  return `query EntitySearch($value: ${byId ? 'Int' : 'String'}!) {
+    Page(page: 1, perPage: 10) {
+      results: ${field}(${byId ? 'id' : 'search'}: $value${filter}) { ${selection} }
+    }
+  }`;
+}
 
 /** Fields persisted by `MEDIA_STUB_UPSERT_SQL` for nested appearance nodes. */
 const MEDIA_STUB_FIELD_SELECTION = `

@@ -3137,6 +3137,43 @@ html {
   min-width: 200px;
 }
 
+.anilist-import-heading {
+  column-gap: 20px;
+}
+
+.anilist-start .anilist-import-heading h2 {
+  margin: 0 auto 2px 0;
+}
+
+.anilist-import-heading h2 + .filter-chip-segmented button {
+  font-size: 0.9rem;
+  padding: 4px 10px;
+}
+
+.anilist-search select.anilist-start-input {
+  min-width: 0;
+}
+
+.anilist-search input.anilist-start-input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.anilist-search-choice {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.anilist-search-choice small {
+  display: block;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
 .anilist-start-preview {
   margin-top: 6px;
   border: 1px solid var(--border, #e5e5e5);
@@ -13433,10 +13470,9 @@ a:where(.anime-to-anime-anilist-link):visited {
   font-weight: 600;
 }
 
-/* Opt-in dropdown chevron. The native arrow can't be positioned and sits much
-   further right on macOS than on Windows. Last in the file so it beats each
-   select's own padding/background shorthand. */
-select.select-chevron {
+/* All dropdowns use the same inset chevron. Leave multi-row list boxes alone.
+   Keep this after individual controls' padding/background shorthands. */
+select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   --select-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%231f2328' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   appearance: none;
   padding-right: 22px;
@@ -13446,6 +13482,6 @@ select.select-chevron {
   background-size: 10px 6px;
 }
 
-[data-theme='dark'] select.select-chevron {
+[data-theme='dark'] select:not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
   --select-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ffffff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
