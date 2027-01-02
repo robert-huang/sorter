@@ -38,6 +38,20 @@ function chipIsActive(selected: string[], allSelectedFilters?: boolean, emptyFil
   return container.querySelector('.filter-chip')!.classList.contains('active');
 }
 
+it.each([0, 1, 2])('uses custom tooltips for both toolbar actions with %i selections', count => {
+  const options = ['TV', 'MOVIE'];
+  act(() => root.render(
+    <MultiSelectChip label="format" options={options} selected={options.slice(0, count)}
+      onToggle={vi.fn()} onReplaceAll={vi.fn()} />,
+  ));
+  act(() => container.querySelector<HTMLButtonElement>('.filter-chip-button')!.click());
+  const toolbar = container.querySelector('.filter-chip-toolbar')!;
+  expect(toolbar.querySelector('[title]')).toBeNull();
+  expect(Array.from(toolbar.querySelectorAll('button'), button =>
+    button.closest('[data-tooltip]')?.getAttribute('data-tooltip'),
+  )).toEqual(['Select every option', 'Clear the current selection']);
+});
+
 describe('MultiSelectChip highlight', () => {
   it('highlights only a partial selection', () => {
     expect(chipIsActive([])).toBe(false);

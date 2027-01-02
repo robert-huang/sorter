@@ -1121,7 +1121,7 @@ export function renderMediaOptionChipLabel(media: MediaOption): ReactNode {
       <span className="filter-chip-option-title">{media.title}</span>
       <span
         className="tool-franchise-format"
-        title={`AniList format: ${formatLabel}`}
+        data-tooltip-help data-tooltip={`AniList format: ${formatLabel}`}
       >
         {formatLabel}
       </span>
@@ -1402,15 +1402,15 @@ export function MultiSelectChip<T extends string | number>({
                   >
                     {selectAllLabel}
                   </TooltipButton>
-                  <button
+                  <TooltipButton
                     type="button"
                     className="filter-chip-action"
                     disabled={count === 0}
                     onClick={() => onReplaceAll([])}
-                    title="Clear the current selection"
+                    data-tooltip-help data-tooltip="Clear the current selection"
                   >
                     Clear
-                  </button>
+                  </TooltipButton>
                 </div>
               )}
               {menuStatus ? (
@@ -1835,7 +1835,7 @@ export function SeasonYearChip({
         className="filter-chip-button"
         aria-expanded={open}
         onClick={() => setOpen((x) => !x)}
-        title="Filter by season + year range"
+        data-tooltip-help data-tooltip="Filter by season + year range"
       >
         {label}
       </button>
@@ -2648,7 +2648,7 @@ export function TagFilterChip({
             </label>
             {options.length > 0 && (
               <div className="filter-chip-toolbar">
-                <button
+                <TooltipButton
                   type="button"
                   className="filter-chip-action"
                   disabled={bulkDisabled('include') && bulkDisabled('exclude')}
@@ -2660,16 +2660,16 @@ export function TagFilterChip({
                   data-tooltip-help data-tooltip={`${needle ? 'Include every tag that matches the search' : 'Include every tag'}. Right-click to exclude them instead.`}
                 >
                   {needle ? 'Select all visible' : 'Select all'}
-                </button>
-                <button
+                </TooltipButton>
+                <TooltipButton
                   type="button"
                   className="filter-chip-action"
                   disabled={markedCount === 0}
                   onClick={() => onChange({ tagNames: [], tagExclude: [] })}
-                  title="Clear every included and excluded tag"
+                  data-tooltip-help data-tooltip="Clear every included and excluded tag"
                 >
                   Clear
-                </button>
+                </TooltipButton>
               </div>
             )}
           </div>
@@ -2908,7 +2908,7 @@ function VoiceActorChip({
             />
             {options.length > 0 && (
               <div className="filter-chip-toolbar">
-                <button
+                <TooltipButton
                   type="button"
                   className="filter-chip-action"
                   disabled={matchingUnselected.length === 0}
@@ -2922,16 +2922,16 @@ function VoiceActorChip({
                   }
                 >
                   {needle ? 'Select all visible' : 'Select all'}
-                </button>
-                <button
+                </TooltipButton>
+                <TooltipButton
                   type="button"
                   className="filter-chip-action"
                   disabled={count === 0}
                   onClick={() => onReplaceAll([])}
-                  title="Clear the current selection"
+                  data-tooltip-help data-tooltip="Clear the current selection"
                 >
                   Clear
-                </button>
+                </TooltipButton>
               </div>
             )}
           </div>
