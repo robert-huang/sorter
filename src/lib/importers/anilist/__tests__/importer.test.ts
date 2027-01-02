@@ -9,6 +9,7 @@ import {
   getSourceSyncMeta,
 } from '../../../db/syncManifest';
 import { ANILIST_SOURCE_ID, anilistSourceDescriptor } from '../anilistSource';
+import { emptyArchive, loadArchive, saveArchive } from '../activityHistory';
 import type { AnilistDbExecutor, AnilistImportContext } from '../context';
 import {
   AnilistScrapeLockHeldError,
@@ -281,6 +282,57 @@ afterEach(() => {
 // ──────────────────────────────────────────────────────────────────────
 
 describe('importAnilistList — happy path', () => {
+  it('resolves legacy activity credits using only locally confirmed main studios', async () => {
+    const h = await makeHarness();
+    h.enqueueListChunks(makeListChunk([makeEntry(1, {}, { studios: { edges: [
+      { isMain: false, node: { id: 1, name: 'Producer' } },
+      { isMain: true, node: { id: 2, name: 'Animator' } },
+    ] } })], { hasNextChunk: false }));
+    await importAnilistList(h.ctx, { username: USER_NAME, type: 'ANIME' });
+    const archive = emptyArchive(USER_ID, USER_NAME);
+    archive.events.push({
+      id: 1, observed: T0 / 1000, time: T0 / 1000, status: 'completed',
+      origin: 'live', source: 'AniList', progress: null,
+      media: { id: 1, type: 'ANIME', title: 'Example', studios: ['Producer', 'Animator'] },
+    });
+    await saveArchive(h.ctx, archive);
+    const loaded = await loadArchive(h.ctx, USER_ID, USER_NAME);
+    expect(loaded.events[0]?.media?.mainStudios).toEqual(['Animator']);
+    expect(h.executeQuery).toHaveBeenCalledTimes(2);
+    h.db.close();
+  });
+
+  it('archives changed lists per medium without extra requests, including a cleared list', async () => {
+    const h = await makeHarness();
+    let now = T0;
+    h.ctx.now = () => now;
+    const refresh = async (type: 'ANIME' | 'MANGA', entries: AnilistMediaListEntryGql[]) => {
+      h.enqueueListChunks(makeListChunk(entries, { hasNextChunk: false }));
+      await importAnilistList(h.ctx, { username: USER_NAME, type });
+    };
+    const rated = makeEntry(1, { completedAt: { year: 2023, month: 1, day: 2 } });
+    const unrated = makeEntry(2, { score: 0 });
+    await refresh('ANIME', [rated, unrated]);
+    await refresh('MANGA', [makeEntry(3, {}, { type: 'MANGA' })]);
+    now += 1000;
+    await refresh('ANIME', [unrated, rated]);
+    expect(countRows(h.db, 'activity_history')).toBe(2);
+    now += 1000;
+    await refresh('ANIME', [makeEntry(1, { score: 90 }), unrated]);
+    now += 1000;
+    await refresh('ANIME', [rated, unrated]);
+    now += 1000;
+    await refresh('ANIME', []);
+    expect(h.executeQuery).toHaveBeenCalledTimes(12);
+    const rows = await h.ctx.db.exec("SELECT payload FROM activity_history WHERE kind='scores' ORDER BY updated_at");
+    const snapshots = rows.map(row => JSON.parse(String(row.payload)));
+    expect(snapshots).toHaveLength(5);
+    expect(snapshots.filter(s => s.source === 'AniList:ANIME').map(s => s.scores))
+      .toEqual([{ 1: 88, 2: 0 }, { 1: 90, 2: 0 }, { 1: 88, 2: 0 }, {}]);
+    expect(snapshots.find(s => s.source === 'AniList:ANIME').completed).toEqual({ 1: '2023-01-02' });
+    h.db.close();
+  });
+
   it('fetches every chunk, writes rows in a single end-of-import transaction, stamps last_full_refresh, fires autopush', async () => {
     const h = await makeHarness();
     h.enqueueListChunks(

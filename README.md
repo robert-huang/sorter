@@ -63,7 +63,7 @@ See [Anime to Anime — gameplay](#anime-to-anime--gameplay) further down for se
 
 ### Anime Tools (separate page)
 
-A third mini-app: AniList analysis utilities that read (and sometimes write) the same local cache as the Sorter. Import lists on START → AniList first so the cache has data to work with.
+A third mini-app: AniList analysis utilities that read (and sometimes write) the same local cache as the Sorter. Import lists on START → AniList to populate the cache. [Activity Summary](#activity-summary) can fetch or import activity directly.
 
 - Dev: `http://localhost:5173/tools.html`
 - After `npm run build`: `dist/tools.html`
@@ -72,7 +72,7 @@ A third mini-app: AniList analysis utilities that read (and sometimes write) the
 - **Local DB:** shares the OPFS-backed `anilist.sqlite` with the Sorter and Anime to Anime — see [Local source database](#local-source-database-anilist-cache).
 - **Theme:** shares the Anime-to-Anime theme (`anime-to-anime-theme` in `localStorage`); sun/moon toggle in the header.
 - **Detail modals:** result rows can open the same media/staff detail panels as the main Sorter.
-- **Gear menu:** Display names, AniList account sign-in, source-database Push/Pull, cloud backup — same building blocks as the other pages. The Settings tab also has per-tool sections (Seasonal Scores, Weekly Calendar, Shared Staff, Bump Chart, User Scores); the active tool's section is highlighted.
+- **Gear menu:** Display names, AniList account sign-in, source-database Push/Pull, cloud backup — same building blocks as the other pages. Settings sections start expanded and remember which ones you collapse. The active tool's section is highlighted. **General → Time zone** applies to both Activity Summary and Weekly Calendar; each has its own week start.
 
 See [Anime Tools — tabs](#anime-tools--tabs) for what each tool does.
 
@@ -745,6 +745,7 @@ Multi-user tabs (**Seasonal Scores**, **User Scores**) have a ↻ on each user c
 | **Adaptation Scores** | Anime list + manga list |
 | **Stats** | Anime list or manga list (matches media type) |
 | **Weekly Calendar** | Anime list only |
+| **Activity Summary** | No ↻. Use **Refresh activity** to update the activity archive and current scores. |
 | **Update List Entry** | *(no ↻ — username field only)* |
 
 Manga refresh uses the same `MediaListCollection` import as anime (~2–3 API requests per thousand entries). Favourites refresh also re-imports both favourite lists and busts the favourites Analyze session memo.
@@ -766,6 +767,7 @@ Most run buttons are **left-click = use cache** (import only if missing or >90 d
 | **Stats** | Run | Read list from DB (import if missing/empty); lazy-expand cast for VA/Staff when needed | Force list re-import; on VA/Staff aggregation also expands cast for filtered pool |
 | **Stats** | Expand all cast | *(left-click only)* Force cast expansion for every entry in the current cached pool | — |
 | **Weekly Calendar** | Run | Read user list or season catalog from DB (import list if missing) | Force anime list re-import, then chart |
+| **Activity Summary** | Load | Show saved activity without scanning the feed | — |
 | **Favourites** | Analyze | Read favourite chars/staff from DB; ensure anime+manga lists if stale; use cached character/VA role expansions when present | Re-import favourite character + staff lists and force both anime + manga list imports; **does not** force per-character graph expansion |
 | **Favourites** | Expand Roles | *(left-click only)* Force full character-media + VA-filmography expansion for every favourite, then rebuild the report — slow by design | — |
 | **Update List Entry** | Save | `SaveMediaListEntry` mutation (no right-click refresh) | — |
@@ -938,6 +940,50 @@ Right-click the stat header (or its ▾) to pick one of six stats. Each has a to
 
 Settings persist in `anime-tools-score-comparison-settings` (users, media type, chips, filters, sort, stat, show all rows); the rescale target lives in the global Tools preferences.
 
+### Activity Summary
+
+Enter an AniList username. If this is your first visit, choose **Refresh activity** or **Import activity archive**, then **Load**.
+
+- **Load** shows saved activity without scanning the feed. After a page reload, the scan summary stays visible for a saved account, but charts stay hidden until you choose **Load**.
+- **Refresh activity** scans the public list activity feed, including entries for titles no longer on your lists. After the first complete scan, refreshes fetch new activity plus seven days of overlap. Importing a complete scan also sets that starting point. Use **Cancel** and **Resume scan** to continue from saved pages.
+- **Full rescan** revisits the entire history. Click once, then click **Are you sure?** to confirm. Moving away cancels confirmation.
+- **Export archive** saves one user's history as JSON. On another device, choose **Import activity archive** for the same AniList account, review matches and conflicts, then choose **Merge archive**. Importing the same observations twice does not duplicate them.
+
+The archive lives in the AniList SQLite database, independently of list membership and the temporary Franchise Scores cache. To transfer the whole database instead, use **Settings → Databases → AniList**. Pull existing Drive changes before pushing, then pull on the other device. Both the JSON and database contain personal history.
+
+#### Year in Review
+
+Choose a year to see the summary card, busiest day, top five anime and manga, first and last completions, and score and category charts. Download the card as a PNG. **Compare previous year** compares the same interval one year earlier, including year to date for the current year. It appears only when earlier activity exists.
+
+- Click the busiest day to inspect its events. Click a five-point score band, pie slice or pie legend entry to see matching titles.
+- Click a genre on the radar for that year's titles. Right-click for the full comparison, including lifetime and the previous year when enabled. Choose **Settings → Activity Summary → Genre chart** for **Sharp** or **Smooth** lines.
+- Formats include **Unknown**. Studios count main credits only. Tags show the top 20 at ≥60% relevance. **Other** under Tags means titles with none of those 20 tags. A title can count toward multiple genres, tags or main studios.
+- **Settings → Activity Summary → Score basis** selects current ratings or the last rating saved by the end of the period. **Historical** falls back to the current rating only if no record exists by that date. Explicitly unrated titles stay unrated. The mean and distribution count each rated, completed title once, on a 100-point scale. Community comparisons use the latest available AniList mean score.
+
+Successful anime or manga list refreshes across tools save dated snapshots when scores, completion dates or list membership change. This requires no extra requests. Refreshing one list leaves the other unchanged.
+
+#### Timeline and Activity Log
+
+**Quick dates** fills the editable start and end dates without changing the chart settings. **Settings → Activity Summary → Media** and **Runs** filter Timeline and Activity Log, not Year in Review. The monthly review chart and Timeline share the last metric you chose: list events (default), episodes, minutes, chapters or completions.
+
+- **Activity** — Choose line, cumulative or bar charts. To compare weeks, for example, set **Group by** to **Day** and **Reset every** to **Week**. Select up to 16 periods in **Periods**. Hover to highlight a period, click its legend entry to hide it, or use **Solo** to isolate it. Bars switch to lines above four visible periods.
+- **Baseline** — With at least two complete periods, choose **Off**, **Mean** (default) or **Median**. The chart remembers your choice. Each position includes all complete periods, even hidden or unselected ones. Known zeros count; missing values do not.
+- **Calendar** and **Patterns** — Larger dots mean higher values. Calendar shows individual dates. Patterns groups events by weekday and hour of logging, not the start of a viewing session. Hover the largest legend dot to highlight peaks.
+- **Media** — Each title has a timeline with month dividers and one marker per active day. ● marks ordinary activity, ↻ a rewatch or reread, ‖ a pause and ✓ a completion. ↻✓ marks a repeat completion. Click legend labels to hide or restore event types.
+
+Click a point, bar, bubble or media marker to inspect the events behind it. Even on cumulative lines, the details cover only the selected interval. **View in Activity Log** opens those events in chronological order. Search by title or filter by status, source or **Needs review**. **Export CSV** includes all matching rows. Excluding an event or correcting its progress changes local counts without editing AniList or the original evidence.
+
+#### How activity counts work
+
+A single episode or chapter number credits one unit; a range includes both endpoints. Overlapping progress counts once per run, before date filtering. Pauses, plans and drops do not imply consumption. Viewing minutes use episode runtime where known.
+
+Under **Settings → Activity Summary**:
+
+- **Include recovered activity** counts archived activity no longer visible on AniList. A missing event does not tell us why it disappeared. When AniList merges earlier progress into a later range, the archive can credit those units to the earlier date without counting them twice.
+- **Include inferred progress** estimates the remaining episodes or chapters at completion. For example, finishing a 12-episode show after logging episode 10 can add two episodes. Unknown lengths, conflicting dates, apparent resets, batches of five completions within five minutes and immediate completion alongside a consolidated range suppress inference.
+
+Totals can differ from Kusogaki. Local midnight and logging time affect days, recovered entries change event counts, repeats can finish a title more than once, and conservative inference can leave gaps. A later score snapshot need not reflect the score at completion. Genres, studios, formats and tags (relevance ≥60) use available metadata; no population ranking is inferred.
+
 ### Franchise Scores
 
 Walk AniList **relations** outward from one or more seed shows and chart the user's scores across the franchise.
@@ -994,7 +1040,7 @@ Form settings persist in `localStorage` (`anime-tools-stats-form`, `anime-tools-
 Chart **airing and upcoming anime** by weekday, or browse **seasonal catalogs** (current season, next season, user list only, or a custom season-year range). Uses the user's **anime list** for watching-list mode; season modes can include shows **not on the list** when **NOT ON LIST** is enabled in the list status filter.
 
 - **Week start** (gear → Weekly Calendar) — Monday through Sunday.
-- **Time zone** (gear → Weekly Calendar) — Eastern, Pacific, UTC, or local (for broadcast time bucketing). Both are saved in the tools preferences; values saved by the old panel controls carry over on first load. Changing either re-renders a loaded calendar without refetching.
+- **Time zone** (gear → General) — Local, Eastern, Pacific, UTC, or a named time zone supported by your browser. Local follows your device. Choosing a time zone updates Weekly Calendar and Activity Summary together without refetching. Week starts remain independent.
 - **Filters** — list status, score range, watch dates, format, airing status (same chip patterns as Stats/Seasonal). The watch dates range isn't saved between visits, like the score range.
 - **List status** — the user list and the season tabs each keep their own selection (both default to `CURRENT`, `REPEATING`). Only the season tabs' selection is saved; the user list resets on reload. **NOT ON LIST** is only offered on the season tabs. **DROPPED** is offered on both and is off by default; dropped shows used to be fetched as not-on-list.
 - **Custom season range** — the **Load range** picker runs from past seasons through **one year ahead** of today, so announced future seasons can be browsed.
@@ -1214,6 +1260,7 @@ The included `.github/workflows/deploy.yml` builds + publishes the app to GitHub
 | Pre-auth URL hash (transient) | `sessionStorage` key `sorter:preAuthHash`. Restores any in-flight `#share=…` payload after the OAuth redirect. |
 | Cloud slot files | One JSON file per opted-in slot inside the Drive folder you picked. Named `<slotName>_<slotId>.sorter.json`. |
 | AniList cache (source DB) | SQLite in **OPFS**: `/anilist.sqlite` (or `/anilist-mem.sqlite` in the in-memory fallback). Shared by Sorter + Anime to Anime + Anime Tools. |
+| Activity Summary | Activity history, score snapshots, corrections and scan checkpoints live in the AniList database. `localStorage` key `tools:activitySummary:v1` remembers the account and chart controls, not whether charts are open. |
 | Source DB sync metadata | `localStorage` key `sorter:db-sync:v1`. Per-source etags, push/pull times, pending-change count, scrape lock. A stale scrape lock expires after 5 minutes, or can be cleared with **Clear scrape lock** in the advanced storage diagnostics. |
 | AniList display preferences | `localStorage` key `anilist:display-preferences:v1`. Title language + staff-name format. |
 | AniList OAuth accounts | `localStorage` key `anilist:accounts:v1`. Access tokens + expiry per signed-in user. Wiped per-account on sign-out. |
@@ -1298,6 +1345,7 @@ src/
                         # (multi-user chips), ToolQueryStaging + toolQueryCache
                         # (staged queries, 30-day match cache), ToolClearableTextarea,
                         # scoreComparisonFitStore (User Scores fit → gear menu))
+    activity/           # Activity Summary, Year in Review, Timeline, Activity Log and counting
     panels/             # SharedCreditsPanel, SharedStaffPanel, SeasonalScoresPanel
                         # (+ seasonalMalApi for mal: users), ScoreComparisonPanel
                         # (User Scores), FranchiseScoresPanel, AdaptationScoresPanel,

@@ -13,6 +13,8 @@ import migration011 from './migrations/011-media-studio-is-main.sql?raw';
 import migration012 from './migrations/012-media-studios-fetched.sql?raw';
 import migration013 from './migrations/013-local-graph-expansion-markers.sql?raw';
 import migration014 from './migrations/014-media-id-mal.sql?raw';
+import migration015 from './migrations/015-activity-history.sql?raw';
+import migration016 from './migrations/016-activity-timestamp.sql?raw';
 import type { AnilistFavouriteType, AnilistMediaType } from './types';
 
 export const ANILIST_SOURCE_ID = 'anilist';
@@ -162,6 +164,8 @@ export const anilistSourceDescriptor: SourceDescriptor = {
     { version: 12, sql: migration012 },
     { version: 13, sql: migration013 },
     { version: 14, sql: migration014 },
+    { version: 15, sql: migration015 },
+    { version: 16, sql: migration016 },
   ],
   merge: {
     // Carry deletion evidence forward without claiming that local-only
@@ -186,6 +190,7 @@ export const anilistSourceDescriptor: SourceDescriptor = {
       { name: 'media_theme_songs_expansion', pk: ['media_id'], timestampCol: 'fetched_at' },
     ],
     userDataTables: [
+      { name: 'activity_history', pk: ['account', 'kind', 'identity'], timestampCol: 'updated_at' },
       {
         name: 'media_list_entry',
         pk: ['anilist_user_id', 'media_id'],

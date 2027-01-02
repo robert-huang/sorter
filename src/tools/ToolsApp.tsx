@@ -30,6 +30,7 @@ import { SharedCreditsPanel } from './panels/SharedCreditsPanel';
 import { SharedStaffPanel } from './panels/SharedStaffPanel';
 import { SeasonalScoresPanel } from './panels/SeasonalScoresPanel';
 import { FranchiseScoresPanel } from './panels/FranchiseScoresPanel';
+import { ActivitySummary } from './activity/ActivitySummary';
 import { FavouritesPanel } from './panels/FavouritesPanel';
 import { ReorderFavouritesPanel } from './panels/ReorderFavouritesPanel';
 import { UpdateListEntryPanel } from './panels/UpdateListEntryPanel';
@@ -75,6 +76,11 @@ const TOOL_TABS: ReadonlyArray<ToolTab<ToolId>> = [
     id: 'stats',
     label: 'Stats',
     title: 'Aggregate list statistics by voice actor, staff, genres, tags, or studios.',
+  },
+  {
+    id: 'activity-summary',
+    label: 'Activity Summary',
+    title: 'Review a year, compare periods and explore archived AniList activity.',
   },
   {
     id: 'weekly-calendar',
@@ -249,6 +255,7 @@ export function ToolsApp() {
         <div hidden={activeTool !== 'weekly-calendar'}>
           <WeeklyCalendarPanel {...panelProps} />
         </div>
+        {activeTool === 'activity-summary' && <ActivitySummary {...panelProps} />}
         <div hidden={activeTool !== 'franchise-scores'}>
           <FranchiseScoresPanel {...panelProps} />
         </div>

@@ -15,16 +15,16 @@ import {
 } from '../hooks/useThemeSongPlaylistEditor';
 import type { ToolId } from './toolTypes';
 import type {
-  WeeklyCalendarTimezone,
   WeeklyCalendarWeekStartDay,
 } from './panels/weeklyCalendarLogic';
 import {
   formatWeeklyCalendarWeekStartDay,
-  WEEKLY_CALENDAR_TIMEZONE_OPTIONS,
+  TOOL_TIMEZONE_OPTIONS,
   WEEKLY_CALENDAR_WEEK_START_OPTIONS,
 } from './weeklyCalendarSettings';
 import { useScoreComparisonFit, type ScoreComparisonFit } from './scoreComparisonFitStore';
 import {
+  saveToolsPreferences,
   BUMP_CHART_CANDIDATE_LAYOUT_OPTIONS,
   BUMP_CHART_STYLE_OPTIONS,
   DEFAULT_SCORE_COMPARISON_TARGET_MEAN,
@@ -106,6 +106,88 @@ function SettingsNumberInput({
   );
 }
 
+function WeekStartField({ week, onWeek }: {
+  week: WeeklyCalendarWeekStartDay;
+  onWeek: (day: WeeklyCalendarWeekStartDay) => void;
+}) {
+  return (
+    <label className="settings-item tool-field tool-field-label-row tools-settings-weekly-field">
+      <span className="tool-field-label">Week starts on</span>
+      <select className="settings-spotify-select select-chevron" value={week}
+        onChange={(e) => onWeek(e.target.value as WeeklyCalendarWeekStartDay)}>
+        {WEEKLY_CALENDAR_WEEK_START_OPTIONS.map((day) => (
+          <option key={day} value={day}>{formatWeeklyCalendarWeekStartDay(day)}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function ActivityChoice<T extends string>({ label, value, options, onChange }: {
+  label: string;
+  value: T;
+  options: Record<T, string>;
+  onChange: (choice: T) => void;
+}) {
+  return (
+    <div className="filter-chip-range-row">
+      <span>{label}</span>
+      <div className="filter-chip-segmented" role="group" aria-label={label}>
+        {(Object.keys(options) as T[]).map(choice => (
+          <button key={choice} type="button" className={choice === value ? 'active' : ''}
+            aria-pressed={choice === value} data-tooltip-help data-tooltip={options[choice]}
+            onClick={() => onChange(choice)}>
+            {choice}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ToolSection({ id, activeTool, name, hint, children }: {
+  id: ToolId | 'general';
+  activeTool: ToolId;
+  name: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  const key = `anime-tools:settings:collapsed:${id}`;
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(key) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  function toggle() {
+    setCollapsed(!collapsed);
+    try {
+      localStorage.setItem(key, String(!collapsed));
+    } catch {
+      // Keep the menu usable when storage is unavailable.
+    }
+  }
+  const contentId = `tools-settings-${id}`;
+  return (
+    <div className={`tools-settings-section${activeTool === id || id === 'general' ? ' active' : ''}`}
+      data-tool-settings-section={id}>
+      <button
+        type="button"
+        className={`settings-divider-toggle${collapsed ? ' is-collapsed' : ''}`}
+        aria-expanded={!collapsed}
+        aria-controls={contentId}
+        data-tooltip-help={hint ? true : undefined}
+        data-tooltip={hint}
+        onClick={toggle}
+      >
+        {name}
+      </button>
+      <div className="tools-settings-body" id={contentId} hidden={collapsed}>{children}</div>
+    </div>
+  );
+}
+
 interface Props {
   activeTool: ToolId;
   historyBackGuard: boolean;
@@ -137,7 +219,7 @@ export function ToolsSettingsMenu({
     setWeeklyCalendarShowThemeSongs,
     setWeeklyCalendarAllowPlaylistRemoval,
     setWeeklyCalendarWeekStartDay,
-    setWeeklyCalendarTimezone,
+    setCalendarTimezone,
     setScoreComparisonRescale,
     setScoreComparisonTargetMean,
     setScoreComparisonTargetStdDev,
@@ -221,29 +303,34 @@ export function ToolsSettingsMenu({
           <div className="settings-tab-body" role="tabpanel">
             {tab === 'settings' && (
               <div className="settings-tab-scroll">
-                <AnilistDisplayPreferencesPanel standalone />
-                <label
-                  className="settings-item checkbox"
-                  data-tooltip-help data-tooltip={'Colour names whose cached AniList data is older than 90 days:\n\n• Shows with stale cast in Stats and Shared Staff.\n• Staff / VAs with stale credits in Favourites and Shared Credits.\n• Franchise entries with stale relations in Franchise Scores.'}
-                >
-                  <input
-                    type="checkbox"
-                    checked={toolsPrefs.highlightStaleCast}
-                    onChange={(e) => setHighlightStaleCast(e.target.checked)}
-                  />
-                  Highlight stale cached data (&gt;90 days)
-                </label>
-                <div
-                  className={`tools-settings-section${activeTool === 'seasonal-scores' ? ' active' : ''}`}
-                  data-tool-settings-section="seasonal-scores"
-                >
-                  <div className="settings-divider" />
-                  <p
-                    className="edit-item-advanced-title"
-                    data-tooltip-help data-tooltip-focus data-tooltip={'Add mal:username to include a public MyAnimeList list. MAL shows fill their season slots; scores are ignored unless Include MAL scores is on.\n\nShows already on an AniList list are matched by MAL id instead of being added twice.'}
+                <ToolSection id="general" activeTool={activeTool} name="General">
+                  <AnilistDisplayPreferencesPanel standalone />
+                  <label className="settings-item tool-field tool-field-label-row tools-settings-weekly-field"
+                    data-tooltip-help data-tooltip="Applies to Weekly Calendar and Activity Summary.">
+                    <span className="tool-field-label">Time zone</span>
+                    <select className="settings-spotify-select select-chevron" value={toolsPrefs.weeklyCalendarTimezone}
+                      onChange={(e) => setCalendarTimezone(e.target.value)}>
+                      {TOOL_TIMEZONE_OPTIONS.map(({ value, label }) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label
+                    className="settings-item checkbox"
+                    data-tooltip-help data-tooltip={'Colour names whose cached AniList data is older than 90 days:\n\n• Shows with stale cast in Stats and Shared Staff.\n• Staff / VAs with stale credits in Favourites and Shared Credits.\n• Franchise entries with stale relations in Franchise Scores.'}
                   >
-                    Seasonal Scores
-                  </p>
+                    <input
+                      type="checkbox"
+                      checked={toolsPrefs.highlightStaleCast}
+                      onChange={(e) => setHighlightStaleCast(e.target.checked)}
+                    />
+                    Highlight stale cached data (&gt;90 days)
+                  </label>
+                </ToolSection>
+                <ToolSection
+                  id="seasonal-scores" activeTool={activeTool} name="Seasonal Scores"
+                  hint={'Add mal:username to include a public MyAnimeList list. MAL shows fill their season slots; scores are ignored unless Include MAL scores is on.\n\nShows already on an AniList list are matched by MAL id instead of being added twice.'}
+                >
                   <label
                     className="settings-item checkbox"
                     data-tooltip-help data-tooltip="Show repeated watch counts as ×n and count the entry n times for average ratings."
@@ -281,13 +368,70 @@ export function ToolsSettingsMenu({
                     />
                     Include MAL scores
                   </label>
-                </div>
-                <div
-                  className={`tools-settings-section${activeTool === 'weekly-calendar' ? ' active' : ''}`}
-                  data-tool-settings-section="weekly-calendar"
-                >
-                  <div className="settings-divider" />
-                  <p className="edit-item-advanced-title">Weekly Calendar</p>
+                </ToolSection>
+                <ToolSection id="activity-summary" activeTool={activeTool} name="Activity Summary">
+                  <label
+                    className="settings-item checkbox"
+                    data-tooltip-help data-tooltip="Count archived activity that no longer appears on AniList."
+                  >
+                    <input
+                      type="checkbox"
+                      checked={toolsPrefs.activityIncludeRecovered}
+                      onChange={(e) => saveToolsPreferences({ activityIncludeRecovered: e.target.checked })}
+                    />
+                    Include recovered activity
+                  </label>
+                  <label
+                    className="settings-item checkbox"
+                    data-tooltip-help data-tooltip={'Estimate unlogged episodes or chapters when you finish a title.\nFor example, if you logged episode 10 of 12 and then marked the show complete, count the last two episodes on the completion date.'}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={toolsPrefs.activityIncludeInferred}
+                      onChange={(e) => saveToolsPreferences({ activityIncludeInferred: e.target.checked })}
+                    />
+                    Include inferred progress
+                  </label>
+                  <WeekStartField
+                    week={WEEKLY_CALENDAR_WEEK_START_OPTIONS[(toolsPrefs.activityWeekStart + 6) % 7]!}
+                    onWeek={(day) => saveToolsPreferences({
+                      activityWeekStart: (WEEKLY_CALENDAR_WEEK_START_OPTIONS.indexOf(day) + 1) % 7,
+                    })}
+                  />
+                  <ActivityChoice label="Score basis"
+                    value={toolsPrefs.activityHistoricalScores ? 'Historical' : 'Current'}
+                    options={{
+                      Current: 'Use your latest AniList ratings.',
+                      Historical: 'Use the last score saved for each title by the end of the review period, or your current rating if there’s no record. Titles marked unrated stay unrated.',
+                    }}
+                    onChange={choice => saveToolsPreferences({ activityHistoricalScores: choice === 'Historical' })}
+                  />
+                  <ActivityChoice label="Genre chart"
+                    value={toolsPrefs.activitySmoothGenres ? 'Smooth' : 'Sharp'}
+                    options={{
+                      Sharp: 'Connect genre percentages with straight lines.',
+                      Smooth: 'Connect genre percentages with rounded curves.',
+                    }}
+                    onChange={choice => saveToolsPreferences({ activitySmoothGenres: choice === 'Smooth' })}
+                  />
+                  <ActivityChoice label="Media" value={toolsPrefs.activityMedium}
+                    options={{
+                      Both: 'Show anime and manga in Timeline and Activity Log.',
+                      Anime: 'Show only anime in Timeline and Activity Log.',
+                      Manga: 'Show only manga in Timeline and Activity Log.',
+                    }}
+                    onChange={activityMedium => saveToolsPreferences({ activityMedium })}
+                  />
+                  <ActivityChoice label="Runs" value={toolsPrefs.activityRuns}
+                    options={{
+                      'All runs': 'Include first passes and repeats in Timeline and Activity Log.',
+                      'First pass': 'Exclude rewatches and rereads.',
+                      Repeats: 'Show only updates marked as rewatches or rereads.',
+                    }}
+                    onChange={activityRuns => saveToolsPreferences({ activityRuns })}
+                  />
+                </ToolSection>
+                <ToolSection id="weekly-calendar" activeTool={activeTool} name="Weekly Calendar">
                   <label
                     className="settings-item checkbox"
                     data-tooltip-help data-tooltip="Load and display cached theme songs for shows in Weekly Calendar."
@@ -328,45 +472,12 @@ export function ToolsSettingsMenu({
                     />
                     Unknown Airing Day column
                   </label>
-                  <label className="settings-item tool-field tool-field-label-row tools-settings-weekly-field">
-                    <span className="tool-field-label">Week starts on</span>
-                    <select
-                      className="settings-spotify-select select-chevron"
-                      value={toolsPrefs.weeklyCalendarWeekStartDay}
-                      onChange={(e) =>
-                        setWeeklyCalendarWeekStartDay(e.target.value as WeeklyCalendarWeekStartDay)
-                      }
-                    >
-                      {WEEKLY_CALENDAR_WEEK_START_OPTIONS.map((day) => (
-                        <option key={day} value={day}>
-                          {formatWeeklyCalendarWeekStartDay(day)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="settings-item tool-field tool-field-label-row tools-settings-weekly-field">
-                    <span className="tool-field-label">Time zone</span>
-                    <select
-                      className="settings-spotify-select select-chevron"
-                      value={toolsPrefs.weeklyCalendarTimezone}
-                      onChange={(e) =>
-                        setWeeklyCalendarTimezone(e.target.value as WeeklyCalendarTimezone)
-                      }
-                    >
-                      {WEEKLY_CALENDAR_TIMEZONE_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <div
-                  className={`tools-settings-section${activeTool === 'shared-staff' ? ' active' : ''}`}
-                  data-tool-settings-section="shared-staff"
-                >
-                  <div className="settings-divider" />
-                  <p className="edit-item-advanced-title">Shared Staff</p>
+                  <WeekStartField
+                    week={toolsPrefs.weeklyCalendarWeekStartDay}
+                    onWeek={setWeeklyCalendarWeekStartDay}
+                  />
+                </ToolSection>
+                <ToolSection id="shared-staff" activeTool={activeTool} name="Shared Staff">
                   <label
                     className="settings-item checkbox"
                     data-tooltip-help data-tooltip="When off, the Shared Staff compare chart hides non-core production credits (e.g. Storyboard, Production Assistant) and only lists key roles like Director, Music, and Script."
@@ -378,13 +489,8 @@ export function ToolsSettingsMenu({
                     />
                     Show all production roles
                   </label>
-                </div>
-                <div
-                  className={`tools-settings-section${activeTool === 'bump-chart' ? ' active' : ''}`}
-                  data-tool-settings-section="bump-chart"
-                >
-                  <div className="settings-divider" />
-                  <p className="edit-item-advanced-title">Bump Chart</p>
+                </ToolSection>
+                <ToolSection id="bump-chart" activeTool={activeTool} name="Bump Chart">
                   <label
                     className="settings-item checkbox"
                     data-tooltip-help data-tooltip="Exact logical IDs always match first.&#10;&#10;When enabled, remaining rows match only when an exact stored label (including a custom label) or AniList title-language variant identifies one unique pair.&#10;&#10;Ambiguous titles and conflicting AniList IDs stay disconnected.&#10;&#10;The info icon marks inferred lines."
@@ -473,13 +579,8 @@ export function ToolsSettingsMenu({
                       ))}
                     </div>
                   </div>
-                </div>
-                <div
-                  className={`tools-settings-section${activeTool === 'score-comparison' ? ' active' : ''}`}
-                  data-tool-settings-section="score-comparison"
-                >
-                  <div className="settings-divider" />
-                  <p className="edit-item-advanced-title">User Scores</p>
+                </ToolSection>
+                <ToolSection id="score-comparison" activeTool={activeTool} name="User Scores">
                   <div
                     className="settings-item checkbox tools-settings-score-scale"
                     data-tooltip-help data-tooltip-focus data-tooltip="When on, normalized scores are shown on this scale (mean + z × std dev) instead of as raw z-scores."
@@ -527,7 +628,7 @@ export function ToolsSettingsMenu({
                       Fit to 0–100
                     </button>
                   </div>
-                </div>
+                </ToolSection>
               </div>
             )}
 

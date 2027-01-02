@@ -6,6 +6,8 @@ Features added to Sorter, Anime to Anime (A2A) and Anime Tools. Dates reflect co
 
 **2026:** [May](#may-2026) · [June](#june-2026) · [July](#july-2026) · [August](#august-2026) · [October](#october-2026) · [November](#november-2026) · [December](#december-2026)
 
+**2027:** [January](#january-2027)
+
 ## May 2026
 
 | Date | Module | Summary |
@@ -176,3 +178,11 @@ Features added to Sorter, Anime to Anime (A2A) and Anime Tools. Dates reflect co
 | Dec 25 | Sorter | ⭐ **Group a ranking into tiers.**<br>• Convert placeholder rows into dividers or add them by rank.<br>• Move dividers without reordering items.<br>• Compare titles against dividers when confirming, inserting or re-sorting a section.<br>• Show each item's rank within its tier alongside its overall rank.<br>• Track tier changes in version history.<br>• Import a saved version into a new slot.<br>• Keep the toolbar visible while scrolling. |
 | Dec 25 | Tool: Bump Chart | ⭐ **Compare tiers across rankings.**<br>• Show only items that changed tiers, including in PNG and HTML exports. |
 | Dec 25 | Tool: Weekly Calendar | Filter shows by season and year. |
+
+## January 2027
+
+| Date | Module | Summary |
+| --- | --- | --- |
+| Jan 1 | Tool: Activity Summary | ⭐ **[Explore your anime and manga activity.](README.md#activity-summary)**<br>• Save a Year in Review card as PNG, compare years and explore the titles behind your scores, genres, tags, formats and main studios.<br>• Compare up to 16 periods with a mean or median baseline. Explore daily activity, weekday and hourly patterns, and per-title timelines.<br>• Open chart details in the Activity Log, correct progress locally and export filtered events as CSV.<br>• Load saved activity without a scan. Refresh fetches new activity plus seven days of overlap. Resume interrupted scans or confirm a full rescan with a second click.<br>• Transfer activity and score history between devices with a JSON archive or the AniList database. |
+| Jan 1 | Anime Tools | Save dated score snapshots when list data changes. Use current or historical ratings in Year in Review. |
+| Jan 1 | Anime Tools | Collapse settings sections and remember their state. Choose one time zone under **General** for Weekly Calendar and Activity Summary, with separate week starts. |

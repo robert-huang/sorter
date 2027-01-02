@@ -12,9 +12,11 @@ import {
 // Bump this in lock-step with the highest version in
 // anilistSourceDescriptor.migrations so the "applies cleanly" sanity
 // check fails loudly when someone forgets to register a new migration.
-const LATEST_SCHEMA_VERSION = 14;
+const LATEST_SCHEMA_VERSION = 16;
 
 const EXPECTED_TABLES = [
+  'activity_checkpoint',
+  'activity_history',
   'anilist_user',
   'media',
   'studio',
@@ -580,7 +582,7 @@ describe('anilist source descriptor', () => {
       'media_relations_expansion',
       'media_theme_songs_expansion',
     ]);
-    expect(user).toEqual(['media_list_entry']);
+    expect(user).toEqual(['activity_history', 'media_list_entry']);
     const listEntry = anilistSourceDescriptor.merge.userDataTables.find(
       (t) => t.name === 'media_list_entry',
     );
@@ -631,7 +633,7 @@ describe('anilist source descriptor', () => {
     expect(registered.id).toBe(ANILIST_SOURCE_ID);
     expect(registered.migrations).toHaveLength(LATEST_SCHEMA_VERSION);
     expect(registered.migrations.map((m) => m.version)).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
     ]);
   });
 });

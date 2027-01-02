@@ -13,25 +13,39 @@ export const WEEKLY_CALENDAR_WEEK_START_OPTIONS: readonly WeeklyCalendarWeekStar
   'SUNDAY',
 ];
 
-export const WEEKLY_CALENDAR_TIMEZONE_OPTIONS: ReadonlyArray<{
-  value: WeeklyCalendarTimezone;
-  label: string;
-}> = [
+const zones = new Set([
+  Intl.DateTimeFormat().resolvedOptions().timeZone,
+  ...((Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] })
+    .supportedValuesOf?.('timeZone') ?? []),
+]);
+
+export const TOOL_TIMEZONE_OPTIONS = [
+  { value: 'local', label: 'Local' },
   { value: 'eastern', label: 'Eastern' },
   { value: 'pacific', label: 'Pacific' },
   { value: 'utc', label: 'UTC' },
-  { value: 'local', label: 'Local' },
+  ...[...zones].filter(zone => zone !== 'UTC').sort().map(zone => ({ value: zone, label: zone })),
 ];
 
+export function resolveToolTimezone(zone: string): string {
+  switch (zone) {
+    case 'local': return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    case 'eastern': return 'America/New_York';
+    case 'pacific': return 'America/Los_Angeles';
+    case 'utc': return 'UTC';
+    default: return zone;
+  }
+}
+
 export const DEFAULT_WEEKLY_CALENDAR_WEEK_START_DAY: WeeklyCalendarWeekStartDay = 'MONDAY';
-export const DEFAULT_WEEKLY_CALENDAR_TIMEZONE: WeeklyCalendarTimezone = 'eastern';
+export const DEFAULT_WEEKLY_CALENDAR_TIMEZONE: WeeklyCalendarTimezone = 'local';
 
 export function isWeeklyCalendarWeekStartDay(value: unknown): value is WeeklyCalendarWeekStartDay {
   return WEEKLY_CALENDAR_WEEK_START_OPTIONS.includes(value as WeeklyCalendarWeekStartDay);
 }
 
 export function isWeeklyCalendarTimezone(value: unknown): value is WeeklyCalendarTimezone {
-  return WEEKLY_CALENDAR_TIMEZONE_OPTIONS.some((option) => option.value === value);
+  return value === 'UTC' || TOOL_TIMEZONE_OPTIONS.some((option) => option.value === value);
 }
 
 /** `MONDAY` → `Monday`. */

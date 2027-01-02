@@ -84,8 +84,15 @@ export type ToolsPreferences = {
   weeklyCalendarAllowPlaylistRemoval: boolean;
   /** First Weekly Calendar column. */
   weeklyCalendarWeekStartDay: WeeklyCalendarWeekStartDay;
-  /** Time zone used to place airings on a weekday and format their times. */
+  /** Shared Tools time zone. Keep the original key for existing installations. */
   weeklyCalendarTimezone: WeeklyCalendarTimezone;
+  activityWeekStart: number;
+  activityIncludeRecovered: boolean;
+  activityIncludeInferred: boolean;
+  activityHistoricalScores: boolean;
+  activitySmoothGenres: boolean;
+  activityMedium: 'Both' | 'Anime' | 'Manga';
+  activityRuns: 'All runs' | 'First pass' | 'Repeats';
   /** Map User Scores z-scores onto the target mean / std dev below. */
   scoreComparisonRescale: boolean;
   scoreComparisonTargetMean: number;
@@ -120,6 +127,13 @@ const DEFAULT_PREFS: ToolsPreferences = {
   weeklyCalendarAllowPlaylistRemoval: false,
   weeklyCalendarWeekStartDay: DEFAULT_WEEKLY_CALENDAR_WEEK_START_DAY,
   weeklyCalendarTimezone: DEFAULT_WEEKLY_CALENDAR_TIMEZONE,
+  activityWeekStart: 1,
+  activityIncludeRecovered: true,
+  activityIncludeInferred: true,
+  activityHistoricalScores: false,
+  activitySmoothGenres: true,
+  activityMedium: 'Both',
+  activityRuns: 'All runs',
   scoreComparisonRescale: false,
   scoreComparisonTargetMean: DEFAULT_SCORE_COMPARISON_TARGET_MEAN,
   scoreComparisonTargetStdDev: DEFAULT_SCORE_COMPARISON_TARGET_STD_DEV,
@@ -175,6 +189,35 @@ function readLegacyValue<T>(
   }
 }
 
+const isActivityWeek = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 6;
+const isActivityMedium = (v: unknown): v is ToolsPreferences['activityMedium'] =>
+  v === 'Both' || v === 'Anime' || v === 'Manga';
+const isActivityRuns = (v: unknown): v is ToolsPreferences['activityRuns'] =>
+  v === 'All runs' || v === 'First pass' || v === 'Repeats';
+
+function calendarPreferences(raw: Partial<ToolsPreferences> & { activityTimezone?: unknown } = {}) {
+  const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean';
+  const zone = [raw.weeklyCalendarTimezone, raw.activityTimezone].find(isWeeklyCalendarTimezone)
+    ?? legacyWeeklyCalendarTimezone();
+  return {
+    weeklyCalendarTimezone: zone === 'UTC' ? 'utc' : zone,
+    activityIncludeRecovered: isBoolean(raw.activityIncludeRecovered) ? raw.activityIncludeRecovered
+      : readLegacyValue('tools:activitySummary:v1', 'recovered', isBoolean, DEFAULT_PREFS.activityIncludeRecovered),
+    activityIncludeInferred: isBoolean(raw.activityIncludeInferred) ? raw.activityIncludeInferred
+      : readLegacyValue('tools:activitySummary:v1', 'inferred', isBoolean, DEFAULT_PREFS.activityIncludeInferred),
+    activityHistoricalScores: isBoolean(raw.activityHistoricalScores) ? raw.activityHistoricalScores
+      : readLegacyValue('tools:activitySummary:v1', 'historical', isBoolean, false),
+    activitySmoothGenres: isBoolean(raw.activitySmoothGenres) ? raw.activitySmoothGenres : DEFAULT_PREFS.activitySmoothGenres,
+    activityMedium: isActivityMedium(raw.activityMedium) ? raw.activityMedium
+      : readLegacyValue('tools:activitySummary:v1', 'medium', isActivityMedium, DEFAULT_PREFS.activityMedium),
+    activityRuns: isActivityRuns(raw.activityRuns) ? raw.activityRuns
+      : readLegacyValue('tools:activitySummary:v1', 'runs', isActivityRuns, DEFAULT_PREFS.activityRuns),
+    activityWeekStart: isActivityWeek(raw.activityWeekStart) ? raw.activityWeekStart
+      : readLegacyValue('tools:activitySummary:v1', 'week', isActivityWeek, DEFAULT_PREFS.activityWeekStart),
+  };
+}
+
 /** Week start and time zone used to live in the Weekly Calendar form. */
 function legacyWeeklyCalendarWeekStartDay(): WeeklyCalendarWeekStartDay {
   return readLegacyValue(
@@ -190,15 +233,15 @@ function legacyWeeklyCalendarTimezone(): WeeklyCalendarTimezone {
     LEGACY_WEEKLY_CALENDAR_FORM_KEY,
     'timezone',
     isWeeklyCalendarTimezone,
-    DEFAULT_WEEKLY_CALENDAR_TIMEZONE,
+    readLegacyValue('tools:activitySummary:v1', 'zone', isWeeklyCalendarTimezone, DEFAULT_WEEKLY_CALENDAR_TIMEZONE),
   );
 }
 
 function defaultPreferencesWithLegacyPanelValues(): ToolsPreferences {
   return {
     ...DEFAULT_PREFS,
+    ...calendarPreferences(),
     weeklyCalendarWeekStartDay: legacyWeeklyCalendarWeekStartDay(),
-    weeklyCalendarTimezone: legacyWeeklyCalendarTimezone(),
     seasonalScoresSpanAiringSeasons: readLegacyBoolean(
       LEGACY_SEASONAL_FORM_KEY,
       'spanAiringSeasons',
@@ -248,7 +291,9 @@ export function loadToolsPreferences(): ToolsPreferences {
         cached.weeklyCalendarShowUnscheduledColumn ||
         cached.weeklyCalendarShowThemeSongs ||
         cached.weeklyCalendarWeekStartDay !== DEFAULT_PREFS.weeklyCalendarWeekStartDay ||
-        cached.weeklyCalendarTimezone !== DEFAULT_PREFS.weeklyCalendarTimezone
+        cached.weeklyCalendarTimezone !== DEFAULT_PREFS.weeklyCalendarTimezone ||
+        !cached.activityIncludeRecovered || !cached.activityIncludeInferred || cached.activityHistoricalScores ||
+        cached.activityMedium !== DEFAULT_PREFS.activityMedium || cached.activityRuns !== DEFAULT_PREFS.activityRuns
       ) {
         persistMigratedPreferences(cached);
       }
@@ -294,9 +339,7 @@ export function loadToolsPreferences(): ToolsPreferences {
       weeklyCalendarWeekStartDay: isWeeklyCalendarWeekStartDay(parsed.weeklyCalendarWeekStartDay)
         ? parsed.weeklyCalendarWeekStartDay
         : legacyWeeklyCalendarWeekStartDay(),
-      weeklyCalendarTimezone: isWeeklyCalendarTimezone(parsed.weeklyCalendarTimezone)
-        ? parsed.weeklyCalendarTimezone
-        : legacyWeeklyCalendarTimezone(),
+      ...calendarPreferences(parsed),
       scoreComparisonRescale: parsed.scoreComparisonRescale === true,
       scoreComparisonTargetMean: finiteOr(
         parsed.scoreComparisonTargetMean,
@@ -313,6 +356,11 @@ export function loadToolsPreferences(): ToolsPreferences {
       typeof parsed.weeklyCalendarShowUnscheduledColumn !== 'boolean' ||
       typeof parsed.weeklyCalendarShowThemeSongs !== 'boolean' ||
       !isWeeklyCalendarWeekStartDay(parsed.weeklyCalendarWeekStartDay) ||
+      'activityTimezone' in parsed ||
+      typeof parsed.activityIncludeRecovered !== 'boolean' ||
+      typeof parsed.activityIncludeInferred !== 'boolean' ||
+      typeof parsed.activityHistoricalScores !== 'boolean' ||
+      !isActivityMedium(parsed.activityMedium) || !isActivityRuns(parsed.activityRuns) ||
       !isWeeklyCalendarTimezone(parsed.weeklyCalendarTimezone)
     ) {
       persistMigratedPreferences(cached);

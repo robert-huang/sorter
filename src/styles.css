@@ -1252,6 +1252,23 @@ html {
   opacity: 1;
 }
 
+.tools-settings-section .settings-divider-toggle[aria-expanded] {
+  height: 26px;
+  margin-top: 4px;
+  padding: 0;
+  gap: 10px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 1;
+  color: var(--text);
+}
+
+.tools-settings-section[data-tool-settings-section='general'] > .settings-divider-toggle {
+  margin-top: 0;
+  height: 22px;
+}
+
 /* Pinned action region beneath the scrollable slot list. Hugs its
    content so the scrollbar above stops exactly at the divider. */
 .settings-tab-actions {
@@ -1470,6 +1487,9 @@ html {
 .settings-divider-toggle.is-collapsed {
   height: 20px;
   padding: 0 10px;
+}
+
+.settings-footer .settings-divider-toggle.is-collapsed {
   letter-spacing: 2px;
 }
 

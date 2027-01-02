@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   loadToolsPreferences,
   saveToolsPreferences,
@@ -23,19 +23,13 @@ export function useToolsPreferences(): {
   setWeeklyCalendarShowThemeSongs: (enabled: boolean) => void;
   setWeeklyCalendarAllowPlaylistRemoval: (enabled: boolean) => void;
   setWeeklyCalendarWeekStartDay: (day: ToolsPreferences['weeklyCalendarWeekStartDay']) => void;
-  setWeeklyCalendarTimezone: (timezone: ToolsPreferences['weeklyCalendarTimezone']) => void;
+  setCalendarTimezone: (timezone: string) => void;
   setScoreComparisonRescale: (enabled: boolean) => void;
   setScoreComparisonTargetMean: (mean: number) => void;
   setScoreComparisonTargetStdDev: (stdDev: number) => void;
   setHighlightStaleCast: (enabled: boolean) => void;
 } {
-  const [prefs, setPrefs] = useState<ToolsPreferences>(() => loadToolsPreferences());
-
-  useEffect(() => {
-    return subscribeToolsPreferences(() => {
-      setPrefs(loadToolsPreferences());
-    });
-  }, []);
+  const prefs = useSyncExternalStore(subscribeToolsPreferences, loadToolsPreferences, loadToolsPreferences);
 
   const setProductionAllRoles = (enabled: boolean): void => {
     saveToolsPreferences({ productionAllRoles: enabled });
@@ -91,9 +85,7 @@ export function useToolsPreferences(): {
     saveToolsPreferences({ weeklyCalendarWeekStartDay: day });
   };
 
-  const setWeeklyCalendarTimezone = (
-    timezone: ToolsPreferences['weeklyCalendarTimezone'],
-  ): void => {
+  const setCalendarTimezone = (timezone: string): void => {
     saveToolsPreferences({ weeklyCalendarTimezone: timezone });
   };
 
@@ -132,7 +124,7 @@ export function useToolsPreferences(): {
     setWeeklyCalendarShowThemeSongs,
     setWeeklyCalendarAllowPlaylistRemoval,
     setWeeklyCalendarWeekStartDay,
-    setWeeklyCalendarTimezone,
+    setCalendarTimezone,
   };
 }
 

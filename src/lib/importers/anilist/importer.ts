@@ -75,6 +75,7 @@ import {
   releaseScrapeLock,
 } from '../../db/syncManifest';
 import { ANILIST_SOURCE_ID } from './anilistSource';
+import { captureScoreStatement, listSnapshot, recordScore } from './activityHistory';
 import {
   execStatementGroupsInChunks,
   type AnilistImportContext,
@@ -670,7 +671,9 @@ export async function importAnilistList(
       chunksFetched += 1;
 
       const collection = response?.MediaListCollection;
-      const lists = collection?.lists ?? [];
+      if (!Array.isArray(collection?.lists) || typeof collection.hasNextChunk !== 'boolean')
+        throw Error('Incomplete AniList list response.');
+      const lists = collection.lists;
       const chunkEntries: AnilistMediaListEntryGql[] = [];
       for (const group of lists) {
         if (group?.entries) {
@@ -711,6 +714,10 @@ export async function importAnilistList(
     // is already unique.
     const dedupedEntries = dedupEntriesByMediaId(accumulated);
     const stmts = buildListImportStatements(dedupedEntries, anilistUserRow, type, now);
+    const snapshot = listSnapshot(type, now);
+    for (const entry of dedupedEntries)
+      recordScore(snapshot, entry.media.id, entry.score, entry.completedAt);
+    stmts.push(captureScoreStatement(anilistUserRow.id, snapshot));
     emitProgress(ctx.onProgress, { kind: 'writing', statements: stmts.length });
     await ctx.db.execBatch(stmts);
 

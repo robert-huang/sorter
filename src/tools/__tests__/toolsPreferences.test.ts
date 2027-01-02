@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { resolveToolTimezone } from '../weeklyCalendarSettings';
 import {
   _clearToolsPreferencesForTesting,
   loadToolsPreferences,
@@ -13,6 +14,19 @@ beforeEach(() => {
 });
 
 describe('tools preferences', () => {
+  it('uses the saved Weekly Calendar zone for both tools and keeps the activity weekday', () => {
+    localStorage.setItem('tools:activitySummary:v1', JSON.stringify({ zone: 'UTC', week: 0 }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ weeklyCalendarTimezone: 'Asia/Tokyo', activityTimezone: 'UTC' }));
+    expect(loadToolsPreferences()).toMatchObject({
+      weeklyCalendarTimezone: 'Asia/Tokyo', activityWeekStart: 0,
+    });
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).not.toHaveProperty('activityTimezone');
+    expect(['local', 'eastern', 'pacific', 'utc', 'Asia/Tokyo'].map(resolveToolTimezone)).toEqual([
+      Intl.DateTimeFormat().resolvedOptions().timeZone, 'America/New_York', 'America/Los_Angeles', 'UTC', 'Asia/Tokyo',
+    ]);
+    localStorage.removeItem('tools:activitySummary:v1');
+  });
+
   it('defaults Best Match by Title on for new and legacy preferences', () => {
     expect(loadToolsPreferences().bumpChartBestMatchByTitle).toBe(true);
 

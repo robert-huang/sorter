@@ -65,9 +65,10 @@ describe('ToolsSettingsMenu', () => {
     });
 
     const section = container.querySelector('[data-tool-settings-section="weekly-calendar"]')!;
-    const [weekStart, timezone] = Array.from(section.querySelectorAll('select'));
+    const weekStart = section.querySelector('select');
+    const timezone = container.querySelector<HTMLSelectElement>('[data-tool-settings-section="general"] select');
     expect(weekStart!.value).toBe('MONDAY');
-    expect(timezone!.value).toBe('eastern');
+    expect(timezone!.value).toBe('local');
     await act(async () => {
       weekStart!.value = 'SUNDAY';
       weekStart!.dispatchEvent(new Event('change', { bubbles: true }));
@@ -80,6 +81,68 @@ describe('ToolsSettingsMenu', () => {
       weeklyCalendarTimezone: 'utc',
     });
     expect(timezone!.value).toBe('utc');
+  });
+
+  it('remembers collapsed tools independently and saves Activity Summary settings', async () => {
+    localStorage.setItem('tools:activitySummary:v1', JSON.stringify({
+      recovered: false, historical: true, medium: 'Manga', runs: 'Repeats',
+    }));
+    saveToolsPreferences({ weeklyCalendarTimezone: 'pacific' });
+    await act(async () => {
+      root.render(<ToolsSettingsMenu activeTool="activity-summary" historyBackGuard={false}
+        onToggleHistoryBackGuard={vi.fn()} dbSync={DB_SYNC} />);
+    });
+    const gear = container.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!;
+    const section = (id: string) => container.querySelector<HTMLElement>(`[data-tool-settings-section="${id}"]`)!;
+    const toggle = () => section('activity-summary').querySelector('button')!.click();
+    await act(async () => gear.click());
+    await act(async () => {
+      const week = section('activity-summary').querySelector('select');
+      const chip = (group: string, choice: string) => Array.from(
+        section('activity-summary').querySelectorAll<HTMLButtonElement>(
+          `.filter-chip-range-row [role="group"][aria-label="${group}"] button`,
+        ),
+      ).find(button => button.textContent === choice)!;
+      expect(chip('Media', 'Manga').getAttribute('aria-pressed')).toBe('true');
+      expect(chip('Runs', 'Repeats').getAttribute('aria-pressed')).toBe('true');
+      expect(chip('Score basis', 'Historical').getAttribute('aria-pressed')).toBe('true');
+      expect(chip('Score basis', 'Historical').dataset.tooltip).toContain('end of the review period');
+      expect(chip('Genre chart', 'Smooth').getAttribute('aria-pressed')).toBe('true');
+      chip('Genre chart', 'Sharp').click();
+      chip('Media', 'Anime').click();
+      chip('Runs', 'First pass').click();
+      chip('Score basis', 'Current').click();
+      const checks = Array.from(section('activity-summary').querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+      expect(checks.map(input => input.checked)).toEqual([false, true]);
+      expect(checks[0]!.closest('label')?.dataset.tooltip).toContain('archived activity');
+      expect(checks[1]!.closest('label')?.dataset.tooltip).toContain('completion date');
+      checks.forEach(input => input.click());
+      const zone = section('general').querySelector('select');
+      expect(zone!.value).toBe('pacific');
+      expect(week!.options).toHaveLength(7);
+      expect(Array.from(zone!.options).filter(o => !o.disabled).slice(0, 4).map(o => o.text)).toEqual(['Local', 'Eastern', 'Pacific', 'UTC']);
+      week!.value = 'WEDNESDAY';
+      week!.dispatchEvent(new Event('change', { bubbles: true }));
+      zone!.value = 'Asia/Tokyo';
+      zone!.dispatchEvent(new Event('change', { bubbles: true }));
+      toggle();
+    });
+    expect(loadToolsPreferences()).toMatchObject({
+      activityWeekStart: 3,
+      activitySmoothGenres: false,
+      activityMedium: 'Anime',
+      activityRuns: 'First pass',
+      activityIncludeRecovered: true,
+      activityIncludeInferred: false,
+      activityHistoricalScores: false,
+      weeklyCalendarWeekStartDay: 'MONDAY', weeklyCalendarTimezone: 'Asia/Tokyo',
+    });
+    await act(async () => gear.click());
+    await act(async () => gear.click());
+    expect(section('activity-summary').querySelector('.tools-settings-body')?.hasAttribute('hidden')).toBe(true);
+    expect(section('weekly-calendar').querySelector('button')?.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => toggle());
+    expect(section('activity-summary').querySelector('button')?.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('explains and persists Best match by title', async () => {
@@ -100,19 +163,18 @@ describe('ToolsSettingsMenu', () => {
     });
 
     const toolSections = Array.from(
-      container.querySelectorAll('.edit-item-advanced-title'),
-    )
-      .map((element) => element.textContent?.trim())
-      .filter((label) =>
-        ['Seasonal Scores', 'Weekly Calendar', 'Shared Staff', 'Bump Chart'].includes(
-          label ?? '',
-        ),
-      );
-    expect(toolSections).toEqual([
+      container.querySelectorAll('.tools-settings-section > button[aria-expanded]'),
+    );
+    expect(toolSections.every(button => button.getAttribute('aria-expanded') === 'true')).toBe(true);
+    expect(toolSections.every(button => button.matches('.settings-divider-toggle:not(.is-collapsed)'))).toBe(true);
+    expect(toolSections.map(button => button.textContent?.trim())).toEqual([
+      'General',
       'Seasonal Scores',
+      'Activity Summary',
       'Weekly Calendar',
       'Shared Staff',
       'Bump Chart',
+      'User Scores',
     ]);
     const settingsSections = Array.from(
       container.querySelectorAll<HTMLElement>('[data-tool-settings-section]'),
@@ -121,7 +183,7 @@ describe('ToolsSettingsMenu', () => {
       settingsSections
         .filter((section) => section.classList.contains('active'))
         .map((section) => section.dataset.toolSettingsSection),
-    ).toEqual(['bump-chart']);
+    ).toEqual(['general', 'bump-chart']);
 
     const findCheckbox = (label: string): HTMLInputElement | undefined =>
       Array.from(
@@ -258,15 +320,11 @@ describe('ToolsSettingsMenu', () => {
     const settingsSections = Array.from(
       container.querySelectorAll<HTMLElement>('[data-tool-settings-section]'),
     );
-    expect(settingsSections).toHaveLength(5);
-    expect(settingsSections.every((section) => !section.classList.contains('active'))).toBe(
-      true,
-    );
-    expect(
-      container
-        .querySelector('.settings-anilist-display-prefs')
-        ?.closest('.tools-settings-section'),
-    ).toBeNull();
+    expect(settingsSections).toHaveLength(7);
+    const general = container.querySelector('[data-tool-settings-section="general"]')!;
+    expect(settingsSections.filter(section => section.classList.contains('active'))).toEqual([general]);
+    expect(general.querySelector('.settings-anilist-display-prefs')).not.toBeNull();
+    expect(general.textContent).toContain('Highlight stale cached data');
     expect(container.querySelector('.settings-footer')?.closest('.tools-settings-section')).toBeNull();
   });
 

@@ -1,4 +1,5 @@
 import { encodeSeasonYear } from '../../lib/importers/anilist/filters';
+import { resolveToolTimezone } from '../weeklyCalendarSettings';
 import type {
   AnilistMediaFormat,
   AnilistMediaSeason,
@@ -244,7 +245,7 @@ export type WeeklyCalendarWeekStartDay =
   | 'SATURDAY'
   | 'SUNDAY';
 
-export type WeeklyCalendarTimezone = 'eastern' | 'pacific' | 'utc' | 'local';
+export type WeeklyCalendarTimezone = string;
 
 export type WeeklyCalendarSeasonScope =
   | 'watching'
@@ -434,20 +435,7 @@ const WEEKDAY_LABELS = [
   'Saturday',
 ] as const;
 
-export function weeklyCalendarTimezoneToIana(timezone: WeeklyCalendarTimezone): string | undefined {
-  switch (timezone) {
-    case 'eastern':
-      return 'America/New_York';
-    case 'pacific':
-      return 'America/Los_Angeles';
-    case 'utc':
-      return 'UTC';
-    case 'local':
-      return undefined;
-    default:
-      return undefined;
-  }
-}
+export const weeklyCalendarTimezoneToIana = resolveToolTimezone;
 
 export type AnilistSeasonAt = {
   season: AnilistMediaSeason;

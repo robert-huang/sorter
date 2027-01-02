@@ -5,6 +5,7 @@ export type ToolId =
   | 'shared-staff'
   | 'seasonal-scores'
   | 'weekly-calendar'
+  | 'activity-summary'
   | 'franchise-scores'
   | 'adaptation-scores'
   | 'score-comparison'
@@ -51,6 +52,7 @@ const TOOL_IDS: readonly ToolId[] = [
   'score-comparison',
   'stats',
   'weekly-calendar',
+  'activity-summary',
   'favourites',
   'reorder-favourites',
   'bump-chart',
