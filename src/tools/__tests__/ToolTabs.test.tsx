@@ -50,6 +50,46 @@ describe('ToolTabs help strip', () => {
     expect(container.querySelector('.tool-tab-help')).toBeNull();
   });
 
+  it('remembers category choices and opens menus without activating inactive groups', () => {
+    const tabs = [
+      { ...TABS[0]!, category: 'Queries' },
+      { ...TABS[1]!, category: 'Queries' },
+      { id: 'calendar', label: 'Calendar', title: 'Calendar description' },
+    ];
+    const change = vi.fn();
+    const render = (activeTab: string, grouped = true, key = 0) => act(() => {
+      root.render(<ToolTabs key={key} tabs={tabs} activeTab={activeTab} grouped={grouped} onTabChange={change} />);
+    });
+    const category = () => container.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    const menu = () => container.querySelector('[role="menu"]');
+    localStorage.removeItem('anime-tools:last-tool:Queries');
+    render('calendar');
+    expect(container.querySelectorAll('[role="tab"]')).toHaveLength(2);
+    act(() => category().querySelector<HTMLElement>('.tool-category-arrow')!.click());
+    expect(menu()).not.toBeNull();
+    act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(category());
+    act(() => { category().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })); });
+    expect(change).not.toHaveBeenCalled();
+    act(() => findButton(container, 'Beta').click());
+    expect(change).toHaveBeenLastCalledWith('b');
+    render('b');
+    act(() => category().click());
+    expect(menu()?.querySelector('[aria-checked="true"]')?.textContent).toBe('Beta');
+    act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    expect(menu()).toBeNull();
+    act(() => findButton(container, 'Calendar').click());
+    expect(change).toHaveBeenLastCalledWith('calendar');
+    render('calendar', true, 1);
+    act(() => category().click());
+    expect(change).toHaveBeenLastCalledWith('b');
+    render('calendar', false);
+    expect(container.querySelectorAll('[role="tab"]')).toHaveLength(3);
+    expect(category()).toBeNull();
+    localStorage.removeItem('anime-tools:last-tool:Queries');
+  });
+
   it('shows the hovered tab description, then hides on mouse-out', () => {
     act(() => {
       root.render(<ToolTabs tabs={TABS} activeTab="a" onTabChange={() => {}} />);

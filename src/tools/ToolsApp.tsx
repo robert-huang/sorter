@@ -17,6 +17,7 @@ import {
 } from '../animeToAnime/theme';
 import { ToolsHeader } from './ToolsHeader';
 import { ToolTabs, type ToolTab } from './ToolTabs';
+import { useToolsPreferences } from '../hooks/useToolsPreferences';
 import { configureToolsImportDirtyHook } from '../lib/importers/anilist/toolsImportContext';
 import { useToolsChromeStickyTop } from './useToolsChromeStickyTop';
 import { useAnilistApiWait } from './useAnilistApiWait';
@@ -44,11 +45,13 @@ import type { ToolsMediaRelationsResponse } from '../lib/importers/anilist/tools
 const TOOL_TABS: ReadonlyArray<ToolTab<ToolId>> = [
   {
     id: 'shared-credits',
+    category: 'Queries',
     label: 'Shared Credits',
     title: 'Find anime shared between voice actors or production staff.',
   },
   {
     id: 'shared-staff',
+    category: 'Queries',
     label: 'Shared Staff',
     title: 'Compare studios, production staff, and voice actors across shows.',
   },
@@ -59,26 +62,31 @@ const TOOL_TABS: ReadonlyArray<ToolTab<ToolId>> = [
   },
   {
     id: 'franchise-scores',
+    category: 'Queries',
     label: 'Franchise Scores',
     title: 'Walk franchise relations from seed shows and chart your scores.',
   },
   {
     id: 'adaptation-scores',
+    category: 'Insights',
     label: 'Adaptation Scores',
     title: 'Map source and adaptation pairs across your anime and manga lists.',
   },
   {
     id: 'score-comparison',
+    category: 'Insights',
     label: 'User Scores',
     title: "Compare several users' AniList scores side by side.",
   },
   {
     id: 'stats',
+    category: 'Insights',
     label: 'Stats',
     title: 'Aggregate list statistics by voice actor, staff, genres, tags, or studios.',
   },
   {
     id: 'activity-summary',
+    category: 'Insights',
     label: 'Activity Summary',
     title: 'Review a year, compare periods and explore archived AniList activity.',
   },
@@ -94,16 +102,19 @@ const TOOL_TABS: ReadonlyArray<ToolTab<ToolId>> = [
   },
   {
     id: 'favourites',
+    category: 'Insights',
     label: 'Favourites',
     title: 'Rank voice actors behind your favourite characters and staff.',
   },
   {
     id: 'reorder-favourites',
+    category: 'Management',
     label: 'Reorder Favourites',
     title: 'Reorder AniList favourite lists locally and save back.',
   },
   {
     id: 'update-list-entry',
+    category: 'Management',
     label: 'Update List Entry',
     title: "Patch one list entry's status, progress, score, or notes.",
   },
@@ -120,6 +131,7 @@ export function ToolsApp() {
     () => !!readSettings().historyBackGuard,
   );
   const [activeTool, setActiveTool] = useState<ToolId>(() => loadActiveTool());
+  const { prefs: { groupToolsByCategory } } = useToolsPreferences();
   const [bannerHost, setBannerHost] = useState<HTMLDivElement | null>(null);
   const detailModals = useAnilistDetailModalStack();
   const mediaRelationsRefreshRef = useRef<
@@ -238,7 +250,7 @@ export function ToolsApp() {
         onToggleHistoryBackGuard={onToggleHistoryBackGuard}
         dbSync={dbSync}
       />
-      <ToolTabs tabs={TOOL_TABS} activeTab={activeTool} onTabChange={onTabChange} />
+      <ToolTabs tabs={TOOL_TABS} grouped={groupToolsByCategory} activeTab={activeTool} onTabChange={onTabChange} />
 
       <main className="tools-main">
         {/* Each panel keeps its own state mounted while hidden so a tab

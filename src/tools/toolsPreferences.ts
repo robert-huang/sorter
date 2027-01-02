@@ -103,6 +103,7 @@ export type ToolsPreferences = {
    * (Stats, Shared Staff) and staff by filmography (Favourites, Shared Credits).
    */
   highlightStaleCast: boolean;
+  groupToolsByCategory: boolean;
 };
 
 const STORAGE_KEY = 'anime-tools:preferences:v1';
@@ -138,6 +139,7 @@ const DEFAULT_PREFS: ToolsPreferences = {
   scoreComparisonTargetMean: DEFAULT_SCORE_COMPARISON_TARGET_MEAN,
   scoreComparisonTargetStdDev: DEFAULT_SCORE_COMPARISON_TARGET_STD_DEV,
   highlightStaleCast: true,
+  groupToolsByCategory: true,
 };
 
 function finiteOr(value: unknown, fallback: number): number {
@@ -350,6 +352,7 @@ export function loadToolsPreferences(): ToolsPreferences {
         DEFAULT_PREFS.scoreComparisonTargetStdDev,
       ),
       highlightStaleCast: parsed.highlightStaleCast !== false,
+      groupToolsByCategory: parsed.groupToolsByCategory !== false,
     };
     if (
       typeof parsed.seasonalScoresSpanAiringSeasons !== 'boolean' ||

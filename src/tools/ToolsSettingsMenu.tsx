@@ -326,6 +326,12 @@ export function ToolsSettingsMenu({
                     />
                     Highlight stale cached data (&gt;90 days)
                   </label>
+                  <label className="settings-item checkbox" data-tooltip-help
+                    data-tooltip="Each category remembers its last tool. Click the active tab, use the arrow or right-click a category to choose another tool.">
+                    <input type="checkbox" checked={toolsPrefs.groupToolsByCategory}
+                      onChange={e => saveToolsPreferences({ groupToolsByCategory: e.target.checked })} />
+                    Group tools by category
+                  </label>
                 </ToolSection>
                 <ToolSection
                   id="seasonal-scores" activeTool={activeTool} name="Seasonal Scores"

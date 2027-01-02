@@ -709,7 +709,15 @@ Reaching the Goal shows **Goal reached!** with **Links used** and the path taken
 
 ## Anime Tools — tabs
 
-The Tools page is a tabbed shell (`anime-tools-active-tool` in `localStorage` remembers the last tab). Every tool shares a few behaviors:
+The toolbar remembers the last tool you used in each category:
+
+- **Queries** — Shared Credits, Shared Staff, Franchise Scores.
+- **Insights** — Adaptation Scores, User Scores, Stats, Activity Summary, Favourites.
+- **Management** — Reorder Favourites, Update List Entry.
+
+Seasonal Scores, Weekly Calendar and Bump Chart have their own tabs. Hover over a category to see its tools without switching. Click an inactive category to return to its last tool. Click the active category, click ▾, right-click or press ↓ to keep the menu open. Turn off **Gear → General → Group tools by category** to show all 13 tabs.
+
+The page remembers the active tool in `localStorage` (`anime-tools-active-tool`). Every tool shares a few behaviors:
 
 - **Username fields** remember the last successful AniList username (`withLastAnilistUsername`) and offer a **↻** button beside the input to force-re-import list data into the cache (what each tab imports is tab-specific — see [Tools: ↻ refresh](#tools--refresh-beside-username)).
 - **Display names** (romaji/english/native titles, full/native staff names) relabel cached result rows live when you change the preference in the gear menu.

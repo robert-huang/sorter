@@ -8370,6 +8370,78 @@ a:where(.anime-to-anime-anilist-link):visited {
   pointer-events: none;
 }
 
+.tools-tabs-wrap .tab-pill[aria-haspopup="menu"] {
+  padding-block: 6px;
+}
+.tool-category-label {
+  display: grid;
+}
+/* All labels share a cell so the longest one reserves the pill width. */
+.tool-category-label > span {
+  grid-area: 1 / 1;
+}
+.tool-category-label > [aria-hidden="true"] {
+  visibility: hidden;
+}
+.tool-category-name {
+  display: block;
+  font-size: 0.8em;
+  font-weight: 500;
+  margin-top: 2px;
+  opacity: 0.72;
+}
+.tool-category-arrow {
+  padding: 3px 7px;
+  margin-right: -7px;
+}
+.tool-category-menu {
+  position: fixed;
+  z-index: 40;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+}
+.tool-menu-sizer {
+  height: 0;
+  overflow: hidden;
+  padding-inline: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tool-menu-sizer span {
+  display: block;
+}
+.tool-category-menu button {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  text-align: center;
+  font: inherit;
+  font-size: 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.tool-category-menu button:hover,
+.tool-category-menu button:focus-visible {
+  background: var(--surface-2);
+}
+.tool-category-menu button[aria-checked="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
 .tools-wait-banner {
   margin: 0;
 }
