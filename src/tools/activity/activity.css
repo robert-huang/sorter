@@ -1,3 +1,6 @@
+.tool-form-card:has(.as-archive-actions):has(> .tool-status) {
+  padding-bottom: 12px;
+}
 .as-scan-stats {
   font-size: 12px;
   color: var(--text-muted);
@@ -185,6 +188,11 @@
 }
 .as-controls {
   margin: 14px 0;
+}
+.as-panel .modal > .as-controls:last-child,
+.as-details > p:last-child,
+.as-grid > section > p:last-child {
+  margin-bottom: 0;
 }
 .as-picker {
   position: relative;
@@ -449,9 +457,6 @@
 .as-media-tracks {
   margin-inline: min(0px, 50% - 45vw);
 }
-.as-media-tracks .as-entry:last-child {
-  border-bottom: 0;
-}
 .as-media-pagination {
   justify-content: center;
   gap: 10px;
@@ -506,9 +511,14 @@
 .as-details > section > .as-media-heading {
   margin-block: 12px 2px;
 }
+.as-panel > .as-entry:not(:has(+ .as-entry)),
+.as-media-tracks > .as-entry:last-child,
 .as-details .as-entry:last-child {
   border-bottom: 0;
   padding-bottom: 0;
+}
+.as-panel > .as-entry + button {
+  margin-top: 12px;
 }
 .as-panel .as-activity-summary {
   white-space: pre-line;
@@ -669,6 +679,9 @@
   gap: 6px 18px;
   padding: 6px 0;
   line-height: 1.4;
+}
+.as-details > div:last-child > .as-category-title:last-child {
+  padding-bottom: 0;
 }
 .as-category-title .as-poster {
   flex: 1 1 min(100%, 300px);
